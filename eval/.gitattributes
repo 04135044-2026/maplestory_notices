@@ -1,0 +1,2 @@
+# Preserve the frozen question file's exact bytes and SHA-256 on every platform.
+questions.jsonl -text
