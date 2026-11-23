@@ -1,0 +1,53 @@
+from pathlib import Path
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import ArgumentError
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def postgres_url(value: SecretStr | str, database: str) -> URL:
+    raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+    try:
+        url = make_url(raw)
+    except ArgumentError:
+        raise ValueError("Invalid PostgreSQL connection URL") from None
+    if url.drivername not in {"postgresql", "postgresql+psycopg"}:
+        raise ValueError("Use PostgreSQL with the synchronous psycopg driver")
+    if url.database != database:
+        raise ValueError(f"This connection must target {database}")
+    return url.set(drivername="postgresql+psycopg")
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    maple_py_database_url: SecretStr | None = None
+    maple_test_database_url: SecretStr | None = None
+    maple_py_port: int = Field(default=3221, ge=1, le=65535)
+
+    @field_validator("maple_py_database_url", "maple_test_database_url", mode="before")
+    @classmethod
+    def empty_url(cls, value):
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("maple_py_database_url")
+    @classmethod
+    def development_database(cls, value):
+        if value is not None:
+            postgres_url(value, "maple_py")
+        return value
+
+    @field_validator("maple_test_database_url")
+    @classmethod
+    def test_database(cls, value):
+        if value is not None:
+            postgres_url(value, "maple_test")
+        return value

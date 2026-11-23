@@ -1,0 +1,32 @@
+[project]
+name = "maple-notice"
+version = "0.1.0"
+description = "Python application skeleton for the local Maple notice website"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.14,<2",
+    "fastapi>=0.115,<1",
+    "jinja2>=3.1,<4",
+    "psycopg[binary]>=3.2,<4",
+    "pydantic-settings>=2.7,<3",
+    "sqlalchemy>=2.0,<2.1",
+    "uvicorn>=0.34,<1",
+]
+
+[dependency-groups]
+dev = ["httpx2>=2.16,<3", "pytest>=8,<10", "ruff>=0.11,<1"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["database: integration tests restricted to maple_test"]
+
+[tool.ruff]
+target-version = "py312"
+extend-exclude = ["eval", "legacy", ".scratch", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -6,6 +6,43 @@ Node 版本保留於 `legacy/`，Python 改寫使用根目錄；改寫前的純 
 
 [觀看專案功能示範影片](https://youtu.be/oyM8pD48SiA)
 
+## Python 版（開發中）
+
+使用 Python 3.12、uv、FastAPI、Jinja2、同步 SQLAlchemy 2.x 與 Alembic。目前只有首頁與健康檢查，活動功能仍使用下方的 Node 網站。以下指令從專案根目錄執行；`eval/` 保持自己的 pyproject、lockfile 與虛擬環境。
+
+```powershell
+uv sync --locked
+uv run python -m app
+```
+
+Python 預設開啟 `http://127.0.0.1:3221/`，可與 `3211` 的 Node 網站同時運作；以 `MAPLE_PY_PORT` 調整 Python 埠號。首頁透過共用 base 樣板呈現。`GET /api/health` 回報服務及資料庫連線狀態：連線正常為 HTTP 200；未設定連線或無法連線為 HTTP 503，不回傳連線字串或內部錯誤。
+
+在本機 `.env` 設定 `MAPLE_PY_DATABASE_URL` 指向開發用 `maple_py`，測試則使用 `MAPLE_TEST_DATABASE_URL` 指向 `maple_test`；格式與空值範例見 `.env.example`。Python 不讀取 Node 的 `MAPLE_DATABASE_URL` 作為替代連線。設定由環境變數優先覆蓋 `.env`，連線中的密碼須 URL encode，不要提交憑證。範例：
+
+```dotenv
+MAPLE_PY_DATABASE_URL=postgresql://maple_app:<URL_ENCODED_PASSWORD>@127.0.0.1:5433/maple_py
+MAPLE_TEST_DATABASE_URL=postgresql://maple_app:<URL_ENCODED_PASSWORD>@127.0.0.1:5433/maple_test
+MAPLE_PY_PORT=3221
+```
+
+開發資料庫遷移只接受 `maple_py`，不會在網站啟動時自動執行：
+
+```powershell
+uv run alembic upgrade head
+uv run alembic current
+uv run alembic downgrade base
+```
+
+第一版只執行 `CREATE EXTENSION IF NOT EXISTS vector`，沒有業務資料表；Alembic 另外管理自己的 `alembic_version` 版本紀錄表。依維護者決定，downgrade 退回版本紀錄但保留共用的 `vector` 擴充，避免破壞既有依賴。建立擴充需要資料庫已具備 pgvector 系統元件及對應權限。
+
+```powershell
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+```
+
+資料庫測試只允許 `maple_test`，不會借用 `maple_py` 或 `maple_native`；遷移測試使用隨機 `py_test_…` schema 保存 Alembic 版本紀錄，交易結束時回滾清除，保留共用擴充與既有資料表。環境變數與 `.env` 都未設定 `MAPLE_TEST_DATABASE_URL` 時，資料庫測試會略過；未配置測試資料庫時，將 `.env` 的對應欄位留空即可。FastAPI、Uvicorn 與 Alembic 使用同一日誌格式，未處理的請求例外保留原始堆疊，HTTP 回應只提供通用訊息。
+
 ## 第一次使用
 
 1. 安裝 Node.js 24，依下方指令安裝並啟動網站。

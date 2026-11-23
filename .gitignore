@@ -4,6 +4,10 @@
 /data/
 /node_modules/
 /legacy/node_modules/
+/.venv/
+__pycache__/
+/.pytest_cache/
+/.ruff_cache/
 /.scratch/
 /docs/
 /AGENTS.md

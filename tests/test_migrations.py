@@ -1,0 +1,114 @@
+from io import StringIO
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import inspect, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.schema import CreateSchema
+
+from app.config import ROOT
+
+
+def migration_config():
+    return Config(str(ROOT / "alembic.ini"))
+
+
+def test_offline_sql_has_only_extension_and_alembic_metadata():
+    config = migration_config()
+    config.output_buffer = StringIO()
+    command.upgrade(config, "head", sql=True)
+    sql = config.output_buffer.getvalue()
+    assert "CREATE EXTENSION IF NOT EXISTS vector" in sql
+    assert sql.count("CREATE TABLE") == 1
+    assert "CREATE TABLE alembic_version" in sql
+    config.output_buffer = StringIO()
+    command.downgrade(config, "0001_enable_vector:base", sql=True)
+    assert "DROP EXTENSION" not in config.output_buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("database", "transaction", "schema"),
+    [
+        ("maple_native", True, ""),
+        ("maple_test", False, ""),
+        ("maple_test", True, "public"),
+    ],
+)
+def test_external_migration_connections_require_isolated_test_transaction(
+    database, transaction, schema
+):
+    connection = SimpleNamespace(
+        engine=SimpleNamespace(url=make_url(f"postgresql://localhost/{database}")),
+        in_transaction=lambda: transaction,
+    )
+    config = migration_config()
+    config.attributes.update(connection=connection, version_table_schema=schema)
+    with pytest.raises(ValueError, match="Migration tests require"):
+        command.upgrade(config, "head")
+
+
+@pytest.mark.database
+def test_upgrade_downgrade_uses_private_schema_and_preserves_shared_extension(
+    test_database,
+):
+    schema = "py_test_" + uuid4().hex
+    engine = test_database.engine
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            before_tables = inspect(connection).get_table_names(schema="public")
+            before_extension = connection.execute(
+                text("SELECT oid, extversion FROM pg_extension WHERE extname='vector'")
+            ).all()
+            connection.execute(CreateSchema(schema))
+            config = migration_config()
+            config.attributes.update(connection=connection, version_table_schema=schema)
+            command.upgrade(config, "head")
+            assert inspect(connection).get_table_names(schema=schema) == [
+                "alembic_version"
+            ]
+            assert (
+                connection.execute(
+                    text(f'SELECT version_num FROM "{schema}".alembic_version')
+                ).scalar_one()
+                == "0001_enable_vector"
+            )
+            assert (
+                connection.execute(
+                    text("SELECT count(*) FROM pg_extension WHERE extname='vector'")
+                ).scalar_one()
+                == 1
+            )
+            command.downgrade(config, "base")
+            assert (
+                connection.execute(
+                    text(f'SELECT count(*) FROM "{schema}".alembic_version')
+                ).scalar_one()
+                == 0
+            )
+            assert (
+                connection.execute(
+                    text("SELECT count(*) FROM pg_extension WHERE extname='vector'")
+                ).scalar_one()
+                == 1
+            )
+            command.upgrade(config, "head")
+            assert inspect(connection).get_table_names(schema="public") == before_tables
+        finally:
+            # Roll back metadata/schema changes even if a migration assertion fails.
+            transaction.rollback()
+        assert (
+            connection.execute(
+                text("SELECT to_regnamespace(:schema)"), {"schema": schema}
+            ).scalar_one()
+            is None
+        )
+        assert (
+            connection.execute(
+                text("SELECT oid, extversion FROM pg_extension WHERE extname='vector'")
+            ).all()
+            == before_extension
+        )

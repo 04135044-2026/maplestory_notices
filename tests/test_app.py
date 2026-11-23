@@ -1,0 +1,78 @@
+from unittest.mock import MagicMock
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+from sqlalchemy.exc import OperationalError
+
+from app.db import Database
+from app.main import create_app
+
+
+def test_health_without_database_and_html_inherits_base(settings):
+    with TestClient(create_app(settings)) as client:
+        response = client.get("/api/health")
+        assert response.status_code == 503
+        assert response.json() == {
+            "service": "maple-python",
+            "status": "degraded",
+            "database": {"connected": False, "status": "not_configured"},
+        }
+        home = client.get("/")
+        assert home.status_code == 200
+        assert '<html lang="zh-Hant">' in home.text
+        assert "<header>新楓之谷公告懶人包</header>" in home.text
+        assert "<h1>Python 版（開發中）</h1>" in home.text
+
+
+def test_health_reports_connection_and_releases_pool(settings):
+    engine = MagicMock(spec=Engine)
+    with TestClient(create_app(settings, database=Database(engine))) as client:
+        response = client.get("/api/health")
+        assert response.status_code == 200
+        assert response.json()["database"] == {"connected": True, "status": "connected"}
+    engine.dispose.assert_called_once()
+
+
+def test_database_failure_logs_traceback_but_response_is_generic(settings, caplog):
+    engine = MagicMock(spec=Engine)
+    engine.connect.side_effect = OperationalError(
+        "SELECT 1", {}, RuntimeError("private driver failure")
+    )
+    with TestClient(create_app(settings, database=Database(engine))) as client:
+        response = client.get("/api/health")
+    assert response.status_code == 503
+    assert response.json()["database"] == {"connected": False, "status": "unavailable"}
+    assert "private driver failure" not in response.text
+    assert any(
+        r.exc_info and "Database health check failed" in r.message
+        for r in caplog.records
+    )
+    assert "private driver failure" in caplog.text
+
+
+def test_unhandled_exception_logs_original_traceback_and_returns_generic_error(
+    settings, caplog
+):
+    app = create_app(settings)
+
+    @app.get("/_test/failure")
+    def fail():
+        raise RuntimeError("private application failure")
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/_test/failure")
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error"}
+    assert any(
+        r.exc_info and "Unhandled request error" in r.message for r in caplog.records
+    )
+    assert "private application failure" in caplog.text
+
+
+@pytest.mark.database
+def test_health_with_real_test_database(settings, test_database):
+    with TestClient(create_app(settings, database=test_database)) as client:
+        response = client.get("/api/health")
+        assert response.status_code == 200
+        assert response.json()["database"]["connected"] is True
