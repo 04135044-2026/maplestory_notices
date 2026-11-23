@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { semanticDocuments, rankByEmbedding } from '../../src/semantic-search.mjs';
+import { semanticDocuments, rankByEmbedding } from '../../legacy/src/semantic-search.mjs';
 import { allActivityDocuments, candidateCoverage } from '../vector_documents.mjs';
 
 const now = new Date('2026-10-22T04:00:00.000Z');

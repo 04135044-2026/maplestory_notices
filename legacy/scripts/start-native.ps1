@@ -27,7 +27,7 @@ foreach ($name in @($settings.Keys) + 'MAPLE_DATABASE_URL') {
 $password = Read-Host 'Enter the PostgreSQL password for maple_app' -AsSecureString
 if (-not $password.Length) { throw 'The database password is required.' }
 
-Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+Push-Location -LiteralPath (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 try {
     $credential = [pscredential]::new('maple_app', $password)
     $encodedPassword = [uri]::EscapeDataString($credential.GetNetworkCredential().Password)
@@ -38,7 +38,7 @@ try {
         [Environment]::SetEnvironmentVariable($name, $settings[$name], 'Process')
     }
 
-    & $node.Source --env-file-if-exists=.env src/start.mjs
+    & $node.Source --env-file-if-exists=.env legacy/src/start.mjs
     if ($LASTEXITCODE -ne 0) { throw "The website exited with code $LASTEXITCODE." }
 } finally {
     foreach ($name in $previous.Keys) {

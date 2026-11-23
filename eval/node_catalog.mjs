@@ -1,12 +1,12 @@
 // Transport-only reconstruction of site.mjs's private catalog-loading sequence.
-// Parsing, merging, correction, evidence, ranking, and generation stay in src/.
-import { catalogFromSnapshot } from '../src/catalog.mjs';
-import { mergeManual, reviewDocument } from '../src/review.mjs';
-import { splitEventPage, reconcileEventReview, savedEventTitle } from '../src/event-layout.mjs';
-import { analyzedItems, primaryNotice } from '../src/notice-analysis.mjs';
-import { withCorrections } from '../src/corrections.mjs';
-import { imageKey } from '../src/images.mjs';
-import { Problem } from '../src/notice.mjs';
+// Parsing, merging, correction, evidence, ranking, and generation stay in legacy/src/.
+import { catalogFromSnapshot } from '../legacy/src/catalog.mjs';
+import { mergeManual, reviewDocument } from '../legacy/src/review.mjs';
+import { splitEventPage, reconcileEventReview, savedEventTitle } from '../legacy/src/event-layout.mjs';
+import { analyzedItems, primaryNotice } from '../legacy/src/notice-analysis.mjs';
+import { withCorrections } from '../legacy/src/corrections.mjs';
+import { imageKey } from '../legacy/src/images.mjs';
+import { Problem } from '../legacy/src/notice.mjs';
 
 export async function loadCatalog(store) {
   const json = async name => {

@@ -3,6 +3,7 @@
 !.env.example
 /data/
 /node_modules/
+/legacy/node_modules/
 /.scratch/
 /docs/
 /AGENTS.md

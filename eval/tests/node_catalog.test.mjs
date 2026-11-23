@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canonicalCitations, tagOriginalSources, originalSourceId } from '../node_catalog.mjs';
-import { answerPlayer } from '../../src/player-assist.mjs';
+import { answerPlayer } from '../../legacy/src/player-assist.mjs';
 
 test('table row citations retain their original block identity', () => {
   const item = { id: 'activity', sources: [{ id: 'B21', text: 'header | row 1' }] };

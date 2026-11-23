@@ -3,17 +3,16 @@ import { randomUUID, createHash } from 'node:crypto';
 import { readFile, writeFile, appendFile, mkdir, mkdtemp, readdir } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import pg from 'pg';
-import { load } from 'cheerio';
-import { restoreBackup } from '../src/backup.mjs';
-import { openPostgresStore } from '../src/postgres-store.mjs';
-import { website } from '../src/site.mjs';
-import { searchCatalog } from '../src/search.mjs';
-import { semanticDocuments, semanticSearch, rankByEmbedding, ollamaEmbeddings } from '../src/semantic-search.mjs';
-import { semanticKeywords } from '../src/search-terms.mjs';
-import { answerPlayer } from '../src/player-assist.mjs';
-import { createCodexGenerator } from '../src/codex.mjs';
-import { analyzeSnapshot } from '../src/notice-analysis.mjs';
+import { pg, load } from '../legacy/dependencies.mjs';
+import { restoreBackup } from '../legacy/src/backup.mjs';
+import { openPostgresStore } from '../legacy/src/postgres-store.mjs';
+import { website } from '../legacy/src/site.mjs';
+import { searchCatalog } from '../legacy/src/search.mjs';
+import { semanticDocuments, semanticSearch, rankByEmbedding, ollamaEmbeddings } from '../legacy/src/semantic-search.mjs';
+import { semanticKeywords } from '../legacy/src/search-terms.mjs';
+import { answerPlayer } from '../legacy/src/player-assist.mjs';
+import { createCodexGenerator } from '../legacy/src/codex.mjs';
+import { analyzeSnapshot } from '../legacy/src/notice-analysis.mjs';
 import { loadCatalog, verifiedImageSources, serializeEntry, canonicalCitations, tagOriginalSources } from './node_catalog.mjs';
 import { makeAsk, makeGenerate } from './model_calls.mjs';
 import { allActivityDocuments, candidateCoverage } from './vector_documents.mjs';
@@ -106,8 +105,8 @@ const organizationBaseline = {
     provider: s.analysis.settings?.provider, model: s.analysis.settings?.codexModel })),
   manifest_sha256: sha256(organizationBytes), calls_sha256: sha256(organizationCallsBytes),
 };
-const implementationFiles = ['eval/node_adapter.mjs', 'eval/node_catalog.mjs', 'eval/model_calls.mjs', 'eval/vector_documents.mjs',
-  ...(await readdir('src')).filter(name => name.endsWith('.mjs')).sort().map(name => 'src/' + name)];
+const implementationFiles = ['eval/node_adapter.mjs', 'eval/node_catalog.mjs', 'eval/model_calls.mjs', 'eval/vector_documents.mjs', 'legacy/dependencies.mjs', 'legacy/package.json', 'legacy/package-lock.json',
+  ...(await readdir('legacy/src')).filter(name => name.endsWith('.mjs')).sort().map(name => 'legacy/src/' + name)];
 const implementationHash = createHash('sha256');
 for (const path of implementationFiles) implementationHash.update(path + '\0').update(await readFile(path));
 const info = { schema_version: 1, system: 'node-original-functions', node_version: process.version,

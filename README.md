@@ -2,6 +2,8 @@
 
 在本機查閱台灣《新楓之谷》官方活動公告、搜尋獎勵取得方式，並把重要期限匯出到日曆。網站使用 Node.js 24，將公告 HTML 保存為來源快照；資料可存於本機 JSON 或 PostgreSQL。
 
+Node 版本保留於 `legacy/`，Python 改寫使用根目錄；改寫前的純 Node 版本標記為 `v1-node`。以下指令都從專案根目錄執行，資料仍位於根目錄的 `data/`，環境設定仍使用根目錄的 `.env`。
+
 [觀看專案功能示範影片](https://youtu.be/oyM8pD48SiA)
 
 ## 第一次使用
@@ -17,7 +19,7 @@
 
 ```text
 瀏覽器
-  └─ Node.js HTTP 網站（src/site.mjs）
+  └─ Node.js HTTP 網站（legacy/src/site.mjs）
       ├─ 官方公告擷取、拆分、活動及日曆（Cheerio）
       ├─ 模型摘要與問答（Gemini / Codex CLI / Ollama）
       ├─ 語意搜尋（Ollama embeddinggemma → PostgreSQL pgvector → 活動筆記與獎勵取得方法）
@@ -29,8 +31,8 @@
 ## 安裝與啟動
 
 ```powershell
-npm ci
-node --env-file-if-exists=.env src/start.mjs
+npm ci --prefix legacy
+node --env-file-if-exists=.env legacy/src/start.mjs
 ```
 
 啟動後開啟終端顯示的網址，預設為 [http://127.0.0.1:3181](http://127.0.0.1:3181)。可用環境變數 `PORT` 指定連接埠。到「公告管理 → 設定 AI 模型與更新摘要」可選 Gemini、已登入的 Codex CLI 或本機 Ollama。填寫模型後，先按「測試所選模型」，成功再按「保存長期預設」。Gemini 金鑰留白會沿用 Windows 本機加密儲存中既有的金鑰。啟動時會移轉舊版金鑰檔及專案 `.env` 裡的 Gemini 金鑰，並從原檔清除該值。Ollama 需在本機執行並已安裝該模型。
@@ -51,7 +53,7 @@ node --env-file-if-exists=.env src/start.mjs
 已切換到 Windows 原生資料庫後，在專案資料夾開啟 PowerShell，執行：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-native.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\legacy\scripts\start-native.ps1
 ```
 
 輸入 `maple_app` 的 PostgreSQL 密碼，看到 `http://127.0.0.1:3211` 後再開啟網站。腳本使用原生資料庫 `127.0.0.1:5433/maple_native` 和既有的 `maple-trial-01` 資料集。執行原則參數只套用到這次啟動的 PowerShell 程序。要停止網站，在該視窗按 `Ctrl+C`。
@@ -69,13 +71,13 @@ PowerShell 可在已設定資料庫連線的同一個視窗中執行以下指令
 $env:PORT = '3212'
 $env:MAPLE_DATABASE_NAMESPACE = 'maple-trial-01'
 $env:MAPLE_ENABLE_SCHEDULE = '0'
-node --env-file-if-exists=.env src/start.mjs
+node --env-file-if-exists=.env legacy/src/start.mjs
 ```
 
 ## 回歸測試
 
 ```powershell
-node --test
+node --test legacy/test/*.test.mjs
 ```
 
 測試使用本機 HTTP、替代公告來源、模擬模型回應及固定時間，驗證匯入、活動期間、搜尋、日曆匯出與備份還原等流程。公告快照、整理結果及可取得的模型用量存在本機 `data/`。Git 排除 `data/` 與 `.env`。

@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
-import { generateWith } from '../src/model-providers.mjs';
-import { playerAssistant } from '../src/player-assist.mjs';
+import { generateWith } from '../legacy/src/model-providers.mjs';
+import { playerAssistant } from '../legacy/src/player-assist.mjs';
 
 export function makeGenerate({ provider, settings, codex, geminiKey, fetchImpl = fetch }, trace) {
   return async (instruction, input, properties, media) => {

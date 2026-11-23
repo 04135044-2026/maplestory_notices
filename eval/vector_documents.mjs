@@ -1,7 +1,7 @@
-import { fingerprint } from '../src/incremental.mjs';
-import { methodContext } from '../src/catalog.mjs';
-import { searchCatalog } from '../src/search.mjs';
-import { rewardAvailability } from '../src/periods.mjs';
+import { fingerprint } from '../legacy/src/incremental.mjs';
+import { methodContext } from '../legacy/src/catalog.mjs';
+import { searchCatalog } from '../legacy/src/search.mjs';
+import { rewardAvailability } from '../legacy/src/periods.mjs';
 
 // Match semanticDocuments's representation and keys, omitting only its two filters.
 export function allActivityDocuments(items, now, images) {
