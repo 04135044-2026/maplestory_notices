@@ -70,30 +70,30 @@ def present_overview(rows, query="", reward_type="", *, status=""):
 
 
 def group_activities(rows, deadline_for=activity_deadline, *, status=""):
-    """Aggregate visible activities using a pure per-activity deadline policy."""
+    """Aggregate displayed activity or method children without changing filters."""
     notices = {}
     for row in rows:
         notices.setdefault(row["notice_id"], []).append(row)
     groups = []
     for notice_id, values in notices.items():
         children = sorted(values, key=lambda r: (r["catalog_order"], r["activity_id"]))
-        state = group_state(children)
-        expiring = any(r["expiring_soon"] for r in children)
+        expand_methods = (
+            len(children) == 1 and len(children[0].get("overview_methods", [])) > 1
+        )
+        display_children = (
+            children[0]["overview_methods"] if expand_methods else children
+        )
+        state = group_state(display_children)
+        expiring = any(r["expiring_soon"] for r in display_children)
         ended = state == "已結束"
         candidates = [
-            deadline_for(r) for r in children if ended or r["state"] != "已結束"
+            deadline_for(r) for r in display_children if ended or r["state"] != "已結束"
         ]
         candidates = [point for point in candidates if point]
         deadline = (
             (max if ended else min)(candidates, key=deadline_key)
             if candidates
             else None
-        )
-        expand_methods = (
-            len(children) == 1 and len(children[0].get("overview_methods", [])) > 1
-        )
-        display_children = (
-            children[0]["overview_methods"] if expand_methods else children
         )
 
         def child_row(row, state=state, expiring=expiring):

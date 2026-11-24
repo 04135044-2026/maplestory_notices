@@ -397,6 +397,15 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                 assert method["claim"] == dates["claim"]
         overview = present_overview(rows)
         groups = overview["groups"]
+        previous = {
+            g["notice_id"]: g
+            for g in present_overview(
+                [
+                    {k: v for k, v in row.items() if k != "overview_methods"}
+                    for row in rows
+                ]
+            )["groups"]
+        }
         assert len(rows) == 75 and len(groups) == 23
         assert sum(g["activity_count"] for g in groups) == 75
         reports.append(
@@ -418,6 +427,16 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                     Counter(g["state"] for g in groups if g["single"])
                 ),
                 "ended_activity_count": overview["ended_count"],
+                "changed_group_states": [
+                    {
+                        "notice_id": g["notice_id"],
+                        "title": g["title"],
+                        "before": previous[g["notice_id"]]["state"],
+                        "after": g["state"],
+                    }
+                    for g in groups
+                    if g["state"] != previous[g["notice_id"]]["state"]
+                ],
             }
         )
         app = create_app(settings, clock=lambda clock=clock: clock)
@@ -429,6 +448,8 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                     connection, status=status, now=clock, for_display=True
                 )
                 view = present_overview(expected, status=status)
+                if status:
+                    assert all(row["state"] == status for row in expected)
                 html = BeautifulSoup(client.get("/", params=params).text, "html.parser")
                 links = html.select("a.activity-row")
                 assert {a["data-activity-id"] for a in links} == {
@@ -438,11 +459,18 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                 if status == "已結束":
                     assert not html.select(".ended-overview")
                 for g in view["groups"]:
-                    if status:
+                    if status and not g["method_group"]:
                         assert g["state"] == status
+                    assert g["state"] == group_state(g["children"])
                     container = html.select_one(
                         '[data-notice-id="' + g["notice_id"] + '"]'
                     )
+                    if not g["single"]:
+                        assert container.select_one(
+                            ".overview-meta .state-badge"
+                        ).text.strip() == (
+                            ("即將到期 · " if g["expiring_soon"] else "") + g["state"]
+                        )
                     assert [
                         a["data-activity-id"] for a in container.select(".activity-row")
                     ] == [r["activity_id"] for r in g["children"]]
@@ -503,6 +531,7 @@ def test_html_metadata_does_not_change_api_results_or_select_count(
             for query, status, kind in [
                 ("", "", ""),
                 ("", "已結束", ""),
+                ("", "時間待確認", ""),
                 ("椅子", "", ""),
                 ("", "", REWARD_TYPES[0]),
             ]:
@@ -535,7 +564,7 @@ def test_html_metadata_does_not_change_api_results_or_select_count(
         sa.event.remove(connection, "before_cursor_execute", capture)
 
 
-def test_method_children_keep_activity_header_and_method_order_states_deadlines():
+def test_method_children_aggregate_header_and_keep_method_order_states_deadlines():
     methods = [
         activity(
             "one",
@@ -566,8 +595,8 @@ def test_method_children_keep_activity_header_and_method_order_states_deadlines(
     view = present_overview([row], status="尚未開始")
     group = view["groups"][0]
     assert group["method_group"] and not group["single"]
-    assert group["state"] == "尚未開始" and not group["expiring_soon"]
-    assert group["deadline_text"] == "2026/03/03"
+    assert group["state"] == "仍可領獎" and group["expiring_soon"]
+    assert group["deadline_text"] == "2026/02/02"
     assert view["ended_count"] == 0
     page = render([row], status="尚未開始")
     assert page.select_one('p[role="status"]').text == "共 1 個活動。"
@@ -580,18 +609,104 @@ def test_method_children_keep_activity_header_and_method_order_states_deadlines(
         "結束於 · 2026/01/01",
         "領獎至 · 2026/02/02",
     ]
-    assert [a.select_one(".state-badge").text.strip() for a in links] == [
-        "已結束",
-        "即將到期 · 仍可領獎",
-    ]
+    assert links[0].select_one(".state-badge").text.strip() == "已結束"
+    assert not links[1].select(".state-badge")
     assert len({a["aria-labelledby"] for a in links}) == 2
     assert row == before
     single = render([{**row, "overview_methods": methods[:1]}])
     assert single.select_one(".overview-single") and not single.select(
         "[data-method-id]"
     )
-    ended = present_overview([{**row, "state": "已結束"}])
+    assert present_overview([{**row, "state": "已結束"}])["ended_count"] == 0
+    ended = present_overview(
+        [{**row, "overview_methods": [{**m, "state": "已結束"} for m in methods]}]
+    )
     assert ended["ended_count"] == 1
+
+
+@pytest.mark.parametrize(
+    "states",
+    [
+        ("進行中", "已結束"),
+        ("進行中", "仍可領獎"),
+        ("仍可領獎", "尚未開始"),
+        ("尚未開領", "尚未開始"),
+        ("尚未開始", "時間待確認"),
+        ("時間待確認", "已結束"),
+        ("已結束", "已結束"),
+    ],
+)
+@pytest.mark.parametrize("missing_dates", [False, True])
+def test_method_groups_use_the_same_aggregation_and_sorting_as_activity_groups(
+    states, missing_dates
+):
+    methods = [
+        activity(
+            str(i),
+            state=state,
+            method_id=str(i),
+            expiring_soon=(state == "仍可領獎"),
+            participation={} if missing_dates else {"end": point(f"2026-0{i + 1}-01")},
+            claim={} if missing_dates else {"end": point(f"2026-0{i + 2}-01")},
+        )
+        for i, state in enumerate(states)
+    ]
+    general = present_overview(methods)["groups"][0]
+    parent = activity(
+        "parent", notice_id="methods", state="時間待確認", overview_methods=methods
+    )
+    method_group = present_overview([parent])["groups"][0]
+    for field in (
+        "state",
+        "expiring_soon",
+        "deadline",
+        "deadline_label",
+        "deadline_text",
+    ):
+        assert method_group[field] == general[field]
+    nearby = activity(
+        "near",
+        notice_id="near",
+        state="進行中",
+        participation={"end": point("2025-12-01")},
+    )
+    faraway = activity("far", notice_id="far", state="時間待確認", catalog_order=99)
+    view = present_overview([faraway, parent, nearby])
+    assert [g["notice_id"] for g in view["groups"]] == (
+        ["near", "far", "methods"]
+        if states == ("已結束", "已結束")
+        else ["near", "methods", "far"]
+    )
+    if states == ("已結束", "已結束"):
+        assert view["ended_count"] == 1 and view["ended"][0]["notice_id"] == "methods"
+
+
+def test_group_heading_centers_title_above_wrapping_metadata():
+    title = '<script>"很長的公告名稱&</script>' * 20
+    methods = [activity("parent", method_id=str(i)) for i in range(2)]
+    page = render(
+        [
+            activity("a", source_title=title),
+            activity("b"),
+            activity(
+                "parent",
+                notice_id="methods",
+                source_title=title,
+                overview_methods=methods,
+            ),
+        ]
+    )
+    for heading in page.select(".overview-heading"):
+        assert [tag.name for tag in heading.find_all(recursive=False)] == ["h2", "div"]
+        assert heading.h2.text == title
+        assert heading.select_one(".overview-meta .state-badge")
+        assert "共 2" in heading.select_one(".overview-meta").text
+        assert not heading.select("script")
+    assert len(page.select(".overview-heading")) == 2
+    assert ".overview-heading { display: grid;" in page.style.text
+    assert "text-align: center; min-width: 0;" in page.style.text
+    assert ".overview-meta { display: flex; justify-content: center;" in page.style.text
+    assert "align-items: center; flex-wrap: wrap;" in page.style.text
 
 
 def test_fixed_card_slots_preserve_empty_fields_full_text_and_escaping():

@@ -26,8 +26,9 @@
       .result-card:hover article { border-color: #165d40; }
       .activity-overview { display: grid; gap: .5rem; min-width: 0; }
       .overview-group, .overview-single { min-width: 0; background: white; border: 1px solid #d3dfd6; border-radius: .5rem; overflow-wrap: anywhere; }
-      .overview-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .6rem; padding: .5rem .75rem; }
-      .overview-heading h2 { flex: 1 1 18rem; min-width: 0; margin: 0; }
+      .overview-heading { display: grid; gap: .25rem; padding: .5rem .75rem; text-align: center; min-width: 0; }
+      .overview-heading h2 { min-width: 0; margin: 0; }
+      .overview-meta { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: .25rem .6rem; min-width: 0; }
       .activity-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: .25rem; list-style: none; margin: 0; padding: .25rem; }
       .activity-list li { min-width: 0; border: 1px solid #e8efea; border-radius: .3rem; }
       .activity-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; min-width: 0; height: 100%; padding: .5rem .75rem; text-decoration: none; color: inherit; }
