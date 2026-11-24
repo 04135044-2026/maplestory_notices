@@ -335,3 +335,57 @@ def activity_state(periods, now):
 
 
 FIXED_NOW = datetime(2026, 10, 22, 4, tzinfo=UTC)
+
+
+def database_timeline(connection, activity_id, method_id=None):
+    """Load current activity or method periods without consulting Node backup JSON.
+
+    Source presence records parsing context, not verified answering evidence.
+    Legacy NULL values require replaying the backup after migration 0003.
+    """
+    from sqlalchemy import select
+
+    from app import models as m
+
+    current = m.activities.join(
+        m.activity_versions,
+        (m.activities.c.id == m.activity_versions.c.activity_id)
+        & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
+        & (
+            m.activities.c.source_fingerprint
+            == m.activity_versions.c.source_fingerprint
+        )
+        & (
+            m.activities.c.result_fingerprint
+            == m.activity_versions.c.result_fingerprint
+        ),
+    ).join(m.periods, m.activity_versions.c.id == m.periods.c.activity_version_id)
+    rows = connection.execute(
+        select(m.periods)
+        .select_from(current)
+        .where(
+            m.activities.c.id == activity_id,
+            m.periods.c.method_id == method_id
+            if method_id is not None
+            else m.periods.c.method_id.is_(None),
+            m.periods.c.reward_id.is_(None),
+        )
+    ).mappings()
+    result = {}
+    for row in rows:
+        if row["source_present"] is None:
+            raise ValueError("Replay the Node backup to restore period source presence")
+        if row["kind"] in result:
+            raise ValueError("Ambiguous current period records")
+        result[row["kind"]] = {
+            **row["data"],
+            "source": {"id": row["source_id"]} if row["source_present"] else None,
+        }
+    if not result:
+        raise LookupError("No current periods for this activity or method")
+    return result
+
+
+def database_state(connection, activity_id, now, method_id=None):
+    """Compute state at the supplied clock using only current database periods."""
+    return activity_state(database_timeline(connection, activity_id, method_id), now)

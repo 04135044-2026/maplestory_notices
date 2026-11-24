@@ -16,6 +16,8 @@ from app.node_backup.html import (
 from app.node_backup.rewards import activity_rewards
 from app.periods import FIXED_NOW, activity_state, timeline
 
+IMPORT_REVISION = 2
+
 
 def timestamp(value):
     try:
@@ -72,6 +74,7 @@ def append_periods(
                 "reward_id": reward_id,
                 "snapshot_id": sid,
                 "source_id": source_id,
+                "source_present": bool(value.get("source")),
                 "kind": kind,
                 "start_date": date.fromisoformat(points["start"]["date"])
                 if points["start"].get("date")
@@ -530,11 +533,21 @@ def prepare(backup):
                         ),
                     }
                 )
-            if is_agent and run_reason:
-                continue
             for reward in activity_rewards(item, method, images):
                 source_id = reward["source"]
                 if source_id not in available:
+                    rejected.append(
+                        {
+                            "activity_id": aid,
+                            "method_id": mid,
+                            "kind": "reward",
+                            "source_id": source_id,
+                            "reason": "missing_original_block",
+                            "fact_fingerprint": fingerprint(reward),
+                        }
+                    )
+                    continue
+                if is_agent and run_reason:
                     continue
                 rid = fingerprint([mid, vid, name, reward])
                 put(
@@ -643,6 +656,7 @@ def prepare(backup):
             }
         )
     report = {
+        "import_revision": IMPORT_REVISION,
         "backup_sha256": backup.sha256,
         "counts": {
             name: len(values)

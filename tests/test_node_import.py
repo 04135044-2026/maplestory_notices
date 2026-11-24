@@ -22,11 +22,38 @@ from app.import_node import answer_evidence, import_backup
 from app.node_backup.backup import Backup
 from app.node_backup.catalog import load_catalog
 from app.node_backup.html import fingerprint, original_blocks
-from app.node_backup.prepare import prepare
-from app.periods import FIXED_NOW, activity_state, timeline
+from app.node_backup.prepare import append_periods, prepare
+from app.periods import FIXED_NOW, activity_state, database_state, timeline
 
 SNAPSHOT = ROOT / "data/eval/node-expanded-2026-11-23T09-44-41-593Z.json"
 SNAPSHOT_SHA = "85dbe16acdea772f6847f5dd3116069497d8a0673474923162afe78c0b0c38ad"
+
+
+def test_unparsed_period_retains_source_presence_without_available_block():
+    records = []
+    append_periods(
+        lambda table, record: records.append(record),
+        "activity",
+        "snapshot",
+        "version",
+        {},
+        {"claim": {"source": {"id": "missing", "text": "Announced later"}}},
+    )
+    claim = next(row for row in records if row["kind"] == "claim")
+    assert claim["source_id"] is None
+    assert claim.get("source_present") is True
+
+
+def test_reward_without_original_block_is_reported(frozen_backup, monkeypatch):
+    import app.node_backup.prepare as preparation
+
+    reward = {"source": "missing-block", "name": "Unverifiable reward"}
+    monkeypatch.setattr(preparation, "activity_rewards", lambda *args: [reward])
+    _, report = prepare(frozen_backup)
+    refused = [r for r in report["rejected_facts"] if r["source_id"] == "missing-block"]
+    assert refused
+    assert all(r["reason"] == "missing_original_block" for r in refused)
+    assert all(r["source_id"] == "missing-block" for r in refused)
 
 
 @pytest.fixture(scope="module")
@@ -164,6 +191,47 @@ def test_original_html_excludes_active_content_and_retains_tables_and_images():
     assert "a.png" in json.dumps(blocks[-1]["table"])
 
 
+def test_every_agent_snapshot_matches_node_original_block_ids_and_content(
+    frozen_backup,
+):
+    def canonical_block(value):
+        if isinstance(value, list):
+            return [canonical_block(v) for v in value]
+        if isinstance(value, dict):
+            # Both parsers represent absent span attributes; ignore that encoding.
+            return {
+                k: canonical_block(v)
+                for k, v in value.items()
+                if not (k in {"colspan", "rowspan"} and v in {None, 0})
+            }
+        return value
+
+    oracle = json.loads(
+        (ROOT / "tests/fixtures/node_agent_original_blocks.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert oracle["backup_sha256"] == frozen_backup.sha256
+    agents = [i for i in load_catalog(frozen_backup) if i["template"] == "agent-v1"]
+    assert len(agents) == oracle["activities"] == 44
+    snapshots = {i["discoverySnapshot"]: i["officialUrl"] for i in agents}
+    assert set(snapshots) == set(oracle["snapshots"])
+    assert len(snapshots) == 15
+    for name, url in snapshots.items():
+        blocks = original_blocks(frozen_backup.text(name), url)
+        expected = oracle["snapshots"][name]
+        assert len(blocks) == expected["blocks"], name
+        canonical = json.dumps(
+            canonical_block(blocks),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        assert hashlib.sha256(canonical.encode()).hexdigest() == expected["sha256"], (
+            name
+        )
+
+
 def test_periods_follow_clock_precision_and_do_not_borrow_child_claims(frozen_backup):
     items = load_catalog(frozen_backup)
     school = next(i for i in items if i["title"] == "楓之谷學院")
@@ -279,6 +347,100 @@ def imported(imported_store):
         yield imported_store
     finally:
         savepoint.rollback()
+
+
+@pytest.mark.database
+def test_all_database_states_match_imported_timelines_at_fixed_clock(imported):
+    connection, backup, _ = imported
+    checked = 0
+    for item in load_catalog(backup):
+        assert database_state(connection, item["id"], FIXED_NOW) == activity_state(
+            timeline(item), FIXED_NOW
+        )
+        for method in item["methods"]:
+            if method["kind"] != "method":
+                continue
+            assert database_state(
+                connection, item["id"], FIXED_NOW, method["id"]
+            ) == activity_state(timeline(item, method), FIXED_NOW), method["id"]
+            checked += 1
+    assert checked == 207
+
+
+@pytest.mark.database
+def test_database_unknown_claim_source_does_not_become_ended(imported):
+    connection, *_ = imported
+    method = connection.execute(sa.select(m.methods)).mappings().first()
+    scope = [
+        m.periods.c.activity_id == method["activity_id"],
+        m.periods.c.method_id == method["id"],
+        m.periods.c.reward_id.is_(None),
+    ]
+    connection.execute(
+        m.periods.update()
+        .where(*scope)
+        .values(data={}, source_id=None, source_present=False)
+    )
+    connection.execute(
+        m.periods.update()
+        .where(*scope, m.periods.c.kind == "participation")
+        .values(data={"end": {"date": "2026-10-01", "exact": 1790784000000}})
+    )
+    connection.execute(
+        m.periods.update()
+        .where(*scope, m.periods.c.kind == "claim")
+        .values(source_present=True)
+    )
+    assert (
+        database_state(connection, method["activity_id"], FIXED_NOW, method["id"])
+        == "時間待確認"
+    )
+    connection.execute(
+        m.periods.update()
+        .where(*scope, m.periods.c.kind == "claim")
+        .values(source_present=False)
+    )
+    assert (
+        database_state(connection, method["activity_id"], FIXED_NOW, method["id"])
+        == "已結束"
+    )
+    with pytest.raises(LookupError):
+        database_state(connection, method["activity_id"], FIXED_NOW, "missing-method")
+
+
+@pytest.mark.database
+def test_migration_and_replay_restore_legacy_periods_without_duplicate_rows(imported):
+    connection, backup, report = imported
+    schema = connection.get_execution_options()["schema_translate_map"][None]
+    config = Config(str(ROOT / "alembic.ini"))
+    config.attributes.update(connection=connection, version_table_schema=schema)
+    before = {
+        t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
+        for t in m.metadata.sorted_tables
+    }
+    legacy_report = {k: v for k, v in report.items() if k != "import_revision"}
+    connection.execute(m.import_batches.update().values(report=legacy_report))
+    command.downgrade(config, "0002_data_model")
+    command.upgrade(config, "head")
+    method = connection.execute(sa.select(m.methods)).mappings().first()
+    with pytest.raises(ValueError, match="Replay the Node backup"):
+        database_state(connection, method["activity_id"], FIXED_NOW, method["id"])
+    replayed = import_backup(connection, backup)
+    assert replayed["import_revision"] == 2
+    assert {
+        t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
+        for t in m.metadata.sorted_tables
+    } == before
+    assert (
+        connection.scalar(
+            sa.select(sa.func.count())
+            .select_from(m.periods)
+            .where(m.periods.c.source_present.is_(None))
+        )
+        == 0
+    )
+    assert import_backup(connection, backup) == replayed
+    assert database_state(connection, method["activity_id"], FIXED_NOW, method["id"])
 
 
 @pytest.mark.database
@@ -534,6 +696,9 @@ def test_new_result_on_same_snapshot_keeps_both_versions_and_reviews_overlays(im
             )
         ).scalars()
     ) == set(versions)
+    assert database_state(
+        connection, item["id"], FIXED_NOW, method["id"]
+    ) == activity_state(timeline(item, method), FIXED_NOW)
 
 
 @pytest.mark.database

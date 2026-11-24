@@ -19,6 +19,7 @@ def refresh_corrections(
 
 
 def overlay(connection, activity_id, method_id, automatic):
+    """Read overlays and persist needs_review flags in the caller's transaction."""
     current = (
         connection.execute(select(activities).where(activities.c.id == activity_id))
         .mappings()

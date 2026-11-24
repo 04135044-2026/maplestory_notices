@@ -1,0 +1,67 @@
+{
+  "backup_sha256": "85dbe16acdea772f6847f5dd3116069497d8a0673474923162afe78c0b0c38ad",
+  "activities": 44,
+  "normalization": "Omit unspecified table spans (Node NaN serialized as null; Python 0). Preserve all IDs, text, images, explicit spans and structure.",
+  "snapshots": {
+    "discovered-6d7ec90de204937b9cbcef38ef0220f7c2eddae3117860362a22b89018ae685a.html": {
+      "blocks": 22,
+      "sha256": "8c5028ef434cf48315e0ee9fd2a470eaccf2f7ce540131ba8fba7a357c52a77f"
+    },
+    "discovered-26486027c4ae18154de5efadc3a3e5fb2c3edbbf1d5a846ac5e874b143353da5.html": {
+      "blocks": 127,
+      "sha256": "e8b09c8dc767d6eff5f27a43f0d52e64411c87eed953adb93c7bc1a79a7a5023"
+    },
+    "discovered-c7c17161be1d78bf98b5578effd6640a94404f87e28b5031c25a1d3ef2917a91.html": {
+      "blocks": 66,
+      "sha256": "33fa276abd90b32238019f75ff460de9a867c32304c87a360df89345f561d0d9"
+    },
+    "discovered-aad259e326355f69f27b07d1b89393690ef5d8383be2ce870c714220fe6675c6.html": {
+      "blocks": 116,
+      "sha256": "c79f49501536c0357ad8a3bd6c0f5466e0b39bd3d2d1aea88678b5edbe4414c1"
+    },
+    "discovered-ac88b2ec8f2e9b32bd5dcaeff39302983b96f96ec8197923b1af27b1f9927605.html": {
+      "blocks": 141,
+      "sha256": "1ca5c37a2aa6c6123dc63993709d3149f3f88ce07f975cc583c3c178c5df72b8"
+    },
+    "discovered-7c6c79722d60317c9c5aec0babd4224c8ffab9c6e2a451c8937e6dba2cb057b2.html": {
+      "blocks": 71,
+      "sha256": "84beade41b27c440d9c60860a8b6911ec0db4da40c1863f1c904383bd133a391"
+    },
+    "discovered-8bfe68f6497485983ad2d3390cfa95abfeaeb36916f3f9fee2405a7d6ac68b9a.html": {
+      "blocks": 33,
+      "sha256": "7299bd451f212c0ae8bacf797584f762ebdc9530a7f2e4a7894e9efaa04173a9"
+    },
+    "discovered-28844ebb15ff17937bab2a0a90b84207a3ed3cc3bb03dc8fb5d833b73b075ab5.html": {
+      "blocks": 53,
+      "sha256": "e6c06855268445764012168309212002c81eb8a17a51f45a470f6379e57a2949"
+    },
+    "discovered-dc5d85ec81328bf6f22ff51da4821c7c112bf5c82ed6844bcbb5136280c3df1f.html": {
+      "blocks": 22,
+      "sha256": "4cf2903fa5526e8e318c816cf7dde89d39b9fa62aa7e09ef0c8a66b0f81cbfd4"
+    },
+    "discovered-2c43365f7fec6285803bf93be4a9329893ce492673f658a1dfac4c2444b00d69.html": {
+      "blocks": 27,
+      "sha256": "e46bcdad70b3842f00060e5ae9f612b633d8f1dffb514775ab2d194d6a0ad195"
+    },
+    "discovered-bc82ecf8f45aa39b05063dd346e17365ac55efb634f8f9917f872302271960b4.html": {
+      "blocks": 119,
+      "sha256": "e7117cd28a60a8dd88975433e0d1170cc5e997bd180799992b30738a6d705c18"
+    },
+    "discovered-2fdf03a4f05c3fa0a3dc51f7d5a20b2a63df378ae41943f6860442095e5ab69d.html": {
+      "blocks": 41,
+      "sha256": "975db59a35e40cb5c7b35b615bce0ef9452e33f3dac448995b941e97c829e872"
+    },
+    "discovered-80cdf2920bf91c4503bb3af02a0117c70683183986ab314e313848fbe3b35495.html": {
+      "blocks": 17,
+      "sha256": "a00ce158826ad1d5f506faabb5788d62356dd5568cd9f940fe6c5b654627bc76"
+    },
+    "discovered-98e2ee434d18ccaa99a8efcc85deec781dbff98c7f46d2e32be34f6eddbf9816.html": {
+      "blocks": 50,
+      "sha256": "1ea1581d58c7694f9cf075b3b92f3c81403306ea7b8bda5fe6021b746d59e072"
+    },
+    "discovered-5378d9dbbc99f41b009e169dda93d71114e871f3ad71a1891cfd1f0437a4ba22.html": {
+      "blocks": 57,
+      "sha256": "7376dc0691c43c80042ab11a0f6501b59e2760a21b1d2764d7fa0e0c1e14cd96"
+    }
+  }
+}

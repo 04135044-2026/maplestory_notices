@@ -223,6 +223,8 @@ periods = sa.Table(
     identifier("reward_id"),
     identifier("snapshot_id", nullable=False),
     identifier("source_id"),
+    # NULL means legacy data must be replayed before querying temporal states.
+    sa.Column("source_present", sa.Boolean),
     sa.Column("kind", sa.Text, nullable=False),
     sa.Column("start_date", sa.Date),
     sa.Column("end_date", sa.Date),

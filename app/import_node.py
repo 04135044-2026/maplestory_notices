@@ -12,10 +12,16 @@ from app.config import Settings, postgres_url
 from app.corrections import refresh_corrections
 from app.db import create_database
 from app.node_backup.backup import Backup
-from app.node_backup.prepare import prepare
+from app.node_backup.prepare import IMPORT_REVISION, prepare
 
 
 def import_backup(connection, backup):
+    """Import or replay a backup, selecting its activity versions as current.
+
+    Import order wins over snapshot chronology; callers must not replay older
+    backups after newer ones unless they intend to select the older versions.
+    Repeating an already current-revision backup is a no-op.
+    """
     database = connection.engine.url.database
     if database not in {"maple_py", "maple_test"}:
         raise ValueError("Imports only accept maple_py or maple_test")
@@ -30,10 +36,10 @@ def import_backup(connection, backup):
             m.import_batches.c.sha256 == backup.sha256
         )
     ).scalar_one_or_none()
-    if previous is not None:
+    if previous is not None and previous.get("import_revision", 1) >= IMPORT_REVISION:
         return previous
     rows, report = prepare(backup)
-    mutable = {"notices", "activities", "methods"}
+    mutable = {"notices", "activities", "methods", "import_batches"}
     for table in m.metadata.sorted_tables:
         values = list(rows[table.name].values())
         for start in range(0, len(values), 100):
@@ -46,6 +52,12 @@ def import_backup(connection, backup):
                         for c in table.columns
                         if not c.primary_key
                     },
+                )
+            elif table.name == "periods":
+                # Stable period IDs let older imports regain lost source presence.
+                statement = statement.on_conflict_do_update(
+                    index_elements=list(table.primary_key.columns),
+                    set_={"source_present": statement.excluded.source_present},
                 )
             else:
                 statement = statement.on_conflict_do_nothing()
