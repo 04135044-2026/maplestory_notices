@@ -8,6 +8,7 @@ from app import models as m
 from app.periods import (
     activity_state,
     database_timelines,
+    expiring_soon,
     period_text,
     reward_availability,
 )
@@ -77,6 +78,14 @@ def search_catalog(connection, query="", status="", reward_type="", *, now):
     for values in rewards.values():
         values.sort(key=lambda row: row["search_context"]["order"])
     periods = database_timelines(connection, require_search=True)
+    current_methods = {
+        activity["id"]: [
+            methods[mid]
+            for mid in dict.fromkeys(activity["payload"]["method_ids"])
+            if mid in methods and methods[mid]["activity_id"] == activity["id"]
+        ]
+        for activity in activities
+    }
     candidates, reward_activities, reward_methods = [], set(), set()
 
     def entry(activity, method=None, reward=None):
@@ -91,6 +100,7 @@ def search_catalog(connection, query="", status="", reward_type="", *, now):
             "activity_title": activity["title"],
             "method_id": mid,
             "method_title": method["title"] if method else None,
+            "method_count": len(current_methods[activity["id"]]),
             "reward": (
                 {
                     "id": reward["id"],
@@ -106,6 +116,7 @@ def search_catalog(connection, query="", status="", reward_type="", *, now):
                 else None
             ),
             "state": state,
+            "expiring_soon": expiring_soon(dates, state, now),
             "needs_reanalysis": activity["needs_reanalysis"],
             "participation": participation,
             "claim": claim,
@@ -127,10 +138,8 @@ def search_catalog(connection, query="", status="", reward_type="", *, now):
                 candidates.append(candidate)
         if not query and not reward_type:
             continue
-        for mid in activity["payload"]["method_ids"]:
-            method = methods.get(mid)
-            if method is None or method["activity_id"] != activity["id"]:
-                continue
+        for method in current_methods[activity["id"]]:
+            mid = method["id"]
             method_entry = entry(activity, method)
             matches = [
                 r

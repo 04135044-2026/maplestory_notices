@@ -434,6 +434,46 @@ def test_database_unknown_claim_source_does_not_become_ended(imported):
 
 
 @pytest.mark.database
+def test_replay_only_fills_missing_page_title_and_preserves_historical_payload(
+    imported,
+):
+    connection, backup, report = imported
+    versions = (
+        connection.execute(sa.select(m.activity_versions).limit(2)).mappings().all()
+    )
+    retained = {
+        **versions[0]["payload"],
+        "page_title": "Historical title",
+        "historical": {"keep": True},
+    }
+    missing = {k: v for k, v in versions[1]["payload"].items() if k != "page_title"}
+    missing["historical"] = {"keep": "original"}
+    for version, payload in zip(versions, (retained, missing), strict=True):
+        connection.execute(
+            m.activity_versions.update()
+            .where(m.activity_versions.c.id == version["id"])
+            .values(payload=payload)
+        )
+    connection.execute(
+        m.import_batches.update().values(report={**report, "import_revision": 2})
+    )
+    import_backup(connection, backup)
+    for version, expected in zip(
+        versions,
+        (retained, {**missing, "page_title": versions[1]["payload"]["page_title"]}),
+        strict=True,
+    ):
+        assert (
+            connection.scalar(
+                sa.select(m.activity_versions.c.payload).where(
+                    m.activity_versions.c.id == version["id"]
+                )
+            )
+            == expected
+        )
+
+
+@pytest.mark.database
 def test_migration_and_replay_restore_legacy_periods_without_duplicate_rows(imported):
     connection, backup, report = imported
     schema = connection.get_execution_options()["schema_translate_map"][None]

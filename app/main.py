@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import Settings, postgres_url
 from app.db import Database, create_database
@@ -54,6 +55,23 @@ def create_app(
     app = FastAPI(title="Maple Python", lifespan=lifespan)
     app.state.database = database
     clock = clock or (lambda: datetime.now(UTC))
+
+    def error_response(request, status_code, detail, headers=None):
+        if request.url.path == "/":
+            return templates.TemplateResponse(
+                request=request,
+                name="error.html",
+                status_code=status_code,
+                headers=headers,
+                context={"message": detail},
+            )
+        return JSONResponse(
+            status_code=status_code, content={"detail": detail}, headers=headers
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, error: StarletteHTTPException):
+        return error_response(request, error.status_code, error.detail, error.headers)
 
     def results(connection, q, status, reward_type):
         if connection is None:
@@ -124,8 +142,6 @@ def create_app(
             request.url.path,
             exc_info=(type(error), error, error.__traceback__),
         )
-        return JSONResponse(
-            status_code=500, content={"detail": "Internal server error"}
-        )
+        return error_response(request, 500, "Internal server error")
 
     return app

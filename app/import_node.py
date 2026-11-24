@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
@@ -62,11 +62,24 @@ def import_backup(connection, backup):
                         "search_context": statement.excluded.search_context,
                     },
                 )
-            elif table.name in {"rewards", "activity_versions"}:
-                column = "search_context" if table.name == "rewards" else "payload"
+            elif table.name == "activity_versions":
+                # Historical payloads are immutable except for missing display metadata.
                 statement = statement.on_conflict_do_update(
                     index_elements=list(table.primary_key.columns),
-                    set_={column: statement.excluded[column]},
+                    set_={
+                        "payload": table.c.payload.op("||")(
+                            func.jsonb_build_object(
+                                "page_title", statement.excluded.payload["page_title"]
+                            )
+                        )
+                    },
+                    where=(~table.c.payload.has_key("page_title"))
+                    & statement.excluded.payload.has_key("page_title"),
+                )
+            elif table.name == "rewards":
+                statement = statement.on_conflict_do_update(
+                    index_elements=list(table.primary_key.columns),
+                    set_={"search_context": statement.excluded.search_context},
                 )
             else:
                 statement = statement.on_conflict_do_nothing()

@@ -3,6 +3,7 @@ from collections import Counter
 
 import pytest
 import sqlalchemy as sa
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 from test_node_import import frozen_backup as frozen_backup
 from test_node_import import imported as imported
@@ -365,6 +366,135 @@ def case_periods(start="2026-10-21", end="2026-12-01", **extra):
         "effect": {},
         **extra,
     }
+
+
+@pytest.mark.database
+def test_reward_context_uses_current_method_count_and_single_classification(
+    imported, settings
+):
+    connection, *_ = imported
+    single, single_mid = seed_search_case(
+        connection,
+        "ui-single",
+        "三眼章魚直火燒烤",
+        "累積分數",
+        case_periods(end="2026-10-25"),
+        [
+            {
+                "name": "UI驗收椅子",
+                "quantity": "5",
+                "category": "椅子",
+                "type": REWARD_TYPES[0],
+                "group": "Lv259以下",
+                "possible": True,
+                "condition": "達成分數",
+            }
+        ],
+    )
+    multi, multi_mid = seed_search_case(
+        connection,
+        "ui-multi",
+        "派對樂園",
+        "派對競技場",
+        case_periods(),
+        [{"name": "UI驗收寶石", "quantity": "1"}],
+    )
+    # A retained historical method and a non-method payload ID must not count.
+    connection.execute(
+        m.methods.insert().values(
+            id=single_mid + "-old", activity_id=single, title="舊方法"
+        )
+    )
+    version = (
+        connection.execute(
+            sa.select(m.activity_versions).where(
+                m.activity_versions.c.activity_id == multi
+            )
+        )
+        .mappings()
+        .one()
+    )
+    second_mid = multi_mid + "-second"
+    connection.execute(
+        m.methods.insert().values(id=second_mid, activity_id=multi, title="第二方法")
+    )
+    connection.execute(
+        m.activity_versions.update()
+        .where(m.activity_versions.c.id == version["id"])
+        .values(
+            payload={
+                **version["payload"],
+                "method_ids": [multi_mid, "shared-condition-only", second_mid],
+            }
+        )
+    )
+    append_periods(
+        lambda table, row: connection.execute(table.insert().values(row)),
+        multi,
+        version["snapshot_id"],
+        version["id"],
+        {},
+        case_periods(),
+        second_mid,
+    )
+    app = create_app(settings, clock=lambda: FIXED_NOW)
+    app.dependency_overrides[search_connection] = lambda: connection
+    with TestClient(app) as client:
+        rows = client.get("/api/search", params={"q": "UI驗收"}).json()["results"]
+        single_row = next(r for r in rows if r["activity_id"] == single)
+        multi_row = next(r for r in rows if r["activity_id"] == multi)
+        assert single_row["method_count"] == 1 and multi_row["method_count"] == 2
+        assert single_row["method_title"] == "累積分數"
+        assert single_row["reward"]["type"] == REWARD_TYPES[0]
+        assert {
+            "name",
+            "quantity",
+            "type",
+            "category",
+            "group",
+            "condition",
+            "possible",
+        } <= single_row["reward"].keys()
+        assert (
+            single_row["expiring_soon"] is True and multi_row["expiring_soon"] is False
+        )
+        assert single_row["state"] == multi_row["state"] == "進行中"
+        html = BeautifulSoup(
+            client.get("/", params={"q": "UI驗收"}).text, "html.parser"
+        )
+    cards = {card.select_one("h2 a")["href"]: card for card in html.select("article")}
+    one, many = cards[single_row["url"]], cards[multi_row["url"]]
+    assert (
+        one.select_one(".reward-context").get_text(strip=True)
+        == "三眼章魚直火燒烤 · 椅子 · Lv259以下 · 可能獎勵"
+    )
+    assert (
+        many.select_one(".reward-context").get_text(strip=True)
+        == "派對樂園 › 派對競技場 · 成長與強化"
+    )
+    assert one.select_one(".state-badge").get_text(strip=True) == "即將到期 · 進行中"
+    assert many.select_one(".state-badge").get_text(strip=True) == "進行中"
+    assert one.select_one(".reward-context").find_next_sibling("p")["class"] == [
+        "result-state"
+    ]
+
+
+@pytest.mark.database
+def test_each_rendered_placeholder_example_has_frozen_snapshot_results(
+    imported, settings
+):
+    connection, *_ = imported
+    app = create_app(settings, clock=lambda: FIXED_NOW)
+    app.dependency_overrides[search_connection] = lambda: connection
+    with TestClient(app) as client:
+        placeholder = BeautifulSoup(client.get("/").text, "html.parser").select_one(
+            'input[name="q"]'
+        )["placeholder"]
+    assert "285水" not in placeholder
+    examples = placeholder.removeprefix("例如：").split("、")
+    assert examples
+    for example in examples:
+        assert search_catalog(connection, example, now=FIXED_NOW), example
 
 
 @pytest.mark.database

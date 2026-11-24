@@ -418,6 +418,27 @@ def database_state(connection, activity_id, now, method_id=None):
     return activity_state(database_timeline(connection, activity_id, method_id), now)
 
 
+def expiring_soon(periods, state, now):
+    """Display flag only: use the active participation or remaining claim deadline."""
+    if now.tzinfo is None:
+        raise ValueError("The display clock must include a timezone")
+    kind = {"進行中": "participation", "仍可領獎": "claim"}.get(state)
+    if kind is None:
+        return False
+    end = periods.get(kind, {}).get("end")
+    if not end:
+        return False
+    if end.get("exact") is not None:
+        remaining = end["exact"] / 1000 - now.timestamp()
+        return 0 <= remaining <= 7 * 24 * 60 * 60
+    if not end.get("date"):
+        return False
+    remaining_days = (
+        date.fromisoformat(end["date"]) - now.astimezone(TAIPEI).date()
+    ).days
+    return 0 <= remaining_days <= 7
+
+
 def reward_availability(periods, now):
     claim, opening, participation = (
         periods.get(k, {}) for k in ("claim", "opening", "participation")
