@@ -337,12 +337,7 @@ def activity_state(periods, now):
 FIXED_NOW = datetime(2026, 10, 22, 4, tzinfo=UTC)
 
 
-def database_timeline(connection, activity_id, method_id=None):
-    """Load current activity or method periods without consulting Node backup JSON.
-
-    Source presence records parsing context, not verified answering evidence.
-    Legacy NULL values require replaying the backup after migration 0003.
-    """
+def _current_period_query():
     from sqlalchemy import select
 
     from app import models as m
@@ -360,27 +355,59 @@ def database_timeline(connection, activity_id, method_id=None):
             == m.activity_versions.c.result_fingerprint
         ),
     ).join(m.periods, m.activity_versions.c.id == m.periods.c.activity_version_id)
-    rows = connection.execute(
-        select(m.periods)
-        .select_from(current)
-        .where(
-            m.activities.c.id == activity_id,
-            m.periods.c.method_id == method_id
-            if method_id is not None
-            else m.periods.c.method_id.is_(None),
-            m.periods.c.reward_id.is_(None),
-        )
-    ).mappings()
-    result = {}
+    return select(m.periods).select_from(current).where(m.periods.c.reward_id.is_(None))
+
+
+def _restore_timelines(rows, require_search=False):
+    results = {}
     for row in rows:
         if row["source_present"] is None:
             raise ValueError("Replay the Node backup to restore period source presence")
+        context = row["search_context"]
+        if require_search and context is None:
+            raise ValueError("Replay the Node backup to restore search context")
+        context = context or {}
+        result = results.setdefault((row["activity_id"], row["method_id"]), {})
         if row["kind"] in result:
             raise ValueError("Ambiguous current period records")
         result[row["kind"]] = {
             **row["data"],
-            "source": {"id": row["source_id"]} if row["source_present"] else None,
+            "source": {"id": row["source_id"], "text": context.get("source_text", "")}
+            if row["source_present"]
+            else None,
         }
+        if "phases" in result[row["kind"]]:
+            result[row["kind"]]["phases"] = [
+                {**phase, "source": {"text": text}}
+                for phase, text in zip(
+                    row["data"]["phases"],
+                    context.get("phase_sources", [""] * len(row["data"]["phases"])),
+                    strict=True,
+                )
+            ]
+        if row["kind"] == "participation":
+            result["deferredClaim"] = context.get("deferred_claim", False)
+    return results
+
+
+def database_timelines(connection, *, require_search=False):
+    """Load all current timelines in one SELECT, excluding reward/history rows."""
+    return _restore_timelines(
+        connection.execute(_current_period_query()).mappings(), require_search
+    )
+
+
+def database_timeline(connection, activity_id, method_id=None):
+    """Load current periods. Source presence is context, not verified evidence."""
+    from app import models as m
+
+    query = _current_period_query().where(
+        m.periods.c.activity_id == activity_id,
+        m.periods.c.method_id == method_id,
+    )
+    result = _restore_timelines(connection.execute(query).mappings()).get(
+        (activity_id, method_id)
+    )
     if not result:
         raise LookupError("No current periods for this activity or method")
     return result
@@ -389,3 +416,81 @@ def database_timeline(connection, activity_id, method_id=None):
 def database_state(connection, activity_id, now, method_id=None):
     """Compute state at the supplied clock using only current database periods."""
     return activity_state(database_timeline(connection, activity_id, method_id), now)
+
+
+def reward_availability(periods, now):
+    claim, opening, participation = (
+        periods.get(k, {}) for k in ("claim", "opening", "participation")
+    )
+
+    def started(point):
+        order = compare(point, now)
+        return order is not None and order >= 0
+
+    if (
+        not claim.get("source")
+        and not claim.get("end")
+        and not opening.get("source")
+        and not opening.get("start")
+    ):
+        if periods.get("deferredClaim"):
+            return None
+        if participation.get("permanent") or any(
+            started(p.get("start")) and compare(p.get("end"), now) == -1
+            for p in participation.get("phases", [participation])
+        ):
+            return "participation"
+        return None
+    if opening.get("source") and not opening.get("start"):
+        return None
+    starts = [p for p in (claim.get("start"), opening.get("start")) if p]
+    if not starts and participation.get("start"):
+        starts = [participation["start"]]
+    return (
+        "claim"
+        if starts
+        and all(started(p) for p in starts)
+        and compare(claim.get("end"), now) == -1
+        else None
+    )
+
+
+def period_text(period):
+    """Render the stored date precision without inventing a time of day."""
+    if period.get("permanent"):
+        return "常駐活動"
+    if period.get("phases"):
+        return "；".join(
+            (
+                PHASE.search((p.get("source") or {}).get("text", ""))[0]
+                if PHASE.search((p.get("source") or {}).get("text", ""))
+                else ""
+            )
+            + period_text(p)
+            for p in period["phases"]
+        )
+    if not period.get("source"):
+        return "公告未載明"
+    points = [p for p in (period.get("start"), period.get("end")) if p]
+    source = period["source"].get("text", "")
+    if not points:
+        return source + "（時間待確認）"
+    labels = []
+    for i, point in enumerate(points):
+        day = point["date"]
+        label = (day[5:] if i and day[:4] == points[0]["date"][:4] else day).replace(
+            "-", "/"
+        )
+        if point.get("exact") is not None:
+            label += datetime.fromtimestamp(point["exact"] / 1000, TAIPEI).strftime(
+                " %H:%M"
+            )
+        labels.append(label)
+    result = " ～ ".join(labels)
+    if any(p.get("exact") is None for p in points):
+        result += (
+            f"（{source}，時刻待確認）"
+            if re.search("維護[前後]", source)
+            else "（時刻未載明）"
+        )
+    return result

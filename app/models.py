@@ -47,6 +47,7 @@ activities = sa.Table(
     identifier("notice_id", nullable=False),
     identifier("snapshot_id", nullable=False),
     sa.Column("title", sa.Text, nullable=False),
+    sa.Column("catalog_order", sa.Integer),
     sa.Column("needs_reanalysis", sa.Boolean, nullable=False),
     sa.Column("source_fingerprint", sa.String(64), nullable=False),
     sa.Column("result_fingerprint", sa.String(64), nullable=False),
@@ -199,6 +200,7 @@ rewards = sa.Table(
     sa.Column("condition", sa.Text),
     sa.Column("quantity", sa.Text),
     sa.Column("group_name", sa.Text),
+    sa.Column("search_context", JSONB),
     sa.ForeignKeyConstraint(
         ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
     ),
@@ -225,6 +227,7 @@ periods = sa.Table(
     identifier("source_id"),
     # NULL means legacy data must be replayed before querying temporal states.
     sa.Column("source_present", sa.Boolean),
+    sa.Column("search_context", JSONB),
     sa.Column("kind", sa.Text, nullable=False),
     sa.Column("start_date", sa.Date),
     sa.Column("end_date", sa.Date),

@@ -57,7 +57,16 @@ def import_backup(connection, backup):
                 # Stable period IDs let older imports regain lost source presence.
                 statement = statement.on_conflict_do_update(
                     index_elements=list(table.primary_key.columns),
-                    set_={"source_present": statement.excluded.source_present},
+                    set_={
+                        "source_present": statement.excluded.source_present,
+                        "search_context": statement.excluded.search_context,
+                    },
+                )
+            elif table.name in {"rewards", "activity_versions"}:
+                column = "search_context" if table.name == "rewards" else "payload"
+                statement = statement.on_conflict_do_update(
+                    index_elements=list(table.primary_key.columns),
+                    set_={column: statement.excluded[column]},
                 )
             else:
                 statement = statement.on_conflict_do_nothing()

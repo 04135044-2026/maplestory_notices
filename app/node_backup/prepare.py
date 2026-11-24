@@ -16,7 +16,7 @@ from app.node_backup.html import (
 from app.node_backup.rewards import activity_rewards
 from app.periods import FIXED_NOW, activity_state, timeline
 
-IMPORT_REVISION = 2
+IMPORT_REVISION = 3
 
 
 def timestamp(value):
@@ -75,6 +75,14 @@ def append_periods(
                 "snapshot_id": sid,
                 "source_id": source_id,
                 "source_present": bool(value.get("source")),
+                "search_context": {
+                    "source_text": (value.get("source") or {}).get("text", ""),
+                    "phase_sources": [
+                        (p.get("source") or {}).get("text", "")
+                        for p in value.get("phases", [])
+                    ],
+                    "deferred_claim": bool(period_data.get("deferredClaim")),
+                },
                 "kind": kind,
                 "start_date": date.fromisoformat(points["start"]["date"])
                 if points["start"].get("date")
@@ -304,7 +312,7 @@ def prepare(backup):
         [],
         [],
     )
-    for item in items:
+    for catalog_order, item in enumerate(items):
         aid, name = item["id"], item["discoverySnapshot"]
         sid = snapshots[name]
         nid = notice_for_url.get(item.get("officialUrl") or item.get("url"))
@@ -382,6 +390,7 @@ def prepare(backup):
                 "notice_id": nid,
                 "snapshot_id": sid,
                 "title": item["title"],
+                "catalog_order": catalog_order,
                 "needs_reanalysis": requires,
                 "source_fingerprint": source_fp,
                 "result_fingerprint": result_fp,
@@ -398,6 +407,7 @@ def prepare(backup):
                 "result_fingerprint": result_fp,
                 "payload": {
                     "title": item["title"],
+                    "page_title": item["pageTitle"],
                     "template": item["template"],
                     "method_ids": [x["id"] for x in item["methods"]],
                     "source_ids": list(available),
@@ -479,12 +489,15 @@ def prepare(backup):
                     ]
             else:
                 run_id, run_reason, candidates = None, None, []
+            rejected_reward_indexes = set()
             for index, fact in enumerate(candidates):
                 source_id = fact.get("source")
                 reason = run_reason or (
                     "missing_original_block" if source_id not in available else None
                 )
                 if reason:
+                    if fact["kind"] == "reward":
+                        rejected_reward_indexes.add(index)
                     rejected.append(
                         {
                             "activity_id": aid,
@@ -533,13 +546,25 @@ def prepare(backup):
                         ),
                     }
                 )
-            for reward in activity_rewards(item, method, images):
+            for reward_index, reward in enumerate(
+                activity_rewards(item, method, images)
+            ):
                 source_id = reward["source"]
+                fact_index = (
+                    method["sourceIds"].index(source_id)
+                    if is_agent and source_id in method["sourceIds"]
+                    else None
+                )
                 if source_id not in available:
+                    if fact_index in rejected_reward_indexes:
+                        continue
                     rejected.append(
                         {
                             "activity_id": aid,
                             "method_id": mid,
+                            "index": fact_index
+                            if fact_index is not None
+                            else reward_index,
                             "kind": "reward",
                             "source_id": source_id,
                             "reason": "missing_original_block",
@@ -549,7 +574,18 @@ def prepare(backup):
                     continue
                 if is_agent and run_reason:
                     continue
-                rid = fingerprint([mid, vid, name, reward])
+                identity = {
+                    k: reward[k]
+                    for k in (
+                        "name",
+                        "source",
+                        "quantity",
+                        "group",
+                        "category",
+                        "condition",
+                    )
+                }
+                rid = fingerprint([mid, vid, name, identity])
                 put(
                     m.rewards,
                     {
@@ -564,6 +600,11 @@ def prepare(backup):
                         "condition": reward["condition"],
                         "quantity": reward["quantity"],
                         "group_name": reward["group"],
+                        "search_context": {
+                            "order": reward_index,
+                            "type": reward["type"],
+                            "possible": reward["possible"],
+                        },
                     },
                 )
                 append_periods(
@@ -644,11 +685,12 @@ def prepare(backup):
         else:
             omitted[name] = {"present": False, "records": 0}
     root_summary = backup.json("summary.json", {})
-    for kind, fact in root_summary.get("summary", {}).items():
+    for index, (kind, fact) in enumerate(root_summary.get("summary", {}).items()):
         rejected.append(
             {
                 "activity_id": None,
                 "method_id": None,
+                "index": index,
                 "kind": kind,
                 "source_id": fact.get("source") if isinstance(fact, dict) else None,
                 "reason": "legacy_single_method_summary_has_no_unambiguous_method_id",

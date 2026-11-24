@@ -54,6 +54,31 @@ def test_reward_without_original_block_is_reported(frozen_backup, monkeypatch):
     assert refused
     assert all(r["reason"] == "missing_original_block" for r in refused)
     assert all(r["source_id"] == "missing-block" for r in refused)
+    assert all(isinstance(r["index"], int) for r in refused)
+
+
+def test_missing_model_and_original_do_not_double_count_agent_reward_rejections(
+    frozen_backup,
+):
+    item = next(i for i in load_catalog(frozen_backup) if i["template"] == "agent-v1")
+    damaged = changed_backup(
+        {item["discoverySnapshot"]: b"<main>No recoverable evidence</main>"}
+    )
+    _, report = prepare(damaged)
+    for method in item["methods"]:
+        expected = {
+            index
+            for index, fact in enumerate(method["original_method"]["facts"])
+            if fact["kind"] == "reward"
+        }
+        refused = [
+            r
+            for r in report["rejected_facts"]
+            if r["method_id"] == method["id"] and r["kind"] == "reward"
+        ]
+        assert len(refused) == len(expected)
+        assert {r["index"] for r in refused} == expected
+    assert all("index" in r for r in report["rejected_facts"])
 
 
 @pytest.fixture(scope="module")
@@ -426,7 +451,7 @@ def test_migration_and_replay_restore_legacy_periods_without_duplicate_rows(impo
     with pytest.raises(ValueError, match="Replay the Node backup"):
         database_state(connection, method["activity_id"], FIXED_NOW, method["id"])
     replayed = import_backup(connection, backup)
-    assert replayed["import_revision"] == 2
+    assert replayed["import_revision"] == 3
     assert {
         t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
         for t in m.metadata.sorted_tables

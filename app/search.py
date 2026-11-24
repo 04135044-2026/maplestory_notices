@@ -1,0 +1,172 @@
+"""Read-only name search over the currently selected database versions."""
+
+from collections import defaultdict
+
+from sqlalchemy import select
+
+from app import models as m
+from app.periods import (
+    activity_state,
+    database_timelines,
+    period_text,
+    reward_availability,
+)
+from app.search_terms import (
+    REWARD_TYPES,
+    STATUSES,
+    normalize_search,
+    reward_matches,
+    trim_query,
+)
+
+
+def search_catalog(connection, query="", status="", reward_type="", *, now):
+    """Return matching activities, methods and verified rewards; execute SELECTs only.
+
+    The caller owns the connection/transaction. No corrections are refreshed and
+    no backup files, models, vector stores or network services are consulted.
+    """
+    if len(query) > 500:
+        raise ValueError("搜尋文字最多 500 字")
+    if now.tzinfo is None:
+        raise ValueError("The search clock must include a timezone")
+    query = trim_query(query)
+    status = status if status in STATUSES else ""
+    reward_type = reward_type if reward_type in REWARD_TYPES else ""
+    needle = normalize_search(query)
+    current = m.activities.join(
+        m.activity_versions,
+        (m.activities.c.id == m.activity_versions.c.activity_id)
+        & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
+        & (
+            m.activities.c.source_fingerprint
+            == m.activity_versions.c.source_fingerprint
+        )
+        & (
+            m.activities.c.result_fingerprint
+            == m.activity_versions.c.result_fingerprint
+        ),
+    ).join(m.notices, m.activities.c.notice_id == m.notices.c.id)
+    activities = list(
+        connection.execute(
+            select(
+                m.activities,
+                m.activity_versions.c.id.label("version_id"),
+                m.activity_versions.c.payload,
+                m.notices.c.title.label("notice_title"),
+            )
+            .select_from(current)
+            .order_by(m.activities.c.catalog_order, m.activities.c.id)
+        ).mappings()
+    )
+    if any(a["catalog_order"] is None for a in activities):
+        raise ValueError("Replay the Node backup to restore catalog ordering")
+    if not activities:
+        return []
+    versions = [a["version_id"] for a in activities]
+    methods = {
+        row["id"]: row for row in connection.execute(select(m.methods)).mappings()
+    }
+    rewards = defaultdict(list)
+    for row in connection.execute(
+        select(m.rewards).where(m.rewards.c.activity_version_id.in_(versions))
+    ).mappings():
+        if row["search_context"] is None:
+            raise ValueError("Replay the Node backup to restore reward search context")
+        rewards[(row["activity_version_id"], row["method_id"])].append(row)
+    for values in rewards.values():
+        values.sort(key=lambda row: row["search_context"]["order"])
+    periods = database_timelines(connection, require_search=True)
+    candidates, reward_activities, reward_methods = [], set(), set()
+
+    def entry(activity, method=None, reward=None):
+        mid = method["id"] if method else None
+        dates = periods[(activity["id"], mid)]
+        state = activity_state(dates, now)
+        participation, claim = dates["participation"], dates["claim"]
+        end = participation.get("end")
+        return {
+            "kind": "reward" if reward else "method" if method else "activity",
+            "activity_id": activity["id"],
+            "activity_title": activity["title"],
+            "method_id": mid,
+            "method_title": method["title"] if method else None,
+            "reward": (
+                {
+                    "id": reward["id"],
+                    "name": reward["name"],
+                    "quantity": reward["quantity"],
+                    "category": reward["category"],
+                    "group": reward["group_name"],
+                    "condition": reward["condition"],
+                    "type": reward["search_context"]["type"],
+                    "possible": reward["search_context"]["possible"],
+                }
+                if reward
+                else None
+            ),
+            "state": state,
+            "needs_reanalysis": activity["needs_reanalysis"],
+            "participation": participation,
+            "claim": claim,
+            "participation_text": period_text(participation),
+            "claim_text": period_text(claim),
+            "end_date": end["date"] if end else None,
+            "availability": reward_availability(dates, now),
+            "source_title": activity["payload"].get(
+                "page_title", activity["notice_title"]
+            ),
+            "url": "/activities/" + activity["id"] + ("#" + mid if mid else ""),
+        }
+
+    for activity in activities:
+        activity_matches = needle in normalize_search(activity["title"])
+        if not reward_type and activity_matches:
+            candidate = entry(activity)
+            if not status or candidate["state"] == status:
+                candidates.append(candidate)
+        if not query and not reward_type:
+            continue
+        for mid in activity["payload"]["method_ids"]:
+            method = methods.get(mid)
+            if method is None or method["activity_id"] != activity["id"]:
+                continue
+            method_entry = entry(activity, method)
+            matches = [
+                r
+                for r in rewards[(activity["version_id"], mid)]
+                if reward_matches(r, query)
+            ]
+            if query and matches:
+                reward_activities.add(activity["id"])
+                reward_methods.add(mid)
+            if status and method_entry["state"] != status:
+                continue
+            if (
+                not reward_type
+                and query
+                and not activity_matches
+                and needle in normalize_search(method["title"])
+            ):
+                candidates.append(method_entry)
+            for reward in matches:
+                if not reward_type or reward["search_context"]["type"] == reward_type:
+                    candidates.append(entry(activity, method, reward))
+    candidates = [
+        row
+        for row in candidates
+        if row["kind"] == "reward"
+        or not query
+        or (
+            row["method_id"] not in reward_methods
+            if row["method_id"]
+            else row["activity_id"] not in reward_activities
+        )
+    ]
+    return sorted(
+        candidates,
+        key=lambda row: (
+            2 if row["state"] == "已結束" else 1 if row["state"] == "時間待確認" else 0,
+            int(row["kind"] != "reward") if query else 0,
+        ),
+    )

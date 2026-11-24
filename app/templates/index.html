@@ -1,7 +1,35 @@
 {% extends "base.html" %}
-{% block title %}Python 版（開發中）{% endblock %}
+{% block title %}活動與獎勵 · 新楓之谷公告懶人包{% endblock %}
 {% block content %}
-<h1>Python 版（開發中）</h1>
-<p>目前提供應用程式骨架，活動功能尚未搬遷。</p>
-<p><a href="/api/health">查看服務健康狀態</a></p>
+<h1>活動與獎勵</h1>
+<form method="get" action="/" role="search">
+  <label class="search-field">搜尋獎勵或活動<input name="q" value="{{ query }}" maxlength="500" placeholder="例如：椅子、285水、活動名稱"></label>
+  <label>活動狀態<select name="status"><option value="">全部狀態</option>{% for value in statuses %}<option{% if status == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+  <label>獎勵類型<select name="type"><option value="">全部類型</option>{% for value in reward_types %}<option{% if type == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+  <button>搜尋名稱</button>{% if query or status or type %}<a href="/">清除篩選</a>{% endif %}
+</form>
+{% if not configured %}<p role="status">尚未設定搜尋資料庫。</p>
+{% elif not results %}<p role="status">找不到符合的活動、獎勵取得方法或獎勵。</p>
+{% else %}
+<p role="status">共 {{ results|length }} 筆結果，包含已結束的活動。</p>
+<div class="results">
+{% for row in results %}
+  <article{% if row.state == '已結束' %} class="ended"{% endif %}>
+    <span class="badge">{{ row.kind|replace('reward', '獎勵')|replace('method', '獎勵取得方法')|replace('activity', '活動') }}</span>
+    {% if row.needs_reanalysis %}<p class="needs-review">需重新整理</p>{% endif %}
+    <h2><a href="{{ row.url }}">{% if row.reward %}{{ row.reward.name }}{% if row.reward.quantity %} ×{{ row.reward.quantity }}{% endif %}{% else %}{{ row.method_title or row.activity_title }}{% endif %}</a></h2>
+    {% if row.reward %}
+      <p>{{ row.activity_title }} › {{ row.method_title }} · {{ row.reward.type }}{% if row.reward.group %} · {{ row.reward.group }}{% endif %}{% if row.reward.category %} · {{ row.reward.category }}{% endif %}{% if row.reward.possible %} · 可能獎勵{% endif %}</p>
+      {% if row.reward.condition %}<p>取得條件 · {{ row.reward.condition }}</p>{% endif %}
+    {% endif %}
+    <p>{{ row.state }} · {{ row.participation_text }}</p>
+    {% if row.state == '已結束' and row.end_date %}<p>結束日期 · {{ row.end_date }}</p>{% endif %}
+    {% if row.availability == 'participation' %}<p>依活動期間顯示 · 公告未列獨立領獎期限</p>
+    {% elif row.state == '仍可領獎' or (row.reward and row.claim.source) %}<p>領獎期限 · {{ row.claim_text }}</p>{% endif %}
+    <p class="source">來源 · {{ row.source_title }}</p>
+    <a href="{{ row.url }}">{% if row.reward %}查看取得方式 →{% else %}查看活動 →{% endif %}</a>
+  </article>
+{% endfor %}
+</div>
+{% endif %}
 {% endblock %}

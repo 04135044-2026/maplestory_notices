@@ -3,6 +3,7 @@
 import re
 
 from app.node_backup.html import digest
+from app.search_terms import reward_type
 
 CATEGORY = re.compile(
     "椅子|外觀|服裝|家具|帽子|勳章|背景|皮膚|髮型|臉型|海報|旗幟|名牌|聊天戒指"
@@ -18,8 +19,17 @@ def activity_rewards(item, method, images):
         and (s["id"] in method["sourceIds"] or s in item.get("local", []))
     ]
     result = {}
+    possible = any("可能獲得的獎勵" in s["text"] for s in sources)
 
-    def add(name, source, quantity=None, group=None, context="", condition=None):
+    def add(
+        name,
+        source,
+        quantity=None,
+        group=None,
+        context="",
+        condition=None,
+        verified=False,
+    ):
         if not name:
             return
         category = CATEGORY.search(context) or CATEGORY.search(name)
@@ -31,15 +41,24 @@ def activity_rewards(item, method, images):
             "group": group,
             "category": category[0] if category else None,
             "condition": condition,
+            "possible": False if verified else possible,
         }
-        if (
-            key not in result
-            or not result[key]["condition"]
+        if key not in result:
+            result[key] = value
+        elif (
+            not result[key]["condition"]
             and condition
             or not result[key]["category"]
             and value["category"]
         ):
-            result[key] = value
+            previous = result[key]
+            result[key] = {
+                **value,
+                **{
+                    field: value[field] if value[field] is not None else previous[field]
+                    for field in ("quantity", "condition", "category")
+                },
+            }
 
     for source in sources:
         rows = source.get("rows", [])
@@ -85,14 +104,15 @@ def activity_rewards(item, method, images):
                         if "追加" in action and prefix.endswith("後")
                         else None,
                     )
-    keys = {digest(url, 24) for url in item.get("images", [])}
+    keys = list(dict.fromkeys(digest(url, 24) for url in item.get("images", [])))
     if item["template"] == "agent-v1":
-        keys.update(
+        keys += [
             k
             for k, r in images.items()
             if r.get("verifiedText", {}).get(item["id"], {}).get("snapshot")
             == item["discoverySnapshot"]
-        )
+            and k not in keys
+        ]
     for key in keys:
         record = images.get(key, {})
         note = record.get("verifiedText", {}).get(item["id"], {})
@@ -114,5 +134,9 @@ def activity_rewards(item, method, images):
                     match[1].strip(),
                     key,
                     condition=match[2].strip() if match[2] else None,
+                    verified=True,
                 )
-    return list(result.values())
+    return [
+        {**reward, "type": reward_type(reward["name"], reward["category"])}
+        for key, reward in result.items()
+    ]

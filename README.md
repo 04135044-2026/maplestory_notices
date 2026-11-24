@@ -8,7 +8,7 @@ Node 版本保留於 `legacy/`，Python 改寫使用根目錄；改寫前的純 
 
 ## Python 版（開發中）
 
-使用 Python 3.12、uv、FastAPI、Jinja2、同步 SQLAlchemy 2.x 與 Alembic。目前只有首頁與健康檢查，活動功能仍使用下方的 Node 網站。以下指令從專案根目錄執行；`eval/` 保持自己的 pyproject、lockfile 與虛擬環境。
+使用 Python 3.12、uv、FastAPI、Jinja2、同步 SQLAlchemy 2.x 與 Alembic。目前提供名稱搜尋、備份匯入與健康檢查，活動筆記等功能仍使用下方的 Node 網站。以下指令從專案根目錄執行；`eval/` 保持自己的 pyproject、lockfile 與虛擬環境。
 
 ```powershell
 uv sync --locked
@@ -72,6 +72,16 @@ uv run ruff format --check .
 ```
 
 匯入測試在 `maple_test` 的隨機 schema 驗證完整 08 快照、凍結題目的 ID 與歸屬、重複匯入、歷史版本與手動修正。一般 CLI 的 `--database` 只接受 `maple_py`、`maple_test`；後者還必須用 `--schema py_test_<32位十六進位UUID>` 指定已遷移的隔離 schema，禁止借用 Node 的 public 資料。工具不建立向量，也不呼叫模型。
+
+### 名稱搜尋
+
+Python 首頁提供活動、獎勵取得方法與獎勵名稱搜尋，支援狀態／獎勵類型篩選、常見別名（例如「285水」、「碎片」、「加速器」）及公告中的獎勵分類。搜尋包含所有狀態，已結束的結果排在最後並列出結束日期；時間不確定時保留原文精度。名稱相符的方法已有獎勵結果時不重複列出方法，不影響其他活動的同字結果。
+
+`GET /api/search?q=椅子&status=進行中&type=外觀與收藏` 與首頁使用同一個 `app.search.search_catalog(connection, query, status, reward_type, now=...)`。查詢上限 500 字；超過回傳 422，不執行查詢。不合法的篩選值視為全部。空查詢、無獎勵類型篩選時只列活動。結果包含種類、活動／方法、獎勵詳細資料、即時計算狀態、參加／領獎期間、來源公告與連結。
+
+升級 `0004_name_search_context` 後，須用相同備份重新匯入；`IMPORT_REVISION=3` 會補齊排序、期間顯示文字、延後發獎與獎勵分類／可能獎勵資訊，不增加重複資料。搜尋只讀資料庫的目前版本，以 4 次 SELECT 讀取所需資料，不讀備份、不寫入手動修正、不呼叫模型或建立向量。歷史整理因缺模型而拒收的兩筆獎勵仍不提供搜尋。
+
+搜尋卡片暫不顯示外觀圖片與關注按鈕。活動筆記尚未搬遷，結果先連到 `/activities/{活動ID}#{方法ID}`，目前這些連結會回應 404。Node 唯讀基準可用 `node tests/generate_node_name_search.mjs` 重新產生；pytest 與正式程式不依賴 Node。
 
 ## 第一次使用
 
