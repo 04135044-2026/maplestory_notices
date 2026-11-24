@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections import Counter
 
 import pytest
 import sqlalchemy as sa
@@ -12,6 +13,7 @@ from test_node_import import imported_store as imported_store
 from app import models as m
 from app.config import ROOT
 from app.main import create_app, search_connection
+from app.note_display import present_note
 from app.notes import activity_note
 from app.periods import FIXED_NOW
 
@@ -34,11 +36,15 @@ def periods(values):
 
 
 @pytest.mark.database
-def test_all_notes_against_actual_node_player_renderer(imported):
+def test_all_notes_against_actual_node_player_renderer(imported, record_property):
     connection, _, report = imported
     differences = []
+    stats = Counter()
     for expected in GOLDEN["entries"]:
-        actual = activity_note(connection, expected["id"], now=FIXED_NOW)
+        actual = activity_note(
+            connection, expected["id"], now=FIXED_NOW, for_display=True
+        )
+        stats["empty_headers_hidden"] += not actual["display"]["summary_rows"]
         assert hashed(actual["title"]) == expected["title_hash"]
         assert hashed(actual["official_url"]) == expected["official_url_hash"]
         assert actual["state"] == expected["state"]
@@ -91,6 +97,41 @@ def test_all_notes_against_actual_node_player_renderer(imported):
             ]
             if facts != node["facts"]:
                 differences.append([method["id"], "facts", facts, node["facts"]])
+            view = actual["display"]["methods"][method["id"]]
+            stats["facts"] += len(method["facts"])
+            stats["fact_headings"] += len(view["groups"])
+            stats["period_duplicates"] += len(view["duplicates"])
+            stats["missing_facts"] += len(view["missing"])
+            stats["missing_sections"] += bool(view["missing"])
+            stats["method_states_hidden"] += not view["show_state"]
+            represented = (
+                [f for g in view["groups"] for f in g["facts"]]
+                + view["missing"]
+                + view["duplicates"]
+            )
+
+            def identity(f):
+                return (f["label"], hashed(f["text"]), f["evidence"]["source_id"])
+
+            assert Counter(map(identity, represented)) == Counter(
+                map(identity, method["facts"])
+            )
+            for group in view["groups"]:
+                assert group["facts"] == [
+                    f
+                    for f in method["facts"]
+                    if f["label"] == group["label"] and f not in view["duplicates"]
+                ]
+            assert view["missing"] == [
+                f for f in method["facts"] if f["label"] == "待確認"
+            ]
+            for fact in view["duplicates"]:
+                assert (fact["label"].strip(), fact["text"].strip()) in {
+                    (p["label"].strip(), p["text"].strip())
+                    for p in [*actual["periods"], *method["periods"]]
+                    if p["text"] not in ("公告未載明", "未載明／待確認")
+                    or p in method["periods"]
+                }
             if periods(method["periods"]) != node["periods"]:
                 differences.append(
                     [
@@ -111,6 +152,7 @@ def test_all_notes_against_actual_node_player_renderer(imported):
     assert connection.scalar(sa.select(sa.func.count()).select_from(m.facts)) == 841
     assert len(report["rejected_facts"]) == 23
     assert GOLDEN["corrections"] == 0
+    record_property("ui_stats", json.dumps(stats))
 
 
 @pytest.mark.database
@@ -156,8 +198,8 @@ def test_note_routes_are_read_only_and_share_data(imported, settings, monkeypatc
                 'a[href*="manage"], a[href*="issues"], a[href*="ask"], a[href*="watch"]'
             )
             assert all(not d.has_attr("open") for d in soup.select("details"))
-            for fact in soup.select("dd.note-fact"):
-                assert fact.select_one("details > summary").text == "核對原文"
+            assert "核對原文" not in page.text
+            assert "display" not in data
             assert client.get("/activities/missing").status_code == 404
             missing = client.get("/activities/missing")
             assert (
@@ -189,12 +231,37 @@ def test_note_routes_are_read_only_and_share_data(imported, settings, monkeypatc
                 for section, method in zip(
                     html.select("article.note-method"), note["methods"], strict=True
                 ):
-                    assert len(section.select("dd.note-fact")) == len(method["facts"])
-                    for cell, fact in zip(
-                        section.select("dd.note-fact"), method["facts"], strict=True
-                    ):
-                        cell.find("details").decompose()
-                        assert cell.get_text().strip() == fact["text"].strip()
+                    view = present_note(note, [])["methods"][method["id"]]
+                    displayed = {
+                        f["id"]: f
+                        for f in method["facts"]
+                        if f not in view["duplicates"]
+                    }
+                    cells = section.select("li.note-fact")
+                    assert {c["data-fact-id"] for c in cells} == set(displayed)
+                    for cell in cells:
+                        assert (
+                            cell.select_one(".fact-text").text
+                            == displayed[cell["data-fact-id"]]["text"]
+                        )
+                        assert not cell.select("details")
+                    blocks = section.select(
+                        "details.method-originals, details.official-originals"
+                    )
+                    assert len(blocks) == 1 and not blocks[0].has_attr("open")
+                    ids = [
+                        s["data-source-id"]
+                        for s in blocks[0].select("section[data-source-id]")
+                    ]
+                    assert len(ids) == len(set(ids))
+                    if not method["summary_pending"]:
+                        assert set(ids) == {
+                            f["evidence"]["source_id"] for f in method["facts"]
+                        }
+                    assert (
+                        bool(section.select(":scope > .state-badge"))
+                        == view["show_state"]
+                    )
                     assert (
                         bool(section.select("details.official-originals"))
                         == method["summary_pending"]
@@ -407,11 +474,15 @@ def test_qualification_and_makeup_use_only_current_original_blocks(
         page = client.get("/activities/" + version["activity_id"])
         summary = BeautifulSoup(page.text, "html.parser").select_one(".note-summary")
         assert "UntrustedCopyNeverShown" not in page.text
-        assert ("CurrentOriginalOnly" in summary.text) is available
+        assert bool(summary and "CurrentOriginalOnly" in summary.text) is available
         if available:
             assert not summary.select("script")
         else:
-            assert "未載明／待確認" in summary.text
+            assert (
+                "參加資格" not in [dt.text for dt in summary.select("dt")]
+                if summary
+                else True
+            )
 
 
 @pytest.mark.database

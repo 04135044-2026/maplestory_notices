@@ -113,11 +113,13 @@ def create_app(
 
         return await request_validation_exception_handler(request, error)
 
-    def note_result(connection, activity_id):
+    def note_result(connection, activity_id, *, for_display=False):
         if connection is None:
             raise HTTPException(503, "尚未設定活動資料庫")
         try:
-            note = activity_note(connection, activity_id, now=clock())
+            note = activity_note(
+                connection, activity_id, now=clock(), for_display=for_display
+            )
         except ValueError:
             logger.exception("Activity note data is not ready")
             raise HTTPException(503, "活動資料尚未準備好") from None
@@ -141,7 +143,7 @@ def create_app(
         return templates.TemplateResponse(
             request=request,
             name="activity.html",
-            context={"note": note_result(connection, activity_id)},
+            context={"note": note_result(connection, activity_id, for_display=True)},
         )
 
     def results(connection, q, status, reward_type):

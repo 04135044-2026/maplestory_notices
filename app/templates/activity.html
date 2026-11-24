@@ -1,23 +1,29 @@
 {% extends "base.html" %}
-{% from "components.html" import state_badge, evidence, original %}
+{% from "components.html" import state_badge, original %}
+{% macro fact_item(fact) -%}
+<li class="note-fact" data-label="{{ fact.label }}"{% if fact.id is defined %} data-fact-id="{{ fact.id }}"{% endif %}><span class="fact-text">{{ fact.text }}</span>{% if fact.manual %} <span class="badge">個人修正</span>{% if fact.needs_review %}<p role="status">來源或自動摘要已變更，請核對個人修正</p>{% endif %}{% endif %}</li>
+{%- endmacro %}
+{% macro sources_block(sources, title, class_name) -%}
+<details class="{{ class_name }}"><summary>{{ title }}</summary>{% for source in sources %}<section data-source-id="{{ source.source_id }}">{{ original(source) }}</section>{% endfor %}</details>
+{%- endmacro %}
 {% block title %}{{ note.title }} · 活動筆記{% endblock %}
 {% block content %}
 <nav class="activity-nav"><a href="/">← 返回</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a></nav>
 {{ state_badge(note) }}<h1>{{ note.title }}</h1>
 {% if note.needs_reanalysis %}<p role="status">這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據</p>{% endif %}
 {% if note.incomplete %}<p role="status">整理未完成，請核對原文</p>{% endif %}
-<section class="note-summary"><h2>活動懶人包</h2><dl>
-<dt>參加資格</dt><dd>{% if note.eligibility %}{{ note.eligibility.text }}{{ evidence(note.eligibility.evidence) }}{% else %}未載明／待確認{% endif %}</dd>
-{% if note.shared_eligibility and (not note.eligibility or note.shared_eligibility.text != note.eligibility.text) %}<dd>版本共用資格 · {{ note.shared_eligibility.text }}{{ evidence(note.shared_eligibility.evidence) }}</dd>{% endif %}
-{% for period in note.periods %}<dt>{{ period.label }}</dt><dd>{{ period.text }}</dd>{% endfor %}
-{% for rule in note.makeup %}<dt>補完規則</dt><dd>{{ rule.text }}{{ evidence(rule.evidence) }}</dd>{% endfor %}
-</dl></section>
+{% if note.display.summary_rows %}<section class="note-summary"><h2>活動懶人包</h2><dl>
+{% for row in note.display.summary_rows %}<dt>{{ row.label }}</dt><dd>{{ row.text }}</dd>{% endfor %}
+</dl>{% if note.display.summary_originals %}{{ sources_block(note.display.summary_originals, '官方原文', 'summary-originals') }}{% endif %}</section>{% endif %}
 {% if note.related_notices %}<details class="related-notices"><summary>相關官方公告</summary><ul>{% for notice in note.related_notices %}<li><a href="{{ notice.url }}" target="_blank" rel="noopener noreferrer">{{ notice.title }}</a></li>{% endfor %}</ul></details>{% endif %}
 {% for method in note.methods %}
-<article class="note-method" id="{{ method.id }}"><h3>{{ method.title }}</h3>{{ state_badge(method) }}
+{% set view = note.display.methods[method.id] %}
+<article class="note-method" id="{{ method.id }}"><h3>{{ method.title }}</h3>{% if view.show_state %}{{ state_badge(method) }}{% endif %}
 <dl>{% for period in method.periods %}<dt>{{ period.label }}</dt><dd>{{ period.text }}</dd>{% endfor %}
-{% for fact in method.facts %}<dt>{{ fact.label }}{% if fact.manual %} · 個人修正{% endif %}</dt><dd class="note-fact">{{ fact.text }}{% if fact.manual %}{% if fact.needs_review %}<p role="status">來源或自動摘要已變更，請核對個人修正</p>{% endif %}{% else %}{{ evidence(fact.evidence) }}{% endif %}</dd>{% endfor %}</dl>
-{% if method.summary_pending %}<p>活動摘要尚未完成</p><details class="official-originals"><summary>官方原文</summary>{% for source in method.originals %}<section data-source-id="{{ source.source_id }}">{{ original(source) }}</section>{% endfor %}</details>{% endif %}
+{% for group in view.groups %}<dt class="fact-label">{{ group.label }}</dt><dd><ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul></dd>{% endfor %}</dl>
+{% if method.summary_pending %}<p>活動摘要尚未完成</p>{% endif %}
+{% if view.missing %}<details class="missing-data"><summary>資料缺漏（{{ view.missing|length }}）</summary><ul class="fact-list">{% for fact in view.missing %}{{ fact_item(fact) }}{% endfor %}</ul></details>{% endif %}
+{% if method.summary_pending %}{{ sources_block(view.originals, '官方原文', 'official-originals') }}{% else %}{{ sources_block(view.originals, '本段官方原文', 'method-originals') }}{% endif %}
 </article>
 {% endfor %}
 {% endblock %}

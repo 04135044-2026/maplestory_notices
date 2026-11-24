@@ -1,0 +1,229 @@
+from copy import deepcopy
+
+import pytest
+from bs4 import BeautifulSoup
+
+from app.main import templates
+from app.note_display import present_note
+
+
+def source(source_id):
+    return {
+        "source_id": source_id,
+        "text": "Official <script>source</script>",
+        "structure": {
+            "cells": [
+                [
+                    {
+                        "text": "<b>heading</b>",
+                        "heading": True,
+                        "colspan": 2,
+                        "rowspan": 3,
+                    }
+                ]
+            ]
+        },
+    }
+
+
+def fact(fid, label, text=None, source_id="A", **extra):
+    return {
+        "id": fid,
+        "label": label,
+        "text": text or fid,
+        "manual": False,
+        "evidence": source(source_id),
+        **extra,
+    }
+
+
+def note_with(facts, **method_extra):
+    return {
+        "id": "activity",
+        "title": "Activity",
+        "official_url": "https://example.com",
+        "state": "進行中",
+        "expiring_soon": False,
+        "needs_reanalysis": False,
+        "incomplete": False,
+        "eligibility": None,
+        "shared_eligibility": None,
+        "makeup": [],
+        "periods": [],
+        "methods": [
+            {
+                "id": "method",
+                "title": "Method",
+                "state": "進行中",
+                "expiring_soon": False,
+                "periods": [],
+                "facts": facts,
+                "summary_pending": False,
+                "originals": [],
+                **method_extra,
+            }
+        ],
+    }
+
+
+def render(note, order=()):
+    return BeautifulSoup(
+        templates.get_template("activity.html").render(
+            note={**note, "display": present_note(note, order)}
+        ),
+        "html.parser",
+    )
+
+
+def test_group_order_relative_order_missing_data_and_one_originals_block():
+    facts = [
+        fact("limit", "限制"),
+        fact("step1", "步驟", "<script>step</script>", "B"),
+        fact("reward1", "獎勵"),
+        fact("step2", "步驟", source_id="B"),
+        fact("unknown", "未來標籤", source_id="C"),
+        fact("eligibility", "參加資格"),
+        fact("missing1", "待確認", source_id="D"),
+        fact("cost", "費用"),
+        fact("condition", "取得條件"),
+        fact("reward2", "獎勵"),
+        fact("missing2", "待確認", source_id="D"),
+    ]
+    facts[4]["evidence"]["structure"] = {}
+    note = note_with(facts)
+    before = deepcopy(note)
+    display = present_note(note, ["D", "B", "A", "B", "C"])
+    assert note == before
+    view = display["methods"]["method"]
+    assert [g["label"] for g in view["groups"]] == [
+        "參加資格",
+        "步驟",
+        "取得條件",
+        "獎勵",
+        "限制",
+        "費用",
+        "未來標籤",
+    ]
+    assert [f["id"] for f in view["groups"][1]["facts"]] == ["step1", "step2"]
+    assert [s["source_id"] for s in view["originals"]] == ["D", "B", "A", "C"]
+    page = render(note, ["D", "B", "A", "B", "C"])
+    assert [dt.text for dt in page.select(".fact-label")] == [
+        g["label"] for g in view["groups"]
+    ]
+    assert page.select_one(".missing-data > summary").text == "資料缺漏（2）"
+    assert [li["data-fact-id"] for li in page.select(".missing-data li")] == [
+        "missing1",
+        "missing2",
+    ]
+    assert not page.select_one(".missing-data").has_attr("open")
+    assert page.select_one(".missing-data").find_next_sibling("details").get(
+        "class"
+    ) == ["method-originals"]
+    originals = page.select("article details.method-originals")
+    assert len(originals) == 1 and originals[0].summary.text == "本段官方原文"
+    assert not originals[0].has_attr("open")
+    assert [s["data-source-id"] for s in originals[0].select("section")] == [
+        "D",
+        "B",
+        "A",
+        "C",
+    ]
+    assert not page.select("script, b")
+    assert originals[0].select_one("pre").text == "Official <script>source</script>"
+    assert (
+        page.select_one('[data-fact-id="step1"] .fact-text').text
+        == "<script>step</script>"
+    )
+    assert page.select_one('th[colspan="2"][rowspan="3"]').text == "<b>heading</b>"
+    assert not page.select(".note-fact details") and "核對原文" not in page.text
+
+
+def test_period_deduplication_is_exact_and_keeps_evidence_and_manual_values():
+    period = {
+        "kind": "participation",
+        "label": "參加期間",
+        "text": "2026/01/01 ～ 01/02（時刻未載明）",
+    }
+    method_period = {"kind": "opening", "label": "開領時間", "text": "2026/01/03 09:00"}
+    facts = [
+        fact("header-duplicate", "參加期間", period["text"], "A"),
+        fact("method-duplicate", " 開領時間 ", " " + method_period["text"] + " ", "B"),
+        fact("different-precision", "參加期間", "2026/01/01 09:00 ～ 01/02 23:59"),
+        fact("extra-condition", "開領時間", method_period["text"] + "，完成任務後"),
+        fact("different-label", "領獎期間", period["text"]),
+        fact(
+            "manual",
+            "參加期間",
+            period["text"],
+            manual=True,
+            needs_review=True,
+            evidence=None,
+        ),
+    ]
+    note = note_with(facts, periods=[method_period])
+    note["periods"] = [period]
+    view = present_note(note, ["B", "A"])["methods"]["method"]
+    assert [f["id"] for f in view["duplicates"]] == [
+        "header-duplicate",
+        "method-duplicate",
+    ]
+    assert {f["id"] for g in view["groups"] for f in g["facts"]} == {
+        "different-precision",
+        "extra-condition",
+        "different-label",
+        "manual",
+    }
+    assert [s["source_id"] for s in view["originals"]] == ["B", "A"]
+    page = render(note)
+    assert not page.select(
+        '[data-fact-id="header-duplicate"], [data-fact-id="method-duplicate"]'
+    )
+    assert page.select_one('[data-fact-id="manual"] .badge').text == "個人修正"
+    assert "來源或自動摘要已變更，請核對個人修正" in page.text
+    assert page.select_one(".note-summary dd").text == period["text"]
+    assert page.select_one("article dd").text == method_period["text"]
+
+
+@pytest.mark.parametrize(
+    "state,expiring,shown",
+    [("進行中", False, False), ("進行中", True, True), ("已結束", False, True)],
+)
+def test_method_badge_is_hidden_only_when_state_and_expiry_match(
+    state, expiring, shown
+):
+    page = render(note_with([], state=state, expiring_soon=expiring))
+    assert bool(page.select("article > .state-badge")) is shown
+    assert len(page.select("main > .state-badge")) == 1
+
+
+def test_header_omits_empty_rows_and_collapses_unique_originals():
+    note = note_with([])
+    note["eligibility"] = {"text": "未載明／待確認", "evidence": None}
+    note["periods"] = [
+        {"kind": "participation", "label": "參加期間", "text": "公告未載明"}
+    ]
+    assert not render(note).select(".note-summary")
+    note["eligibility"] = {"text": "資格", "evidence": source("A")}
+    note["shared_eligibility"] = {"text": "共用資格", "evidence": source("B")}
+    note["makeup"] = [{"text": "補完規則", "evidence": source("A")}]
+    page = render(note, ["B", "A"])
+    assert [dt.text for dt in page.select(".note-summary dt")] == [
+        "參加資格",
+        "版本共用資格",
+        "補完規則",
+    ]
+    blocks = page.select(".note-summary details")
+    assert len(blocks) == 1 and blocks[0].summary.text == "官方原文"
+    assert not blocks[0].has_attr("open")
+    assert [s["data-source-id"] for s in blocks[0].select("section")] == ["B", "A"]
+
+
+def test_no_accepted_facts_keeps_pending_message_and_fallback_originals():
+    note = note_with(
+        [], summary_pending=True, originals=[source("A"), source("A"), source("B")]
+    )
+    page = render(note, ["B", "A"])
+    assert "活動摘要尚未完成" in page.text
+    blocks = page.select("article details")
+    assert len(blocks) == 1 and blocks[0].summary.text == "官方原文"
+    assert [s["data-source-id"] for s in blocks[0].select("section")] == ["B", "A"]

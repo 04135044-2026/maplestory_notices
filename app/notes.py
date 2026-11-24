@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app import models as m
 from app.corrections import compare_corrections
+from app.note_display import present_note
 from app.note_fields import AGENT_LABELS
 from app.periods import _restore_timelines, activity_state, expiring_soon, period_text
 
@@ -29,7 +30,8 @@ PERIOD_LABELS = {
 }
 
 
-def activity_note(connection, activity_id, *, now):
+def activity_note(connection, activity_id, *, now, for_display=False):
+    """Optionally attach an HTML-only projection without additional queries."""
     current = (
         connection.execute(
             select(
@@ -205,7 +207,7 @@ def activity_note(connection, activity_id, *, now):
             "evidence": source,
         }
 
-    return {
+    note = {
         "id": activity_id,
         "title": current["title"],
         **status(None),
@@ -221,3 +223,6 @@ def activity_note(connection, activity_id, *, now):
         "periods": display_periods("activity"),
         "methods": sections,
     }
+    if for_display:
+        note["display"] = present_note(note, context["source_order"])
+    return note
