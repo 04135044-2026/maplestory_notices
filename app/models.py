@@ -1,0 +1,292 @@
+"""Relational evidence and provenance model; temporal states are never persisted."""
+
+import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
+
+metadata = sa.MetaData(
+    naming_convention={
+        "pk": "pk_%(table_name)s",
+        "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        "uq": "uq_%(table_name)s_%(column_0_name)s",
+        "ck": "ck_%(table_name)s_%(constraint_name)s",
+    }
+)
+
+
+def identifier(name="id", **kwargs):
+    return sa.Column(name, sa.Text, **kwargs)
+
+
+notices = sa.Table(
+    "notices",
+    metadata,
+    identifier(primary_key=True),
+    sa.Column("url", sa.Text, nullable=False, unique=True),
+    sa.Column("title", sa.Text, nullable=False),
+    sa.Column("kind", sa.Text, nullable=False),
+)
+
+source_snapshots = sa.Table(
+    "source_snapshots",
+    metadata,
+    identifier(primary_key=True),
+    identifier("notice_id", nullable=True),
+    sa.Column("filename", sa.Text, nullable=False),
+    sa.Column("sha256", sa.String(64), nullable=False),
+    sa.Column("html", sa.LargeBinary, nullable=False),
+    sa.Column("captured_at", sa.DateTime(timezone=True)),
+    sa.ForeignKeyConstraint(["notice_id"], ["notices.id"]),
+    sa.UniqueConstraint("notice_id", "filename", "sha256"),
+    sa.UniqueConstraint("id", "notice_id"),
+)
+
+activities = sa.Table(
+    "activities",
+    metadata,
+    identifier(primary_key=True),
+    identifier("notice_id", nullable=False),
+    identifier("snapshot_id", nullable=False),
+    sa.Column("title", sa.Text, nullable=False),
+    sa.Column("needs_reanalysis", sa.Boolean, nullable=False),
+    sa.Column("source_fingerprint", sa.String(64), nullable=False),
+    sa.Column("result_fingerprint", sa.String(64), nullable=False),
+    sa.ForeignKeyConstraint(["notice_id"], ["notices.id"]),
+    sa.ForeignKeyConstraint(
+        ["snapshot_id", "notice_id"],
+        ["source_snapshots.id", "source_snapshots.notice_id"],
+    ),
+)
+
+activity_versions = sa.Table(
+    "activity_versions",
+    metadata,
+    identifier(primary_key=True),
+    identifier("activity_id", nullable=False),
+    identifier("snapshot_id", nullable=False),
+    sa.Column("payload", JSONB, nullable=False),
+    sa.Column("source_fingerprint", sa.String(64), nullable=False),
+    sa.Column("result_fingerprint", sa.String(64), nullable=False),
+    sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
+    sa.ForeignKeyConstraint(["snapshot_id"], ["source_snapshots.id"]),
+    sa.UniqueConstraint("id", "activity_id", "snapshot_id"),
+)
+
+original_blocks = sa.Table(
+    "original_blocks",
+    metadata,
+    identifier(primary_key=True),
+    identifier("snapshot_id", nullable=False),
+    identifier("source_id", nullable=False),
+    sa.Column("kind", sa.Text, nullable=False),
+    sa.Column("text", sa.Text, nullable=False),
+    sa.Column("structure", JSONB, nullable=False),
+    sa.ForeignKeyConstraint(["snapshot_id"], ["source_snapshots.id"]),
+    sa.UniqueConstraint("snapshot_id", "source_id"),
+    sa.UniqueConstraint("id", "snapshot_id"),
+)
+
+activity_blocks = sa.Table(
+    "activity_blocks",
+    metadata,
+    identifier("activity_id", primary_key=True),
+    identifier("activity_version_id", primary_key=True),
+    identifier("snapshot_id", primary_key=True),
+    identifier("source_id", primary_key=True),
+    identifier("block_id", nullable=False),
+    sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
+    sa.ForeignKeyConstraint(
+        ["activity_version_id", "activity_id", "snapshot_id"],
+        [
+            "activity_versions.id",
+            "activity_versions.activity_id",
+            "activity_versions.snapshot_id",
+        ],
+    ),
+    sa.ForeignKeyConstraint(
+        ["block_id", "snapshot_id"],
+        ["original_blocks.id", "original_blocks.snapshot_id"],
+    ),
+)
+
+methods = sa.Table(
+    "methods",
+    metadata,
+    identifier(primary_key=True),
+    identifier("activity_id", nullable=False),
+    sa.Column("title", sa.Text, nullable=False),
+    sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
+    sa.UniqueConstraint("id", "activity_id"),
+)
+
+method_blocks = sa.Table(
+    "method_blocks",
+    metadata,
+    identifier("method_id", primary_key=True),
+    identifier("activity_version_id", primary_key=True),
+    identifier("activity_id", nullable=False),
+    identifier("snapshot_id", primary_key=True),
+    identifier("source_id", primary_key=True),
+    sa.Column("role", sa.Text, nullable=False),
+    sa.ForeignKeyConstraint(
+        ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
+    ),
+    sa.ForeignKeyConstraint(
+        ["activity_id", "activity_version_id", "snapshot_id", "source_id"],
+        [
+            "activity_blocks.activity_id",
+            "activity_blocks.activity_version_id",
+            "activity_blocks.snapshot_id",
+            "activity_blocks.source_id",
+        ],
+    ),
+)
+
+processing_runs = sa.Table(
+    "processing_runs",
+    metadata,
+    identifier(primary_key=True),
+    identifier("snapshot_id", nullable=False),
+    sa.Column("provider", sa.Text, nullable=False),
+    sa.Column("model", sa.Text, nullable=False),
+    sa.Column("processed_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("input_version", sa.String(64), nullable=False),
+    sa.Column("output_fingerprint", sa.String(64), nullable=False),
+    sa.Column("outcome", sa.Text, nullable=False),
+    sa.ForeignKeyConstraint(["snapshot_id"], ["source_snapshots.id"]),
+    sa.UniqueConstraint("id", "snapshot_id"),
+)
+
+facts = sa.Table(
+    "facts",
+    metadata,
+    identifier(primary_key=True),
+    identifier("run_id", nullable=False),
+    identifier("activity_version_id", nullable=False),
+    identifier("activity_id", nullable=False),
+    identifier("method_id", nullable=False),
+    identifier("snapshot_id", nullable=False),
+    identifier("source_id", nullable=False),
+    sa.Column("kind", sa.Text, nullable=False),
+    sa.Column("text", sa.Text, nullable=False),
+    sa.ForeignKeyConstraint(
+        ["run_id", "snapshot_id"], ["processing_runs.id", "processing_runs.snapshot_id"]
+    ),
+    sa.ForeignKeyConstraint(
+        ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
+    ),
+    sa.ForeignKeyConstraint(
+        ["activity_id", "activity_version_id", "snapshot_id", "source_id"],
+        [
+            "activity_blocks.activity_id",
+            "activity_blocks.activity_version_id",
+            "activity_blocks.snapshot_id",
+            "activity_blocks.source_id",
+        ],
+    ),
+)
+
+rewards = sa.Table(
+    "rewards",
+    metadata,
+    identifier(primary_key=True),
+    identifier("activity_version_id", nullable=False),
+    identifier("method_id", nullable=False),
+    identifier("activity_id", nullable=False),
+    identifier("snapshot_id", nullable=False),
+    identifier("source_id"),
+    sa.Column("name", sa.Text, nullable=False),
+    sa.Column("category", sa.Text),
+    sa.Column("condition", sa.Text),
+    sa.Column("quantity", sa.Text),
+    sa.Column("group_name", sa.Text),
+    sa.ForeignKeyConstraint(
+        ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
+    ),
+    sa.ForeignKeyConstraint(
+        ["activity_id", "activity_version_id", "snapshot_id", "source_id"],
+        [
+            "activity_blocks.activity_id",
+            "activity_blocks.activity_version_id",
+            "activity_blocks.snapshot_id",
+            "activity_blocks.source_id",
+        ],
+    ),
+)
+
+periods = sa.Table(
+    "periods",
+    metadata,
+    identifier(primary_key=True),
+    identifier("activity_version_id", nullable=False),
+    identifier("activity_id", nullable=False),
+    identifier("method_id"),
+    identifier("reward_id"),
+    identifier("snapshot_id", nullable=False),
+    identifier("source_id"),
+    sa.Column("kind", sa.Text, nullable=False),
+    sa.Column("start_date", sa.Date),
+    sa.Column("end_date", sa.Date),
+    sa.Column("start_at", sa.DateTime(timezone=True)),
+    sa.Column("end_at", sa.DateTime(timezone=True)),
+    sa.Column("data", JSONB, nullable=False),
+    sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
+    sa.ForeignKeyConstraint(
+        ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
+    ),
+    sa.ForeignKeyConstraint(["reward_id"], ["rewards.id"]),
+    sa.ForeignKeyConstraint(
+        ["activity_id", "activity_version_id", "snapshot_id", "source_id"],
+        [
+            "activity_blocks.activity_id",
+            "activity_blocks.activity_version_id",
+            "activity_blocks.snapshot_id",
+            "activity_blocks.source_id",
+        ],
+    ),
+)
+
+manual_corrections = sa.Table(
+    "manual_corrections",
+    metadata,
+    identifier(primary_key=True),
+    identifier("activity_id", nullable=False),
+    identifier("method_id"),
+    sa.Column("field", sa.Text, nullable=False),
+    sa.Column("text", sa.Text, nullable=False),
+    sa.Column("source_baseline", sa.String(64), nullable=False),
+    sa.Column("result_baseline", sa.String(64), nullable=False),
+    sa.Column("needs_review", sa.Boolean, nullable=False),
+    sa.Column("legacy_baseline", JSONB),
+    sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
+    sa.ForeignKeyConstraint(
+        ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
+    ),
+)
+
+image_assets = sa.Table(
+    "image_assets",
+    metadata,
+    identifier("sha256", primary_key=True),
+    sa.Column("content", sa.LargeBinary, nullable=False),
+)
+
+image_links = sa.Table(
+    "image_links",
+    metadata,
+    identifier(primary_key=True),
+    identifier("block_id"),
+    identifier("method_id"),
+    sa.Column("url", sa.Text, nullable=False),
+    identifier("asset_sha256"),
+    sa.ForeignKeyConstraint(["block_id"], ["original_blocks.id"]),
+    sa.ForeignKeyConstraint(["method_id"], ["methods.id"]),
+    sa.ForeignKeyConstraint(["asset_sha256"], ["image_assets.sha256"]),
+    sa.CheckConstraint("(block_id IS NULL) <> (method_id IS NULL)", name="one_owner"),
+)
+
+import_batches = sa.Table(
+    "import_batches",
+    metadata,
+    identifier("sha256", primary_key=True),
+    sa.Column("report", JSONB, nullable=False),
+)

@@ -43,6 +43,32 @@ uv run ruff format --check .
 
 資料庫測試只允許 `maple_test`，不會借用 `maple_py` 或 `maple_native`；遷移測試使用隨機 `py_test_…` schema 保存 Alembic 版本紀錄，交易結束時回滾清除，保留共用擴充與既有資料表。環境變數與 `.env` 都未設定 `MAPLE_TEST_DATABASE_URL` 時，資料庫測試會略過；未配置測試資料庫時，將 `.env` 的對應欄位留空即可。FastAPI、Uvicorn 與 Alembic 使用同一日誌格式，未處理的請求例外保留原始堆疊，HTTP 回應只提供通用訊息。
 
+### 匯入 Node 備份
+
+匯入工具是純 Python，不需要 Node、Ollama 或生成模型。它接受網站匯出的 `maplestory-notices-backup`／version 1 JSON，先驗證檔名、base64、SHA-256 與快照引用，再於同一交易匯入。活動、獎勵取得方法和引用 ID 保持相容；相同檔案重複匯入不會產生重複資料。`maple_py` 是開發資料庫，請先確認 `.env` 的 `MAPLE_PY_DATABASE_URL`。
+
+```powershell
+uv sync --locked
+uv run alembic upgrade head
+uv run python -m app.import_node data/eval/node-expanded-2026-11-23T09-44-41-593Z.json --database maple_py --report data/eval/python-import-report.json
+```
+
+第二版遷移建立公告、不可覆蓋的來源快照、活動及整理版本、官方原文區塊與引用關係、方法、獎勵、期間、整理紀錄／事實、獨立手動修正和圖片資料表。日期保留原文精度；活動狀態由 `app.periods.activity_state(periods, now)` 即時計算，不存入資料表。手動修正透過 `app.corrections.overlay` 疊加，不改寫事實；原文或整理結果變更時會標成待確認。
+
+`agent-` 活動從備份的官方 HTML 重新取出原文，不能恢復的活動會標成需重新整理，`answer_evidence` 不提供其回答依據。整理事實必須引用同一活動、同一整理版本的原文區塊；缺少供應商、實際模型、時間或輸入版本的歷史整理不會被當成有效事實。拒收原因、資料筆數與需重新整理的活動都會列入 JSON 報告；不會猜測缺失資料。
+
+圖片 URL 與區塊／方法的引用關係會保存；備份已含的圖片位元組依 SHA-256 存在 PostgreSQL `image_assets`，不額外下載或寫入舊站目錄。日曆、關注、排程與外觀設定不套用到 Python 功能，報告會列出備份中可供後續處理的項目及筆數。
+
+第二層報告的 `records` 對日曆匯出、關注與工作計算紀錄數；對排程、模型偏好、來源更新摘要與待處理批次計算設定／摘要物件數，另以 `fields` 記錄物件欄位數。`present` 區分備份缺少檔案與存在但沒有紀錄。
+
+```powershell
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+```
+
+匯入測試在 `maple_test` 的隨機 schema 驗證完整 08 快照、凍結題目的 ID 與歸屬、重複匯入、歷史版本與手動修正。一般 CLI 的 `--database` 只接受 `maple_py`、`maple_test`；後者還必須用 `--schema py_test_<32位十六進位UUID>` 指定已遷移的隔離 schema，禁止借用 Node 的 public 資料。工具不建立向量，也不呼叫模型。
+
 ## 第一次使用
 
 1. 安裝 Node.js 24，依下方指令安裝並啟動網站。

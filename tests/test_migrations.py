@@ -10,6 +10,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateSchema
 
 from app.config import ROOT
+from app.models import metadata
 
 
 def migration_config():
@@ -19,7 +20,7 @@ def migration_config():
 def test_offline_sql_has_only_extension_and_alembic_metadata():
     config = migration_config()
     config.output_buffer = StringIO()
-    command.upgrade(config, "head", sql=True)
+    command.upgrade(config, "0001_enable_vector", sql=True)
     sql = config.output_buffer.getvalue()
     assert "CREATE EXTENSION IF NOT EXISTS vector" in sql
     assert sql.count("CREATE TABLE") == 1
@@ -67,14 +68,14 @@ def test_upgrade_downgrade_uses_private_schema_and_preserves_shared_extension(
             config = migration_config()
             config.attributes.update(connection=connection, version_table_schema=schema)
             command.upgrade(config, "head")
-            assert inspect(connection).get_table_names(schema=schema) == [
-                "alembic_version"
-            ]
+            assert set(inspect(connection).get_table_names(schema=schema)) == set(
+                metadata.tables
+            ) | {"alembic_version"}
             assert (
                 connection.execute(
                     text(f'SELECT version_num FROM "{schema}".alembic_version')
                 ).scalar_one()
-                == "0001_enable_vector"
+                == "0002_data_model"
             )
             assert (
                 connection.execute(

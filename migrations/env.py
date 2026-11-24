@@ -6,6 +6,7 @@ from sqlalchemy import text
 from app.config import Settings, postgres_url
 from app.db import create_database
 from app.logging import configure_logging
+from app.models import metadata
 
 config = context.config
 
@@ -13,7 +14,7 @@ config = context.config
 def run_migrations(connection, schema=None):
     context.configure(
         connection=connection,
-        target_metadata=None,
+        target_metadata=metadata,
         version_table_schema=schema,
     )
     with context.begin_transaction():
@@ -40,7 +41,9 @@ elif (connection := config.attributes.get("connection")) is not None:
         != "maple_test"
     ):
         raise ValueError("Migration tests require maple_test")
-    run_migrations(connection, schema)
+    run_migrations(
+        connection.execution_options(schema_translate_map={None: schema}), schema
+    )
 else:
     configure_logging()
     settings = Settings()

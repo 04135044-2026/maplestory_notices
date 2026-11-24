@@ -1,0 +1,337 @@
+"""Date precision and activity states, evaluated at the caller's clock."""
+
+import re
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
+
+PHASE = re.compile(
+    r"^第[一二三四五六七八九十\d]+波[：:]\s*(?=(?:\d{4}/)?\d{1,2}/\d{1,2})"
+)
+
+SOURCE_DATE = re.compile(r"(?:(\d{4})/)?(\d{1,2})/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?")
+TAIPEI = ZoneInfo("Asia/Taipei")
+
+
+def endpoint(match, years, bounds=None):
+    explicit, month, day, hour, minute = match.groups()
+    possible = []
+    for year in [explicit] if explicit else years:
+        try:
+            value = date(int(year), int(month), int(day)).isoformat()
+        except ValueError:
+            continue
+        if (
+            explicit
+            or not bounds
+            or bounds["start"]["date"] <= value <= bounds["end"]["date"]
+        ):
+            possible.append(value)
+    if len(possible) != 1:
+        return None
+    uncertain = re.match(r"\s*維護[前後]", match.string[match.end() :])
+    exact = None
+    if hour is not None and not uncertain and int(hour) < 24 and int(minute) < 60:
+        exact = int(
+            datetime.fromisoformat(
+                possible[0] + f"T{int(hour):02}:{minute}:00+08:00"
+            ).timestamp()
+            * 1000
+        )
+    return {"date": possible[0], "exact": exact}
+
+
+def date_range(source, years, bounds=None):
+    if not source:
+        return {"source": source}
+    value = re.sub(
+        r"\s*[（(](?:\d{4}/)?\d{1,2}/\d{1,2}\s*(?:編輯|更新)[）)]\s*[。.]?$",
+        "",
+        source["text"],
+    )
+    matches = list(SOURCE_DATE.finditer(value))
+    points = [endpoint(m, years, bounds) for m in matches]
+    if not points or len(points) > 2 or any(p is None for p in points):
+        return {"source": source}
+    if len(points) == 2:
+        return (
+            {"start": points[0], "end": points[1], "source": source}
+            if points[0]["date"] <= points[1]["date"]
+            else {"source": source}
+        )
+    if re.search(
+        r"截止|期限|為止|維護前|維持至|持續至|到期|可領取時間.*至|可領取時間.*~",
+        source["text"],
+    ):
+        return {"end": points[0], "source": source}
+    if re.search(r"開始|開放|開領|維護後|起", source["text"]):
+        return {"start": points[0], "source": source}
+    return {"source": source}
+
+
+def timeline(item, method=None, *, strict_scope=True):
+    sources, local = item["sources"], item.get("local", [])
+    manual_ranges = (
+        [
+            s
+            for s in local
+            if re.fullmatch(
+                r"\d{4}/\d{1,2}/\d{1,2}(?:\s+\d{1,2}:\d{2})?\s*[~～]\s*\d{4}/\d{1,2}/\d{1,2}(?:\s+\d{1,2}:\d{2})?",
+                s["text"],
+            )
+            and not re.search(r"1900/.*2100/", s["text"])
+        ]
+        if item.get("template") == "manual-v1"
+        else []
+    )
+    manual = manual_ranges[0] if len(manual_ranges) == 1 else None
+    version = next(
+        (s for s in sources if s.get("scope", "").startswith("版本共用期間")), manual
+    )
+    years = list(
+        dict.fromkeys(re.findall(r"(\d{4})/", (version or {}).get("text", "")))
+    )
+    shared = date_range(version, [])
+    bounds = (
+        shared
+        if shared.get("start")
+        and shared.get("end")
+        and not re.search(r"1900/.*2100/", (version or {}).get("text", ""))
+        else None
+    )
+    source_years = years if bounds else []
+    own = [s for s in sources if s["id"] in method["sourceIds"]] if method else local
+
+    def normalized(s):
+        return re.sub(r"^[^\w]+", "", s["text"])
+
+    local_date = next(
+        (
+            s
+            for s in own
+            if re.match(
+                r"^(?:活動(?:日期|時間)|參加(?:期間|時間|期限)|活動從\d)", normalized(s)
+            )
+        ),
+        None,
+    )
+    if local_date is None and method:
+        local_date = next(
+            (s for s in sources if s["id"] == method.get("dateSourceId")), None
+        )
+    claim_sources = own
+    if strict_scope and method and item.get("template") == "beanfun-event-layout-v1":
+        # A saved manual parent section can include a child's ranking deadline.
+        # A child's deadline cannot extend the parent's mini-game participation.
+        claim_sources = [
+            s
+            for s in own
+            if " › " not in s.get("scope", "")
+            or s["scope"].split(" › ")[-1] == method["title"]
+        ]
+    local_claim = next(
+        (
+            s
+            for s in claim_sources
+            if not s.get("rows")
+            and (
+                re.match(
+                    r"^(?:領獎|獎勵領取|領取|(?:排行|排名)獎勵可領取)(?:期間|時間|期限|截止)",
+                    normalized(s),
+                )
+                or re.search(r"可領取時間為|可以領取排名獎勵", s["text"])
+            )
+        ),
+        None,
+    )
+    effect = next(
+        (
+            s
+            for s in own
+            if not s.get("rows")
+            and re.search(r"(?:Buff|效果).*(?:維持至|持續至|到期)", s["text"], re.I)
+        ),
+        None,
+    )
+    local_open = next(
+        (
+            s
+            for s in own
+            if re.search(
+                r"^(?:開領|開放領取|獎勵開放領取)|(?:可在|可以在)\d{1,2}/\d{1,2}維護後領取",
+                s["text"],
+            )
+        ),
+        None,
+    )
+    base = timeline(item, strict_scope=strict_scope) if method else None
+    selected = local_date or item.get("date") or manual
+    permanent = bool(
+        re.fullmatch(
+            r"活動(?:日期|時間)[：:]\s*永久[。.]?", (selected or {}).get("text", "")
+        )
+        or re.search(r"1900/.*2100/", (selected or {}).get("text", ""))
+    )
+    if permanent:
+        participation = {"source": selected, "permanent": True}
+    elif selected:
+        participation = date_range(selected, source_years, bounds)
+    elif item.get("template") == "beanfun-event-layout-v1" and not item.get(
+        "noSharedPeriod"
+    ):
+        participation = shared
+    else:
+        participation = {"source": selected}
+    if not method and item.get("noSharedPeriod") and not selected:
+        transfer = next(
+            (
+                s
+                for s in sources
+                if not s.get("rows")
+                and re.search(
+                    r"\d{4}年\d{1,2}月\d{1,2}日之後.*最後可轉移時間為\d{4}年\d{1,2}月\d{1,2}日",
+                    s["text"],
+                )
+            ),
+            None,
+        )
+        if transfer:
+            participation = date_range(
+                {
+                    **transfer,
+                    "text": re.sub(
+                        r"(\d{4})年(\d{1,2})月(\d{1,2})日",
+                        r"\1/\2/\3",
+                        transfer["text"],
+                    ),
+                },
+                [],
+            )
+            participation["source"] = transfer
+    if (
+        selected
+        and selected in own
+        and re.fullmatch(r"活動(?:日期|時間)[：:]", selected["text"])
+    ):
+        phases = []
+        for source in own[own.index(selected) + 1 :]:
+            if not PHASE.search(source["text"]):
+                break
+            phases.append(date_range(source, source_years, bounds))
+        if phases and all(p.get("start") and p.get("end") for p in phases):
+            participation = {"source": selected, "phases": phases}
+            if all(
+                not i
+                or (
+                    date.fromisoformat(p["start"]["date"])
+                    - date.fromisoformat(phases[i - 1]["end"]["date"])
+                ).days
+                == 1
+                for i, p in enumerate(phases)
+            ):
+                participation.update(start=phases[0]["start"], end=phases[-1]["end"])
+    if method and not local_date:
+        participation = (
+            {} if method.get("inheritParticipation") is False else base["participation"]
+        )
+    if (
+        method
+        and local_date
+        and participation.get("start")
+        and not participation.get("end")
+        and base["participation"].get("end")
+        and participation["start"]["date"] <= base["participation"]["end"]["date"]
+        and re.search(r"開始|維護後", local_date["text"])
+    ):
+        participation = {**participation, "end": base["participation"]["end"]}
+    deadline_bounds = (
+        None
+        if item.get("template") == "beanfun-event-layout-v1" and len(years) == 1
+        else bounds
+    )
+    claim = (
+        date_range(local_claim, source_years, deadline_bounds)
+        if local_claim
+        else {**(base or {}).get("claim", {"source": None})}
+    )
+    if local_open and not local_claim:
+        claim.pop("start", None)
+    if (
+        claim.get("end")
+        and not claim.get("start")
+        and re.search("自活動開始|為活動開始", (local_claim or {}).get("text", ""))
+        and participation.get("start")
+    ):
+        claim["start"] = participation["start"]
+    opening = (
+        date_range(local_open, source_years, bounds)
+        if local_open
+        else {"source": None}
+        if local_claim and claim.get("start")
+        else (base or {}).get("opening", {"source": None})
+    )
+    return {
+        "participation": participation,
+        "claim": claim,
+        "opening": opening,
+        "deferredClaim": bool(
+            (base or {}).get("deferredClaim")
+            or any(
+                not s.get("rows")
+                and re.search(
+                    r"(?:活動|賽季|期間|排名|排行|統計)(?:結束|結算|統計)後[^。；\n]{0,100}(?:領取|領獎|發放|給予)|(?:領取|領獎|發放)(?:時間|日期|方式)?[^。；\n]{0,30}另行(?:公告|通知|公布)",
+                    s["text"],
+                )
+                for s in own
+            )
+        ),
+        "effect": date_range(effect, source_years, deadline_bounds),
+    }
+
+
+def compare(point, now):
+    if not point:
+        return None
+    if now.tzinfo is None:
+        raise ValueError("The query clock must include a timezone")
+    if point.get("exact") is not None:
+        value = now.timestamp() * 1000 - point["exact"]
+        return (value > 0) - (value < 0)
+    today = now.astimezone(TAIPEI).date().isoformat()
+    return None if today == point["date"] else -1 if today < point["date"] else 1
+
+
+def activity_state(periods, now):
+    participation, claim, opening = (
+        periods.get(k, {}) for k in ("participation", "claim", "opening")
+    )
+    if participation.get("permanent"):
+        return "進行中"
+    start, end = (
+        compare(participation.get("start"), now),
+        compare(participation.get("end"), now),
+    )
+    claim_start = compare(claim.get("start") or opening.get("start"), now)
+    claim_end = compare(claim.get("end"), now)
+    if start == -1:
+        return "尚未開始"
+    if start is not None and start >= 0 and end == -1:
+        return "進行中"
+    if end is not None and end >= 0:
+        if claim_start == -1:
+            return "尚未開領"
+        if claim_end == -1 and (
+            not (claim.get("start") or opening.get("start")) or claim_start is not None
+        ):
+            return "仍可領獎"
+        if (
+            claim.get("source")
+            and claim_end is None
+            or opening.get("source")
+            and not claim.get("source")
+        ):
+            return "時間待確認"
+        return "已結束"
+    return "時間待確認"
+
+
+FIXED_NOW = datetime(2026, 10, 22, 4, tzinfo=UTC)
