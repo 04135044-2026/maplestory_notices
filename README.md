@@ -89,7 +89,7 @@ Python 首頁提供活動、獎勵取得方法與獎勵名稱搜尋，支援狀�
 
 `GET /activities/{活動ID}` 顯示活動狀態、參加資格、期間、補完規則與各方法的接納事實；`GET /api/activities/{活動ID}` 與 HTML 共用 `app.notes.activity_note(connection, activity_id, now=...)`。每條事實可就地展開官方原文，表格保留欄列跨度；沒有接納事實的方法顯示「活動摘要尚未完成」與收合的官方原文。相關官方公告直接連到官方網站，返回連結連回首頁。
 
-先升級 `0005_activity_note_context`，再重新匯入同一備份；`IMPORT_REVISION=4` 會補上筆記展示資訊及事實順序，既有 payload 與事實保持不變。頁面固定使用 8 次 SELECT，不讀備份、不寫入資料庫。手動修正使用 `compare_corrections()` 在讀取時比對基準，既有 `overlay()` 仍保留寫入待確認標記的行為。狀態底色與「即將到期」規則與名稱搜尋共用。
+先升級至 `0006_note_source_references`，再重新匯入同一備份；`IMPORT_REVISION=5` 只補上缺少的筆記展示資訊及事實順序，既有非空 note_context、payload 與事實保持不變。0006 只清除資格／共用資格／補完規則中舊存的複本文字，保留原文 ID 與其他歷史資訊。這些欄位的顯示文字一律取自目前版本的原文區塊，原文不可用時顯示「未載明／待確認」。事實缺少排序資料時會排到最後，依 ID 穩定排序並記錄警告。頁面固定使用 8 次 SELECT，不讀備份、不寫入資料庫。手動修正使用 `compare_corrections()` 在讀取時比對基準，既有 `overlay()` 仍保留寫入待確認標記的行為。狀態底色與「即將到期」規則與名稱搜尋共用。
 
 活動不存在時，HTML 顯示中文 404，API 回傳 JSON 404；首頁過長查詢回傳 HTML 422，未預期錯誤回傳中文 HTML 500。唯讀 Node 玩家頁的雜湊基準可用 `node tests/generate_node_activity_notes.mjs` 重新產生，需在本機有凍結快照與 `.scratch/python-rewrite/` 目錄；pytest 不執行 Node。管理筆記、問答、圖片與關注另行搬遷。
 

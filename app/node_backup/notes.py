@@ -13,7 +13,6 @@ def note_context(item, run_id):
         if not source:
             return None
         return {
-            "text": source["text"],
             "source_id": source.get("original_id", source["id"]),
         }
 

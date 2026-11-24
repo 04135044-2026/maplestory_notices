@@ -67,7 +67,9 @@ def import_backup(connection, backup):
                 statement = statement.on_conflict_do_update(
                     index_elements=list(table.primary_key.columns),
                     set_={
-                        "note_context": statement.excluded.note_context,
+                        "note_context": func.coalesce(
+                            table.c.note_context, statement.excluded.note_context
+                        ),
                         "payload": case(
                             (
                                 ~table.c.payload.has_key("page_title"),

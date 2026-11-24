@@ -17,7 +17,7 @@ from app.node_backup.notes import note_context
 from app.node_backup.rewards import activity_rewards
 from app.periods import FIXED_NOW, activity_state, timeline
 
-IMPORT_REVISION = 4
+IMPORT_REVISION = 5
 
 
 def timestamp(value):

@@ -212,14 +212,14 @@ def test_revision_three_replay_adds_note_context_without_duplicates(imported):
         t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
         for t in m.metadata.sorted_tables
     }
-    connection.execute(m.activity_versions.update().values(note_context=None))
+    connection.execute(m.activity_versions.update().values(note_context=sa.null()))
     connection.execute(
         m.import_batches.update().values(report={**report, "import_revision": 3})
     )
     with pytest.raises(ValueError, match="needs reimport"):
         activity_note(connection, GOLDEN["entries"][0]["id"], now=FIXED_NOW)
     replay = import_backup(connection, backup)
-    assert replay["import_revision"] == 4
+    assert replay["import_revision"] == 5
     assert {
         t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
         for t in m.metadata.sorted_tables
@@ -233,6 +233,90 @@ def test_revision_three_replay_adds_note_context_without_duplicates(imported):
         == 0
     )
     assert import_backup(connection, backup) == replay
+
+
+@pytest.mark.database
+def test_replay_preserves_existing_note_metadata_and_only_fills_null(imported):
+    from app.import_node import import_backup
+
+    connection, backup, report = imported
+    versions = (
+        connection.execute(sa.select(m.activity_versions).limit(2)).mappings().all()
+    )
+    retained = {
+        **versions[0]["note_context"],
+        "agent_run_id": "historical-run",
+        "related_notices": [{"id": "historical-notice"}],
+        "historical": True,
+    }
+    connection.execute(
+        m.activity_versions.update()
+        .where(m.activity_versions.c.id == versions[0]["id"])
+        .values(note_context=retained)
+    )
+    connection.execute(
+        m.activity_versions.update()
+        .where(m.activity_versions.c.id == versions[1]["id"])
+        .values(note_context=sa.null())
+    )
+    connection.execute(
+        m.import_batches.update().values(report={**report, "import_revision": 4})
+    )
+    assert import_backup(connection, backup)["import_revision"] == 5
+    for version, expected in zip(
+        versions, (retained, versions[1]["note_context"]), strict=True
+    ):
+        assert (
+            connection.scalar(
+                sa.select(m.activity_versions.c.note_context).where(
+                    m.activity_versions.c.id == version["id"]
+                )
+            )
+            == expected
+        )
+
+
+@pytest.mark.database
+def test_source_reference_migration_removes_only_copied_prose(imported):
+    from alembic import command
+    from alembic.config import Config
+
+    connection, *_ = imported
+    schema = connection.get_execution_options()["schema_translate_map"][None]
+    config = Config(str(ROOT / "alembic.ini"))
+    config.attributes.update(connection=connection, version_table_schema=schema)
+    command.downgrade(config, "0005_activity_note_context")
+    version = connection.execute(sa.select(m.activity_versions)).mappings().first()
+    original = {
+        **version["note_context"],
+        "eligibility": {"source_id": "original-id", "text": "Copied qualification"},
+        "shared_eligibility": {
+            "source_id": "shared-id",
+            "text": "Copied shared qualification",
+        },
+        "makeup": [{"source_id": "makeup-id", "text": "Copied makeup"}],
+        "historical": {"keep": True},
+    }
+    connection.execute(
+        m.activity_versions.update()
+        .where(m.activity_versions.c.id == version["id"])
+        .values(note_context=original)
+    )
+    command.upgrade(config, "head")
+    expected = {
+        **original,
+        "eligibility": {"source_id": "original-id"},
+        "shared_eligibility": {"source_id": "shared-id"},
+        "makeup": [{"source_id": "makeup-id"}],
+    }
+    assert (
+        connection.scalar(
+            sa.select(m.activity_versions.c.note_context).where(
+                m.activity_versions.c.id == version["id"]
+            )
+        )
+        == expected
+    )
 
 
 @pytest.mark.parametrize(
@@ -253,6 +337,121 @@ def test_original_table_spans_follow_node_integer_rules(value, expected):
     from app.main import valid_span
 
     assert valid_span(value) is expected
+
+
+@pytest.mark.database
+@pytest.mark.parametrize("available", [True, False])
+def test_qualification_and_makeup_use_only_current_original_blocks(
+    imported, settings, available
+):
+    connection, *_ = imported
+    version = connection.execute(sa.select(m.activity_versions)).mappings().first()
+    link = (
+        connection.execute(
+            sa.select(m.activity_blocks).where(
+                m.activity_blocks.c.activity_version_id == version["id"]
+            )
+        )
+        .mappings()
+        .first()
+    )
+    reference = {
+        "source_id": link["source_id"]
+        if available
+        else "historical-only-qualification",
+        "text": "UntrustedCopyNeverShown",
+    }
+    context = {
+        **version["note_context"],
+        "eligibility": reference,
+        "shared_eligibility": reference,
+        "makeup": [reference],
+    }
+    connection.execute(
+        m.activity_versions.update()
+        .where(m.activity_versions.c.id == version["id"])
+        .values(note_context=context)
+    )
+    connection.execute(
+        m.original_blocks.update()
+        .where(m.original_blocks.c.id == link["block_id"])
+        .values(text="CurrentOriginalOnly <script>source</script>")
+    )
+    if not available:
+        historical = {
+            **version,
+            "id": "qualification-history",
+            "result_fingerprint": "historical",
+        }
+        connection.execute(m.activity_versions.insert().values(historical))
+        connection.execute(
+            m.activity_blocks.insert().values(
+                {
+                    **link,
+                    "activity_version_id": historical["id"],
+                    "source_id": reference["source_id"],
+                }
+            )
+        )
+    app = create_app(settings, clock=lambda: FIXED_NOW)
+    app.dependency_overrides[search_connection] = lambda: connection
+    with TestClient(app) as client:
+        note = client.get("/api/activities/" + version["activity_id"]).json()
+        for value in [note["eligibility"], note["shared_eligibility"], *note["makeup"]]:
+            assert value["text"] == (
+                "CurrentOriginalOnly <script>source</script>"
+                if available
+                else "未載明／待確認"
+            )
+            assert bool(value["evidence"]) is available
+        page = client.get("/activities/" + version["activity_id"])
+        summary = BeautifulSoup(page.text, "html.parser").select_one(".note-summary")
+        assert "UntrustedCopyNeverShown" not in page.text
+        assert ("CurrentOriginalOnly" in summary.text) is available
+        if available:
+            assert not summary.select("script")
+        else:
+            assert "未載明／待確認" in summary.text
+
+
+@pytest.mark.database
+def test_missing_fact_order_warns_and_places_facts_last_deterministically(
+    imported, caplog
+):
+    connection, *_ = imported
+    fact = connection.execute(sa.select(m.facts)).mappings().first()
+    version = (
+        connection.execute(
+            sa.select(m.activity_versions).where(
+                m.activity_versions.c.id == fact["activity_version_id"]
+            )
+        )
+        .mappings()
+        .one()
+    )
+    original = activity_note(connection, version["activity_id"], now=FIXED_NOW)
+    method = next(v for v in original["methods"] if v["id"] == fact["method_id"])
+    removed = [v["id"] for v in method["facts"][:2]]
+    assert len(removed) == 2
+    context = {
+        **version["note_context"],
+        "fact_order": [
+            fid for fid in version["note_context"]["fact_order"] if fid not in removed
+        ],
+    }
+    connection.execute(
+        m.activity_versions.update()
+        .where(m.activity_versions.c.id == version["id"])
+        .values(note_context=context)
+    )
+    updated = activity_note(connection, version["activity_id"], now=FIXED_NOW)
+    actual = next(v for v in updated["methods"] if v["id"] == method["id"])
+    assert [v["id"] for v in actual["facts"]] == [
+        v["id"] for v in method["facts"] if v["id"] not in removed
+    ] + sorted(removed)
+    warnings = [r for r in caplog.records if "absent from fact_order" in r.message]
+    assert len(warnings) == 1 and warnings[0].levelname == "WARNING"
+    assert all(fid in warnings[0].message for fid in removed)
 
 
 def test_home_unexpected_error_is_chinese_html(settings, monkeypatch, caplog):
@@ -473,8 +672,9 @@ def test_current_facts_tables_fallback_and_incomplete_status(imported, settings)
     with TestClient(app) as client:
         page = client.get("/activities/" + incomplete)
         assert "整理未完成，請核對原文" in page.text
-        assert "資格 &lt;script&gt;待核對&lt;/script&gt;" in page.text
-        assert "補完規則 &lt;b&gt;另有條件&lt;/b&gt;" in page.text
+        assert "資格 &lt;script&gt;待核對&lt;/script&gt;" not in page.text
+        assert "補完規則 &lt;b&gt;另有條件&lt;/b&gt;" not in page.text
+        assert "&lt;script&gt;official&lt;/script&gt;" in page.text
         assert "HistoricalNeverDisplayed" not in page.text
         soup = BeautifulSoup(page.text, "html.parser")
         th = soup.select_one('th[colspan="2"][rowspan="3"]')

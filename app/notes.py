@@ -1,5 +1,6 @@
 """Read a current activity note in a fixed number of SELECTs."""
 
+import logging
 from urllib.parse import quote
 
 from sqlalchemy import select
@@ -8,6 +9,8 @@ from app import models as m
 from app.corrections import compare_corrections
 from app.note_fields import AGENT_LABELS
 from app.periods import _restore_timelines, activity_state, expiring_soon, period_text
+
+logger = logging.getLogger(__name__)
 
 METHOD_LABELS = {
     "eligibility": "參加資格",
@@ -133,7 +136,12 @@ def activity_note(connection, activity_id, *, now):
         return {"state": state, "expiring_soon": expiring_soon(value, state, now)}
 
     order = {fid: index for index, fid in enumerate(context["fact_order"])}
-    facts.sort(key=lambda f: order[f["id"]])
+    missing = sorted(f["id"] for f in facts if f["id"] not in order)
+    if missing:
+        logger.warning(
+            "Activity %s has facts absent from fact_order: %s", activity_id, missing
+        )
+    facts.sort(key=lambda f: (order.get(f["id"], len(order)), f["id"]))
     is_agent = activity_id.startswith("agent-")
     sections = []
     for mid in current["payload"]["method_ids"]:
@@ -188,9 +196,14 @@ def activity_note(connection, activity_id, *, now):
         )
 
     def cited(value):
-        return (
-            {**value, "evidence": evidence.get(value["source_id"])} if value else None
-        )
+        if not value:
+            return None
+        source = evidence.get(value["source_id"])
+        return {
+            "source_id": value["source_id"],
+            "text": source["text"] if source else "未載明／待確認",
+            "evidence": source,
+        }
 
     return {
         "id": activity_id,
