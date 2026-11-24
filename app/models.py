@@ -66,6 +66,7 @@ activity_versions = sa.Table(
     identifier("snapshot_id", nullable=False),
     sa.Column("payload", JSONB, nullable=False),
     sa.Column("note_context", JSONB),
+    sa.Column("image_context", JSONB(none_as_null=True)),
     sa.Column("source_fingerprint", sa.String(64), nullable=False),
     sa.Column("result_fingerprint", sa.String(64), nullable=False),
     sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
@@ -274,6 +275,20 @@ image_assets = sa.Table(
     metadata,
     identifier("sha256", primary_key=True),
     sa.Column("content", sa.LargeBinary, nullable=False),
+    sa.Column("mime", sa.Text),
+)
+
+image_records = sa.Table(
+    "image_records",
+    metadata,
+    sa.Column("url", sa.Text, primary_key=True),
+    identifier("asset_sha256"),
+    sa.Column("version", sa.Text),
+    sa.Column("selected", sa.Boolean),
+    sa.Column("selected_for", JSONB(none_as_null=True)),
+    sa.Column("appearance", sa.Text),
+    sa.Column("verified_text", JSONB(none_as_null=True)),
+    sa.ForeignKeyConstraint(["asset_sha256"], ["image_assets.sha256"]),
 )
 
 image_links = sa.Table(

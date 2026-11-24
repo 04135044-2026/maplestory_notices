@@ -1,9 +1,9 @@
 """Pure presentation helpers for the activity overview and search cards."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from app.periods import TAIPEI
-from app.search_terms import REWARD_TYPES, trim_query
+from app.search_terms import REWARD_TYPES, STATUSES, trim_query
 
 STATE_PRIORITY = ("進行中", "仍可領獎", "尚未開領", "尚未開始", "時間待確認", "已結束")
 
@@ -61,20 +61,36 @@ def activity_deadline(row):
     return None
 
 
-def present_overview(rows, query="", reward_type="", *, status=""):
+def present_overview(rows, query="", reward_type="", *, status="", now=None):
     if not should_group(query, reward_type) or any(
         r["kind"] != "activity" for r in rows
     ):
         return None
-    return group_activities(rows, status=status)
+    return group_activities(rows, status=status, now=now)
 
 
-def group_activities(rows, deadline_for=activity_deadline, *, status=""):
+def group_activities(rows, deadline_for=activity_deadline, *, status="", now=None):
     """Aggregate displayed activity or method children without changing filters."""
     notices = {}
     for row in rows:
         notices.setdefault(row["notice_id"], []).append(row)
     groups = []
+    older_ended = False
+    if now is not None and now.tzinfo is None:
+        raise ValueError("The overview clock must include a timezone")
+    limit_ended = now is not None and status not in STATUSES
+
+    def recent(row):
+        point = deadline_for(row)
+        if not point:
+            return False
+        day = (
+            datetime.fromtimestamp(point["exact"] / 1000, TAIPEI).date()
+            if point.get("exact") is not None
+            else date.fromisoformat(point["date"])
+        )
+        return 0 <= (now.astimezone(TAIPEI).date() - day).days <= 30
+
     for notice_id, values in notices.items():
         children = sorted(values, key=lambda r: (r["catalog_order"], r["activity_id"]))
         expand_methods = (
@@ -83,6 +99,13 @@ def group_activities(rows, deadline_for=activity_deadline, *, status=""):
         display_children = (
             children[0]["overview_methods"] if expand_methods else children
         )
+        if limit_ended and group_state(display_children) == "已結束":
+            remaining = [row for row in display_children if recent(row)]
+            older_ended |= len(remaining) != len(display_children)
+            display_children = remaining
+            if not display_children:
+                continue
+        first = children[0] if expand_methods else display_children[0]
         state = group_state(display_children)
         expiring = any(r["expiring_soon"] for r in display_children)
         ended = state == "已結束"
@@ -115,11 +138,11 @@ def group_activities(rows, deadline_for=activity_deadline, *, status=""):
                 "deadline": deadline,
                 "deadline_text": deadline_text(deadline),
                 "deadline_label": deadline.get("label", "截止日") if deadline else "",
-                "catalog_order": children[0]["catalog_order"],
+                "catalog_order": first["catalog_order"],
                 "single": len(children) == 1 and not expand_methods,
                 "method_group": expand_methods,
-                "activity_count": len(children),
-                "first_activity_id": children[0]["activity_id"],
+                "activity_count": 1 if expand_methods else len(display_children),
+                "first_activity_id": first["activity_id"],
                 "children": [child_row(row) for row in display_children],
             }
         )
@@ -147,6 +170,7 @@ def group_activities(rows, deadline_for=activity_deadline, *, status=""):
         "current": [g for g in groups if not collapse or g["state"] != "已結束"],
         "ended": ended_groups if collapse else [],
         "ended_count": sum(g["activity_count"] for g in ended_groups),
+        "older_ended": older_ended,
     }
 
 

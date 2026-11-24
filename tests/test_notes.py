@@ -238,7 +238,7 @@ def test_note_routes_are_read_only_and_share_data(
             count = len(statements)
             page = client.get("/activities/" + aid)
             assert len(statements) == count * 2
-            assert count == 8 and all(
+            assert count == 9 and all(
                 s.lstrip().upper().startswith("SELECT") for s in statements
             )
             assert page.status_code == 200
@@ -250,7 +250,8 @@ def test_note_routes_are_read_only_and_share_data(
                 m["id"] for m in data["methods"]
             ]
             assert "#:~:text=" in page.text
-            assert not soup.select("form, img, script")
+            assert not soup.select("form, script:not([src='/note-images.js'])")
+            assert soup.select_one("script[src='/note-images.js']").has_attr("defer")
             assert not soup.select(
                 'a[href*="manage"], a[href*="issues"], a[href*="ask"], a[href*="watch"]'
             )
@@ -277,13 +278,13 @@ def test_note_routes_are_read_only_and_share_data(
                 )["display"]
                 statements.clear()
                 note = client.get("/api/activities/" + entry["id"]).json()
-                assert len(statements) == 8
+                assert len(statements) == 9
                 assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
                 assert bool(note["related_notices"]) == (
                     entry["id"] in GOLDEN["related"]
                 )
                 page = client.get("/activities/" + entry["id"])
-                assert page.status_code == 200 and len(statements) == 16
+                assert page.status_code == 200 and len(statements) == 18
                 html = BeautifulSoup(page.text, "html.parser")
                 assert [v["id"] for v in html.select("article.note-method")] == [
                     v["id"] for v in note["methods"]
@@ -320,6 +321,10 @@ def test_note_routes_are_read_only_and_share_data(
                     if not method["summary_pending"]:
                         assert set(ids) == {
                             f["evidence"]["source_id"] for f in method["facts"]
+                        } | {
+                            s["source_id"]
+                            for s in note["original_images"]
+                            if method["id"] in s["method_ids"]
                         }
                     assert (
                         bool(section.select(":scope > .state-badge"))
@@ -410,7 +415,7 @@ def test_revision_three_replay_adds_note_context_without_duplicates(imported):
     with pytest.raises(ValueError, match="needs reimport"):
         activity_note(connection, GOLDEN["entries"][0]["id"], now=FIXED_NOW)
     replay = import_backup(connection, backup)
-    assert replay["import_revision"] == 5
+    assert replay["import_revision"] == 6
     assert {
         t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
         for t in m.metadata.sorted_tables
@@ -453,7 +458,7 @@ def test_replay_preserves_existing_note_metadata_and_only_fills_null(imported):
     connection.execute(
         m.import_batches.update().values(report={**report, "import_revision": 4})
     )
-    assert import_backup(connection, backup)["import_revision"] == 5
+    assert import_backup(connection, backup)["import_revision"] == 6
     for version, expected in zip(
         versions, (retained, versions[1]["note_context"]), strict=True
     ):
@@ -477,7 +482,13 @@ def test_source_reference_migration_removes_only_copied_prose(imported):
     config = Config(str(ROOT / "alembic.ini"))
     config.attributes.update(connection=connection, version_table_schema=schema)
     command.downgrade(config, "0005_activity_note_context")
-    version = connection.execute(sa.select(m.activity_versions)).mappings().first()
+    version = (
+        connection.execute(
+            sa.select(m.activity_versions.c.id, m.activity_versions.c.note_context)
+        )
+        .mappings()
+        .first()
+    )
     original = {
         **version["note_context"],
         "eligibility": {"source_id": "original-id", "text": "Copied qualification"},

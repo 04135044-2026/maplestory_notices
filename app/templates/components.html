@@ -3,6 +3,14 @@
 <span class="state-badge status-{{ tone }}">{% if row.expiring_soon %}即將到期 · {% endif %}{{ row.state }}</span>
 {%- endmacro %}
 
+{% macro image_figure(image, deferred=false) -%}
+<figure class="official-image"{% if image.method_id %} data-method-id="{{ image.method_id }}"{% endif %}>
+<a href="{{ image.src }}" target="_blank" rel="noopener noreferrer"><img {% if deferred %}data-src{% else %}src{% endif %}="{{ image.src }}" alt="{{ image.alt|default(image.caption) }}" loading="lazy"></a>
+<figcaption>{{ image.caption }}</figcaption>
+{% if image.verified_text %}<details class="verified-image-text"><summary>已核對的圖片文字</summary><pre>{{ image.verified_text.text }}</pre></details>{% endif %}
+</figure>
+{%- endmacro %}
+
 {% macro original(source) -%}
 {% set rows = source.structure.get('cells') or source.structure.get('rows') %}
 {% if rows %}
@@ -10,6 +18,7 @@
 {% for row in rows %}<tr>{% for cell in row %}{% set structured = cell is mapping %}{% set tag = 'th' if structured and cell.get('heading') else 'td' %}<{{ tag }}{% if structured %}{% for span in ['colspan', 'rowspan'] %}{% set value = cell.get(span) %}{% if value is valid_span %} {{ span }}="{{ value|int }}"{% endif %}{% endfor %}{% endif %}>{{ cell.get('text', '') if structured else cell }}</{{ tag }}>{% endfor %}</tr>{% endfor %}
 </tbody></table></div>
 {% else %}<pre>{{ source.text }}</pre>{% endif %}
+{% for image in source.images|default([]) %}{{ image_figure(image, true) }}{% endfor %}
 {%- endmacro %}
 
 {% macro evidence(source) -%}

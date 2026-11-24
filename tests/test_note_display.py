@@ -128,7 +128,7 @@ def test_group_order_relative_order_missing_data_and_one_originals_block():
         "A",
         "C",
     ]
-    assert not page.select("script, b")
+    assert not page.select("script:not([src='/note-images.js']), b")
     assert originals[0].select_one("pre").text == "Official <script>source</script>"
     assert (
         page.select_one('[data-fact-id="step1"] .fact-text').text

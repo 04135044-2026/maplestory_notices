@@ -13,5 +13,5 @@
 {% endfor %}
 {%- endmacro %}
 <div class="activity-overview">{{ overview_groups(overview.current) }}
-{% if overview.ended %}<details class="ended-overview"><summary>已結束的活動（{{ overview.ended_count }}）</summary>{{ overview_groups(overview.ended) }}</details>{% endif %}
+{% if overview.ended or overview.older_ended %}<details class="ended-overview"><summary>已結束的活動（{{ overview.ended_count }}）</summary>{{ overview_groups(overview.ended) }}{% if overview.older_ended %}<p class="older-ended">更早結束的活動，請用搜尋或篩選「<a href="/?status=已結束">已結束</a>」</p>{% endif %}</details>{% endif %}
 </div>

@@ -34,6 +34,7 @@ from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES
 
 CURRENT_NOW = datetime.now(UTC)
+RECENT_NOW = datetime(2026, 6, 30, 16, 5, tzinfo=UTC)  # July 1 in Taipei.
 
 
 def activity(aid="activity", **values):
@@ -61,7 +62,7 @@ def activity(aid="activity", **values):
     return {**row, **values}
 
 
-def render(rows, query="", reward_type="", status=""):
+def render(rows, query="", reward_type="", status="", now=None):
     return BeautifulSoup(
         templates.get_template("index.html").render(
             results=rows,
@@ -72,7 +73,7 @@ def render(rows, query="", reward_type="", status=""):
             reward_types=REWARD_TYPES,
             configured=True,
             reward_context=reward_context,
-            overview=present_overview(rows, query, reward_type, status=status),
+            overview=present_overview(rows, query, reward_type, status=status, now=now),
         ),
         "html.parser",
     )
@@ -427,6 +428,14 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                     Counter(g["state"] for g in groups if g["single"])
                 ),
                 "ended_activity_count": overview["ended_count"],
+                "recent_ended_activity_count": present_overview(rows, now=clock)[
+                    "ended_count"
+                ],
+                "recent_visible_activity_count": sum(
+                    g["activity_count"]
+                    for g in present_overview(rows, now=clock)["groups"]
+                ),
+                "has_older_ended": present_overview(rows, now=clock)["older_ended"],
                 "changed_group_states": [
                     {
                         "notice_id": g["notice_id"],
@@ -447,13 +456,13 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                 expected = search_catalog(
                     connection, status=status, now=clock, for_display=True
                 )
-                view = present_overview(expected, status=status)
+                view = present_overview(expected, status=status, now=clock)
                 if status:
                     assert all(row["state"] == status for row in expected)
                 html = BeautifulSoup(client.get("/", params=params).text, "html.parser")
                 links = html.select("a.activity-row")
                 assert {a["data-activity-id"] for a in links} == {
-                    r["activity_id"] for r in expected
+                    r["activity_id"] for g in view["groups"] for r in g["children"]
                 }
                 assert len(links) == sum(len(g["children"]) for g in view["groups"])
                 if status == "已結束":
@@ -707,6 +716,109 @@ def test_group_heading_centers_title_above_wrapping_metadata():
     assert "text-align: center; min-width: 0;" in page.style.text
     assert ".overview-meta { display: flex; justify-content: center;" in page.style.text
     assert "align-items: center; flex-wrap: wrap;" in page.style.text
+
+
+def ended_row(aid, day=None, **values):
+    return activity(
+        aid, state="已結束", participation={"end": point(day)} if day else {}, **values
+    )
+
+
+def test_recent_ended_filters_mixed_children_then_reaggregates_and_counts():
+    rows = [
+        ended_row("old", "2026-05-31", catalog_order=0),
+        ended_row("boundary", "2026-06-01", catalog_order=1),
+        ended_row("today", "2026-07-01", catalog_order=2),
+        ended_row("missing", catalog_order=3),
+    ]
+    before = deepcopy(rows)
+    view = present_overview(rows, now=RECENT_NOW)
+    assert len(view["groups"]) == 1 and view["older_ended"]
+    group = view["groups"][0]
+    assert [r["activity_id"] for r in group["children"]] == ["boundary", "today"]
+    assert group["activity_count"] == view["ended_count"] == 2
+    assert group["catalog_order"] == 1 and group["deadline_text"] == "2026/07/01"
+    assert group["deadline_label"] == "結束於" and group["state"] == "已結束"
+    page = render(rows, now=RECENT_NOW)
+    assert page.select_one(".ended-overview > summary").text == "已結束的活動（2）"
+    assert "共 2 個活動" in page.select_one(".overview-heading").text
+    assert (
+        page.select_one(".older-ended").text
+        == "更早結束的活動，請用搜尋或篩選「已結束」"
+    )
+    assert page.select_one(".older-ended a")["href"] == "/?status=已結束"
+    assert rows == before
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [ended_row("old", "2026-05-31"), ended_row("missing")],
+        [ended_row("missing", notice_id="single")],
+    ],
+)
+def test_all_excluded_groups_and_missing_dates_only_leave_the_older_hint(rows):
+    view = present_overview(rows, now=RECENT_NOW)
+    assert view["groups"] == [] and view["ended_count"] == 0 and view["older_ended"]
+    page = render(rows, now=RECENT_NOW)
+    assert not page.select(".activity-row, .overview-group, .overview-single")
+    assert page.select_one(".ended-overview > summary").text == "已結束的活動（0）"
+    assert page.select_one(".older-ended a")
+    all_ended = render(rows, status="已結束", now=RECENT_NOW)
+    assert len(all_ended.select(".activity-row")) == len(rows)
+    assert not all_ended.select(".ended-overview, .older-ended")
+
+
+def test_method_recent_filter_uses_own_deadlines_and_still_counts_one_activity():
+    methods = [
+        ended_row(
+            "parent", "2026-05-31", method_id="old", url="/activities/parent#old"
+        ),
+        ended_row(
+            "parent", "2026-06-01", method_id="recent", url="/activities/parent#recent"
+        ),
+        ended_row("parent", method_id="missing", url="/activities/parent#missing"),
+    ]
+    row = activity("parent", state="時間待確認", overview_methods=methods)
+    view = present_overview([row], now=RECENT_NOW)
+    assert view["ended_count"] == 1
+    group = view["groups"][0]
+    assert group["method_group"] and not group["single"]
+    assert [child["method_id"] for child in group["children"]] == ["recent"]
+    assert group["state"] == "已結束" and group["deadline_text"] == "2026/06/01"
+    page = render([row], now=RECENT_NOW)
+    assert "共 1 項" in page.select_one(".overview-heading").text
+    assert page.select_one(".activity-row")["href"] == "/activities/parent#recent"
+    methods[1]["participation"] = {"end": point("2026-05-31")}
+    assert present_overview([row], now=RECENT_NOW)["groups"] == []
+
+
+def test_recent_filter_uses_taipei_days_exact_cutoffs_and_later_claim_deadline():
+    exact = datetime(2026, 5, 31, 16, 1, tzinfo=UTC).timestamp() * 1000
+    rows = [ended_row("exact", notice_id="exact")]
+    rows[0]["participation"] = {"end": {"date": "2026-06-01", "exact": exact}}
+    rows.append(
+        ended_row(
+            "claim", "2026-05-31", notice_id="claim", claim={"end": point("2026-06-02")}
+        )
+    )
+    view = present_overview(rows, now=RECENT_NOW)
+    assert view["ended_count"] == 2 and not view["older_ended"]
+    assert [g["notice_id"] for g in view["groups"]] == ["claim", "exact"]
+    assert view["groups"][0]["deadline_text"] == "2026/06/02"
+
+
+def test_recent_filter_only_changes_the_unfiltered_overview_ended_section():
+    rows = [ended_row("old", "2026-05-31"), activity("active")]
+    page = render(rows, now=RECENT_NOW)
+    assert len(page.select(".activity-row")) == 2 and not page.select(".older-ended")
+    rows = rows[:1]
+    for status in ("已結束", "時間待確認"):
+        assert len(present_overview(rows, status=status, now=RECENT_NOW)["groups"]) == 1
+    assert present_overview(rows, status="invalid", now=RECENT_NOW)["groups"] == []
+    assert present_overview(rows, query="old", now=RECENT_NOW) is None
+    assert len(render(rows, query="old", now=RECENT_NOW).select(".result-card")) == 1
+    assert not present_overview([activity()], now=RECENT_NOW)["older_ended"]
 
 
 def test_fixed_card_slots_preserve_empty_fields_full_text_and_escaping():

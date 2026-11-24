@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components.html" import state_badge, original %}
+{% from "components.html" import state_badge, original, image_figure %}
 {% macro fact_item(fact) -%}
 <li class="note-fact" data-label="{{ fact.label }}"{% if fact.id is defined %} data-fact-id="{{ fact.id }}"{% endif %}><span class="fact-text">{{ fact.text }}</span>{% if fact.manual %} <span class="badge">個人修正</span>{% if fact.needs_review %}<p role="status">來源或自動摘要已變更，請核對個人修正</p>{% endif %}{% endif %}</li>
 {%- endmacro %}
@@ -12,17 +12,20 @@
 {{ state_badge(note) }}<h1>{{ note.title }}</h1>
 {% if note.needs_reanalysis %}<p role="status">這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據</p>{% endif %}
 {% if note.incomplete %}<p role="status">整理未完成，請核對原文</p>{% endif %}
-{% if note.display.summary_rows %}<section class="note-summary"><h2>活動懶人包</h2><dl>
+{% if note.display.summary_rows or note.display.summary_originals %}<section class="note-summary"><h2>活動懶人包</h2><dl>
 {% for row in note.display.summary_rows %}<dt>{{ row.label }}</dt><dd>{{ row.text }}</dd>{% endfor %}
 </dl>{% if note.display.summary_originals %}{{ sources_block(note.display.summary_originals, '官方原文', 'summary-originals') }}{% endif %}</section>{% endif %}
 {% if note.related_notices %}<details class="related-notices"><summary>相關官方公告</summary><ul>{% for notice in note.related_notices %}<li><a href="{{ notice.url }}" target="_blank" rel="noopener noreferrer">{{ notice.title }}</a></li>{% endfor %}</ul></details>{% endif %}
+{% for image in note.images %}{{ image_figure(image) }}{% endfor %}
 {% for method in note.methods %}
 {% set view = note.display.methods[method.id] %}
 <article class="note-method" id="{{ method.id }}"><h3>{{ method.title }}</h3>{% if view.show_state %}{{ state_badge(method) }}{% endif %}
 <dl>{% for group in view.groups %}<dt class="fact-label">{{ group.label }}</dt><dd>{% if group.periods %}<ul class="period-list">{% for period in group.periods %}<li>{{ period.text }}</li>{% endfor %}</ul>{% endif %}{% if group.facts %}<ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul>{% endif %}</dd>{% endfor %}</dl>
 {% if method.summary_pending %}<p>活動摘要尚未完成</p>{% endif %}
 {% if view.missing %}<details class="missing-data"><summary>資料缺漏（{{ view.missing|length }}）</summary><ul class="fact-list">{% for fact in view.missing %}{{ fact_item(fact) }}{% endfor %}</ul></details>{% endif %}
+{% for image in method.images %}{{ image_figure(image) }}{% endfor %}
 {% if method.summary_pending %}{{ sources_block(view.originals, '官方原文', 'official-originals') }}{% else %}{{ sources_block(view.originals, '本段官方原文', 'method-originals') }}{% endif %}
 </article>
 {% endfor %}
+<script src="/note-images.js" defer></script>
 {% endblock %}

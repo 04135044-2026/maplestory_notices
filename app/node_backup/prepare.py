@@ -17,7 +17,7 @@ from app.node_backup.notes import note_context
 from app.node_backup.rewards import activity_rewards
 from app.periods import FIXED_NOW, activity_state, timeline
 
-IMPORT_REVISION = 5
+IMPORT_REVISION = 6
 
 
 def timestamp(value):
@@ -112,6 +112,7 @@ def prepare(backup):
     entries = backup.json("discovery.json", {"entries": {}})["entries"]
     analysis = backup.json("notice-analysis.json", {})
     images = backup.json("official-images.json", {})
+    images_by_version = {r.get("version"): r for r in images.values()}
     summaries = backup.json("activity-methods.json", {}).get("methods", {})
     items = load_catalog(backup)
     notice_for_url, owner, captured = {}, {}, {}
@@ -150,7 +151,14 @@ def prepare(backup):
     snapshots, blocks, review = {}, {}, {}
     for name, content in backup.files.items():
         if name.startswith("image-"):
-            put(m.image_assets, {"sha256": name[6:], "content": content})
+            put(
+                m.image_assets,
+                {
+                    "sha256": name[6:],
+                    "content": content,
+                    "mime": images_by_version.get(name[6:], {}).get("mime"),
+                },
+            )
         if not name.endswith(".html"):
             continue
         notice_id = owner.get(name)
@@ -185,6 +193,20 @@ def prepare(backup):
         for record in images.values()
         if record.get("url") and "image-" + record.get("version", "") in backup.files
     }
+    for record in images.values():
+        if record.get("url"):
+            put(
+                m.image_records,
+                {
+                    "url": record["url"],
+                    "asset_sha256": asset_by_url.get(record["url"]),
+                    "version": record.get("version"),
+                    "selected": record.get("selected"),
+                    "selected_for": record.get("selectedFor"),
+                    "appearance": record.get("appearance"),
+                    "verified_text": record.get("verifiedText"),
+                },
+            )
 
     def image_link(*, block_id=None, method_id=None, url):
         put(
@@ -420,6 +442,24 @@ def prepare(backup):
                 "source_fingerprint": source_fp,
                 "result_fingerprint": result_fp,
                 "note_context": context,
+                "image_context": {
+                    "images": unique(item.get("images", [])),
+                    "announcement": item["template"] == "agent-v1",
+                    "snapshot": item.get("discoverySnapshot"),
+                    "shop_images": item.get("shopImages", []),
+                    "method_images": {
+                        method["id"]: unique(
+                            [
+                                url
+                                for url in method.get("images", [])
+                                if url not in item.get("sharedImages", [])
+                                or not method["sourceIds"]
+                            ]
+                        )
+                        for method in item["methods"]
+                        if method["kind"] == "method"
+                    },
+                },
                 "payload": {
                     "title": item["title"],
                     "page_title": item["pageTitle"],

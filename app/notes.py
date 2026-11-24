@@ -7,7 +7,8 @@ from sqlalchemy import select
 
 from app import models as m
 from app.corrections import compare_corrections
-from app.note_display import present_note
+from app.images import attach_images
+from app.note_display import ordered_originals, present_note
 from app.note_fields import AGENT_LABELS
 from app.periods import _restore_timelines, activity_state, expiring_soon, period_text
 
@@ -39,6 +40,7 @@ def activity_note(connection, activity_id, *, now, for_display=False):
                 m.activity_versions.c.id.label("version_id"),
                 m.activity_versions.c.payload,
                 m.activity_versions.c.note_context,
+                m.activity_versions.c.image_context,
                 m.notices.c.url.label("official_url"),
             )
             .join(
@@ -65,6 +67,8 @@ def activity_note(connection, activity_id, *, now, for_display=False):
     context = current["note_context"]
     if context is None:
         raise ValueError("Activity note context needs reimport")
+    if current["image_context"] is None:
+        raise ValueError("Activity image context needs reimport")
     vid = current["version_id"]
     methods = {
         r["id"]: r
@@ -118,6 +122,9 @@ def activity_note(connection, activity_id, *, now, for_display=False):
             m.processing_runs.c.id == context["agent_run_id"]
         )
     ).scalar_one_or_none()
+    image_records = {
+        r["url"]: r for r in connection.execute(select(m.image_records)).mappings()
+    }
 
     def display_periods(scope):
         values = periods[(activity_id, None if scope == "activity" else scope)]
@@ -223,6 +230,23 @@ def activity_note(connection, activity_id, *, now, for_display=False):
         "periods": display_periods("activity"),
         "methods": sections,
     }
+    attach_images(note, current["image_context"], evidence, image_records)
+    image_owners = {}
+    for link in links:
+        source = evidence.get(link["source_id"])
+        if source:
+            image_owners.setdefault(source["source_id"], set()).add(link["method_id"])
+    note["original_images"] = ordered_originals(
+        [
+            {
+                **source,
+                "method_ids": sorted(image_owners.get(source["source_id"], set())),
+            }
+            for source in evidence.values()
+            if source["images"]
+        ],
+        context["source_order"],
+    )
     if for_display:
         # Catalog period IDs may be agent aliases; compare canonical official IDs.
         period_sources = {
@@ -233,4 +257,28 @@ def activity_note(connection, activity_id, *, now, for_display=False):
             for scope, values in context["period_sources"].items()
         }
         note["display"] = present_note(note, context["source_order"], period_sources)
+        for method in note["methods"]:
+            view = note["display"]["methods"][method["id"]]
+            view["originals"] = ordered_originals(
+                [
+                    *view["originals"],
+                    *(
+                        source
+                        for source in note["original_images"]
+                        if method["id"] in source["method_ids"]
+                    ),
+                ],
+                context["source_order"],
+            )
+        note["display"]["summary_originals"] = ordered_originals(
+            [
+                *note["display"]["summary_originals"],
+                *(
+                    source
+                    for source in note["original_images"]
+                    if not source["method_ids"]
+                ),
+            ],
+            context["source_order"],
+        )
     return note

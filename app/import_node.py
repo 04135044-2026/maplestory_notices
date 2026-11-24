@@ -70,6 +70,9 @@ def import_backup(connection, backup):
                         "note_context": func.coalesce(
                             table.c.note_context, statement.excluded.note_context
                         ),
+                        "image_context": func.coalesce(
+                            table.c.image_context, statement.excluded.image_context
+                        ),
                         "payload": case(
                             (
                                 ~table.c.payload.has_key("page_title"),
@@ -82,6 +85,17 @@ def import_backup(connection, backup):
                             ),
                             else_=table.c.payload,
                         ),
+                    },
+                )
+            elif table.name in {"image_assets", "image_records"}:
+                statement = statement.on_conflict_do_update(
+                    index_elements=list(table.primary_key.columns),
+                    set_={
+                        c.name: func.coalesce(
+                            table.c[c.name], statement.excluded[c.name]
+                        )
+                        for c in table.columns
+                        if not c.primary_key and c.name != "content"
                     },
                 )
             elif table.name == "rewards":
