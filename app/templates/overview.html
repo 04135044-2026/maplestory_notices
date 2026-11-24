@@ -1,0 +1,17 @@
+{% from "components.html" import state_badge %}
+{% macro activity_row(row, show_state=true) -%}
+<a class="activity-row{% if row.state == '已結束' %} ended{% endif %}" href="{{ row.url }}" aria-labelledby="overview-title-{{ row.activity_id }}" data-activity-id="{{ row.activity_id }}">
+<span class="activity-name" id="overview-title-{{ row.activity_id }}">{{ row.activity_title }}</span>
+{% if show_state %}{{ state_badge(row) }}{% endif %}{% if row.deadline_text %}<span class="deadline">{{ row.deadline_label }} · {{ row.deadline_text }}</span>{% endif %}
+{% if row.needs_reanalysis %}<span class="needs-review">需重新整理</span>{% endif %}</a>
+{%- endmacro %}
+{% macro overview_groups(groups) -%}
+{% for group in groups %}
+{% if group.single %}<div class="overview-single" data-notice-id="{{ group.notice_id }}">{{ activity_row(group.children[0]) }}</div>
+{% else %}<section class="overview-group" data-notice-id="{{ group.notice_id }}"><div class="overview-heading"><h2>{{ group.title }}</h2>{{ state_badge(group) }}<span>共 {{ group.children|length }} 個活動</span>{% if group.deadline_text %}<span class="deadline">{{ group.deadline_label }} · {{ group.deadline_text }}</span>{% endif %}</div>
+<ul class="activity-list">{% for row in group.children %}<li>{{ activity_row(row, row.show_state) }}</li>{% endfor %}</ul></section>{% endif %}
+{% endfor %}
+{%- endmacro %}
+<div class="activity-overview">{{ overview_groups(overview.current) }}
+{% if overview.ended %}<details class="ended-overview"><summary>已結束的活動（{{ overview.ended_count }}）</summary>{{ overview_groups(overview.ended) }}</details>{% endif %}
+</div>

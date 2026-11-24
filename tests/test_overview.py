@@ -1,0 +1,500 @@
+import json
+from collections import Counter
+from copy import deepcopy
+from datetime import UTC, datetime
+
+import pytest
+import sqlalchemy as sa
+from bs4 import BeautifulSoup
+from fastapi.testclient import TestClient
+from test_node_import import frozen_backup as frozen_backup
+from test_node_import import imported as imported
+from test_node_import import imported_store as imported_store
+
+from app.main import create_app, search_connection, templates
+from app.overview import (
+    STATE_PRIORITY,
+    activity_deadline,
+    deadline_text,
+    group_activities,
+    group_state,
+    present_overview,
+    reward_context,
+    should_group,
+)
+from app.periods import FIXED_NOW, TAIPEI
+from app.search import search_catalog
+from app.search_terms import REWARD_TYPES, STATUSES
+
+CURRENT_NOW = datetime.now(UTC)
+
+
+def activity(aid="activity", **values):
+    row = {
+        "kind": "activity",
+        "activity_id": aid,
+        "notice_id": "notice",
+        "catalog_order": 0,
+        "activity_title": aid,
+        "method_title": None,
+        "method_count": 1,
+        "reward": None,
+        "url": "/activities/" + aid,
+        "state": "進行中",
+        "expiring_soon": False,
+        "needs_reanalysis": False,
+        "participation": {},
+        "claim": {},
+        "participation_text": "公告未載明",
+        "claim_text": "公告未載明",
+        "end_date": None,
+        "availability": None,
+        "source_title": "官方公告",
+    }
+    return {**row, **values}
+
+
+def render(rows, query="", reward_type="", status=""):
+    return BeautifulSoup(
+        templates.get_template("index.html").render(
+            results=rows,
+            query=query,
+            status=status,
+            type=reward_type,
+            statuses=STATUSES,
+            reward_types=REWARD_TYPES,
+            configured=True,
+            reward_context=reward_context,
+            overview=present_overview(rows, query, reward_type, status=status),
+        ),
+        "html.parser",
+    )
+
+
+@pytest.mark.parametrize(
+    "query,reward_type,expected",
+    [
+        ("", "", True),
+        (" \ufeff　", "", True),
+        ("", "invalid", True),
+        ("椅子", "", False),
+        ("", REWARD_TYPES[0], False),
+    ],
+)
+def test_grouping_depends_only_on_query_and_valid_reward_type(
+    query, reward_type, expected
+):
+    assert should_group(query, reward_type) is expected
+
+
+def test_group_state_has_the_maintainer_priority():
+    for index, state in enumerate(STATE_PRIORITY):
+        assert (
+            group_state(
+                [
+                    activity(str(i), state=s)
+                    for i, s in enumerate(reversed(STATE_PRIORITY[index:]))
+                ]
+            )
+            == state
+        )
+
+
+@pytest.mark.parametrize(
+    "category,reward_type,expected",
+    [("椅子", "其他", "活動 · 椅子"), ("", "其他", "活動 · 其他"), ("  ", "", "活動")],
+)
+def test_reward_context_omits_blank_categories_and_extra_separators(
+    category, reward_type, expected
+):
+    row = activity(
+        activity_title="活動", reward={"category": category, "type": reward_type}
+    )
+    before = deepcopy(row)
+    assert reward_context(row) == expected
+    assert row == before
+    assert reward_context({**row, "activity_title": ""}) == expected.removeprefix(
+        "活動 · "
+    ).removeprefix("活動")
+
+
+def test_flat_card_is_one_keyboard_link_and_escapes_text():
+    row = activity(
+        activity_title="<script>活動</script>",
+        source_title="<b>公告</b>",
+        availability="participation",
+    )
+    page = render([row], query="活動")
+    link = page.select_one("a.result-card")
+    assert link["href"] == row["url"] and link.select_one("article")
+    assert link["aria-labelledby"] == link.h2["id"]
+    assert link.h2.text == row["activity_title"]
+    assert not link.select("a, button, script, b")
+    assert "查看活動" not in link.text and "依活動期間顯示" not in link.text
+    assert link.select_one(".source").text == "來源 · <b>公告</b>"
+
+
+def grouped(rows, status=""):
+    return group_activities(rows, lambda r: r.get("test_deadline"), status=status)
+
+
+def point(day):
+    return {"date": day, "exact": None}
+
+
+def test_group_deadlines_ignore_ended_children_until_every_child_has_ended():
+    rows = [
+        activity(
+            "old", state="已結束", test_deadline=point("2026-01-01"), catalog_order=0
+        ),
+        activity(
+            "active",
+            test_deadline=point("2026-02-02"),
+            catalog_order=2,
+            expiring_soon=True,
+        ),
+        activity(
+            "future",
+            state="尚未開始",
+            test_deadline=point("2026-03-03"),
+            catalog_order=1,
+        ),
+    ]
+    before = deepcopy(rows)
+    group = grouped(rows)["groups"][0]
+    assert group["state"] == "進行中" and group["expiring_soon"]
+    assert group["deadline"] == point("2026-02-02")
+    assert [r["activity_id"] for r in group["children"]] == ["old", "future", "active"]
+    assert [r["show_state"] for r in group["children"]] == [True, True, False]
+    assert rows == before
+    for row in rows:
+        row["state"] = "已結束"
+    assert grouped(rows)["groups"][0]["deadline"] == point("2026-03-03")
+    for row in rows:
+        row["test_deadline"] = None
+    assert grouped(rows)["groups"][0]["deadline"] is None
+
+
+def test_groups_sort_by_state_deadline_recent_end_missing_date_and_catalog_order():
+    rows = [
+        activity("missing", notice_id="missing", catalog_order=0),
+        activity(
+            "late", notice_id="late", catalog_order=0, test_deadline=point("2026-02-02")
+        ),
+        activity(
+            "near-second",
+            notice_id="near-second",
+            catalog_order=2,
+            test_deadline=point("2026-01-01"),
+        ),
+        activity(
+            "near-first",
+            notice_id="near-first",
+            catalog_order=1,
+            test_deadline=point("2026-01-01"),
+        ),
+        activity(
+            "claim",
+            notice_id="claim",
+            state="仍可領獎",
+            test_deadline=point("2025-01-01"),
+        ),
+        activity(
+            "ended-old",
+            notice_id="ended-old",
+            state="已結束",
+            test_deadline=point("2025-01-01"),
+        ),
+        activity(
+            "ended-new",
+            notice_id="ended-new",
+            state="已結束",
+            test_deadline=point("2025-02-01"),
+        ),
+        activity("ended-missing", notice_id="ended-missing", state="已結束"),
+    ]
+    assert [g["notice_id"] for g in grouped(rows)["groups"]] == [
+        "near-first",
+        "near-second",
+        "late",
+        "missing",
+        "claim",
+        "ended-new",
+        "ended-old",
+        "ended-missing",
+    ]
+
+
+def test_notice_ids_are_the_group_identity_and_visible_singletons_are_rows():
+    rows = [
+        activity("one", notice_id="one"),
+        activity("two", notice_id="two"),
+        activity("three", notice_id="two"),
+    ]
+    result = grouped(rows)
+    assert len(result["groups"]) == 2
+    assert [g["single"] for g in result["groups"]] == [True, False]
+    assert [g["title"] for g in result["groups"]] == ["官方公告", "官方公告"]
+
+
+def test_overview_links_and_expired_collapse_preserve_every_activity():
+    rows = [
+        activity("single", notice_id="single", activity_title="<script>單一</script>"),
+        activity("a", notice_id="group", source_title="<b>公告</b>", catalog_order=1),
+        activity("b", notice_id="group", state="尚未開始", catalog_order=2),
+        activity("old-a", notice_id="old", state="已結束", catalog_order=3),
+        activity("old-b", notice_id="old", state="已結束", catalog_order=4),
+    ]
+
+    def page(status=""):
+        return BeautifulSoup(
+            templates.get_template("overview.html").render(
+                overview=grouped(rows, status)
+            ),
+            "html.parser",
+        )
+
+    html = page()
+    assert (
+        len(html.select(".overview-single")) == 1
+        and len(html.select(".overview-group")) == 2
+    )
+    assert html.select_one(".ended-overview > summary").text == "已結束的活動（2）"
+    assert not html.select_one(".ended-overview").has_attr("open")
+    assert not page("已結束").select(".ended-overview")
+    assert not html.select("script, b")
+    assert "來源" not in html.text and "查看活動" not in html.text
+    assert {a["data-activity-id"] for a in html.select("a.activity-row")} == {
+        r["activity_id"] for r in rows
+    }
+    for link in html.select("a.activity-row"):
+        assert link["href"] == "/activities/" + link["data-activity-id"]
+        assert link["aria-labelledby"] == link.select_one(".activity-name")["id"]
+    group = html.select_one('[data-notice-id="group"]')
+    assert not group.select_one('[data-activity-id="a"]').select(".state-badge")
+    assert group.select_one('[data-activity-id="b"] .state-badge').text == "尚未開始"
+
+
+def test_deadline_display_preserves_known_precision():
+    assert deadline_text(None) == ""
+    assert deadline_text(point("2026-01-01")) == "2026/01/01"
+    assert (
+        deadline_text({"date": "2026-01-01", "exact": 1767229200000})
+        == "2026/01/01 09:00"
+    )
+
+
+@pytest.mark.parametrize(
+    "state,day,label",
+    [
+        ("進行中", "2026-01-01", "截止日"),
+        ("尚未開始", "2026-01-01", "截止日"),
+        ("仍可領獎", "2026-02-02", "領獎至"),
+        ("尚未開領", "2026-02-02", "領獎至"),
+        ("已結束", "2026-02-02", "領獎至"),
+        ("時間待確認", None, None),
+    ],
+)
+def test_deadline_policy_matches_maintainer_clarification(state, day, label):
+    row = activity(
+        state=state,
+        participation={"end": point("2026-01-01")},
+        claim={"end": point("2026-02-02")},
+        end_date="2026-01-01",
+    )
+    before = deepcopy(row)
+    chosen = activity_deadline(row)
+    assert chosen == ({"date": day, "exact": None, "label": label} if day else None)
+    assert row == before
+
+
+def test_missing_deadline_never_borrows_an_unrelated_period():
+    for state in ("進行中", "尚未開始"):
+        assert (
+            activity_deadline(activity(state=state, claim={"end": point("2026-02-02")}))
+            is None
+        )
+    for state in ("仍可領獎", "尚未開領"):
+        assert (
+            activity_deadline(
+                activity(state=state, participation={"end": point("2026-02-02")})
+            )
+            is None
+        )
+    assert activity_deadline(activity(state="已結束")) is None
+    ended = activity(
+        state="已結束",
+        participation={"end": point("2026-03-03")},
+        claim={"end": point("2026-02-02")},
+    )
+    assert activity_deadline(ended)["date"] == "2026-03-03"
+    assert activity_deadline({**ended, "claim": {}})["date"] == "2026-03-03"
+
+
+def test_group_deadline_label_follows_selected_child_deadline():
+    rows = [
+        activity("active", participation={"end": point("2026-03-03")}),
+        activity("claim", state="仍可領獎", claim={"end": point("2026-02-02")}),
+    ]
+    result = present_overview(rows)
+    group = result["groups"][0]
+    assert group["state"] == "進行中" and group["deadline_label"] == "領獎至"
+    assert group["deadline_text"] == "2026/02/02"
+    html = render(rows)
+    assert html.select_one(".overview-heading .deadline").text == "領獎至 · 2026/02/02"
+    assert (
+        html.select_one('[data-activity-id="claim"] .deadline').text
+        == "領獎至 · 2026/02/02"
+    )
+
+
+@pytest.mark.parametrize(
+    "query,kind,grouped",
+    [
+        ("", "", True),
+        ("　\ufeff ", "", True),
+        ("活動", "", False),
+        ("", REWARD_TYPES[0], False),
+    ],
+)
+def test_root_template_groups_only_overview_requests(query, kind, grouped):
+    page = render([activity()], query, kind)
+    assert bool(page.select(".activity-overview")) is grouped
+    assert bool(page.select(".result-card")) is not grouped
+
+
+@pytest.mark.database
+def test_frozen_overview_sets_order_deadlines_html_and_statistics(
+    imported, settings, record_property
+):
+    connection, *_ = imported
+    reports = []
+    for clock in (FIXED_NOW, CURRENT_NOW):
+        rows = search_catalog(connection, now=clock, for_display=True)
+        overview = present_overview(rows)
+        groups = overview["groups"]
+        assert len(rows) == 75 and len(groups) == 23
+        assert sum(g["single"] for g in groups) == 14
+        reports.append(
+            {
+                "now_utc": clock.isoformat(),
+                "now_taipei": clock.astimezone(TAIPEI).isoformat(),
+                "notice_groups": len(groups),
+                "multi_activity_groups": sum(not g["single"] for g in groups),
+                "single_rows": sum(g["single"] for g in groups),
+                "all_notice_states": dict(Counter(g["state"] for g in groups)),
+                "multi_group_states": dict(
+                    Counter(g["state"] for g in groups if not g["single"])
+                ),
+                "single_row_states": dict(
+                    Counter(g["state"] for g in groups if g["single"])
+                ),
+                "ended_activity_count": overview["ended_count"],
+            }
+        )
+        app = create_app(settings, clock=lambda clock=clock: clock)
+        app.dependency_overrides[search_connection] = lambda: connection
+        with TestClient(app) as client:
+            for status in ("", *STATUSES):
+                params = {"status": status}
+                expected = search_catalog(
+                    connection, status=status, now=clock, for_display=True
+                )
+                view = present_overview(expected, status=status)
+                html = BeautifulSoup(client.get("/", params=params).text, "html.parser")
+                links = html.select("a.activity-row")
+                assert {a["data-activity-id"] for a in links} == {
+                    r["activity_id"] for r in expected
+                }
+                assert len(links) == len(expected)
+                if status == "已結束":
+                    assert not html.select(".ended-overview")
+                for g in view["groups"]:
+                    container = html.select_one(
+                        '[data-notice-id="' + g["notice_id"] + '"]'
+                    )
+                    assert [
+                        a["data-activity-id"] for a in container.select(".activity-row")
+                    ] == [r["activity_id"] for r in g["children"]]
+                    for child in g["children"]:
+                        link = container.select_one(
+                            '[data-activity-id="' + child["activity_id"] + '"]'
+                        )
+                        cutoff = activity_deadline(child)
+                        assert bool(link.select(".state-badge")) == (
+                            g["single"] or child["show_state"]
+                        )
+                        badge = link.select_one(".state-badge")
+                        if badge:
+                            assert (
+                                badge.text.strip()
+                                == ("即將到期 · " if child["expiring_soon"] else "")
+                                + child["state"]
+                            )
+                        assert (
+                            link.select_one(".deadline").text if cutoff else ""
+                        ) == (
+                            (cutoff["label"] + " · " + deadline_text(cutoff))
+                            if cutoff
+                            else ""
+                        )
+    record_property("overview_statistics", json.dumps(reports, ensure_ascii=False))
+
+
+@pytest.mark.database
+def test_html_metadata_does_not_change_api_results_or_select_count(
+    imported, settings, monkeypatch
+):
+    from app import corrections
+    from app.node_backup.backup import Backup
+
+    connection, *_ = imported
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Overview must not read a backup or write corrections")
+
+    monkeypatch.setattr(Backup, "read", forbidden)
+    monkeypatch.setattr(corrections, "overlay", forbidden)
+    app = create_app(settings, clock=lambda: FIXED_NOW)
+    app.dependency_overrides[search_connection] = lambda: connection
+    statements = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    sa.event.listen(connection, "before_cursor_execute", capture)
+    try:
+        with TestClient(app) as client:
+            for query, status, kind in [
+                ("", "", ""),
+                ("", "已結束", ""),
+                ("椅子", "", ""),
+                ("", "", REWARD_TYPES[0]),
+            ]:
+                plain = search_catalog(connection, query, status, kind, now=FIXED_NOW)
+                display = search_catalog(
+                    connection, query, status, kind, now=FIXED_NOW, for_display=True
+                )
+                assert [
+                    {
+                        k: v
+                        for k, v in r.items()
+                        if k not in ("notice_id", "catalog_order")
+                    }
+                    for r in display
+                ] == plain
+                assert all("notice_id" in r and "catalog_order" in r for r in display)
+                statements.clear()
+                api = client.get(
+                    "/api/search", params={"q": query, "status": status, "type": kind}
+                )
+                assert api.json()["results"] == plain
+                assert len(statements) == 4
+                statements.clear()
+                html = client.get(
+                    "/", params={"q": query, "status": status, "type": kind}
+                )
+                assert html.status_code == 200 and len(statements) == 4
+                assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
+    finally:
+        sa.event.remove(connection, "before_cursor_execute", capture)

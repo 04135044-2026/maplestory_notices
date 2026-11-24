@@ -16,6 +16,19 @@
       input, select, button { font: inherit; padding: .6rem; max-width: 100%; border: 1px solid #81998b; border-radius: .4rem; }
       button { background: #165d40; color: white; cursor: pointer; }
       .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
+      .result-card { display: block; min-width: 0; color: inherit; text-decoration: none; }
+      .result-card article { height: 100%; } .result-card h2 { color: #165d40; }
+      .result-card:focus-visible, .activity-row:focus-visible { outline: 3px solid #165d40; outline-offset: 3px; border-radius: .5rem; }
+      .result-card:hover article { border-color: #165d40; }
+      .activity-overview { display: grid; gap: 1rem; min-width: 0; }
+      .overview-group, .overview-single { min-width: 0; background: white; border: 1px solid #d3dfd6; border-radius: .5rem; overflow-wrap: anywhere; }
+      .overview-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; padding: 1rem; }
+      .overview-heading h2 { flex: 1 1 18rem; min-width: 0; margin: 0; }
+      .activity-list { list-style: none; margin: 0; padding: 0; } .activity-list li { border-top: 1px solid #d3dfd6; }
+      .activity-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-width: 0; padding: .8rem 1rem; text-decoration: none; color: inherit; }
+      .activity-name { flex: 1 1 16rem; min-width: 0; color: #165d40; overflow-wrap: anywhere; }
+      .activity-row:hover { background: #edf4ef; } .ended-overview { min-width: 0; margin: 0; }
+      .ended-overview > summary { padding: .5rem; } .ended-overview .overview-group, .ended-overview .overview-single { margin-top: 1rem; }
       article { min-width: 0; padding: 1.25rem; background: white; border: 1px solid #d3dfd6; border-radius: .75rem; overflow-wrap: anywhere; }
       h1 { font-size: 1.75rem; } h2 { font-size: 1.15rem; margin: .4rem 0; }
       article p { margin: .55rem 0; } .source { color: #526759; }

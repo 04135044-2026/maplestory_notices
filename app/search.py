@@ -21,11 +21,15 @@ from app.search_terms import (
 )
 
 
-def search_catalog(connection, query="", status="", reward_type="", *, now):
+def search_catalog(
+    connection, query="", status="", reward_type="", *, now, for_display=False
+):
     """Return matching activities, methods and verified rewards; execute SELECTs only.
 
     The caller owns the connection/transaction. No corrections are refreshed and
     no backup files, models, vector stores or network services are consulted.
+    for_display adds notice/catalog identity already present in the first SELECT;
+    the default API payload and search ordering remain unchanged.
     """
     if len(query) > 500:
         raise ValueError("搜尋文字最多 500 字")
@@ -94,7 +98,7 @@ def search_catalog(connection, query="", status="", reward_type="", *, now):
         state = activity_state(dates, now)
         participation, claim = dates["participation"], dates["claim"]
         end = participation.get("end")
-        return {
+        result = {
             "kind": "reward" if reward else "method" if method else "activity",
             "activity_id": activity["id"],
             "activity_title": activity["title"],
@@ -129,6 +133,11 @@ def search_catalog(connection, query="", status="", reward_type="", *, now):
             ),
             "url": "/activities/" + activity["id"] + ("#" + mid if mid else ""),
         }
+        if for_display:
+            result.update(
+                notice_id=activity["notice_id"], catalog_order=activity["catalog_order"]
+            )
+        return result
 
     for activity in activities:
         activity_matches = needle in normalize_search(activity["title"])

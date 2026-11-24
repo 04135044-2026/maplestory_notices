@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.config import Settings, postgres_url
 from app.db import Database, create_database
 from app.notes import activity_note
+from app.overview import present_overview, reward_context
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
 
@@ -146,11 +147,13 @@ def create_app(
             context={"note": note_result(connection, activity_id, for_display=True)},
         )
 
-    def results(connection, q, status, reward_type):
+    def results(connection, q, status, reward_type, *, for_display=False):
         if connection is None:
             raise HTTPException(503, "尚未設定搜尋資料庫")
         try:
-            return search_catalog(connection, q, status, reward_type, now=clock())
+            return search_catalog(
+                connection, q, status, reward_type, now=clock(), for_display=for_display
+            )
         except ValueError:
             logger.exception("Search data is not ready")
             raise HTTPException(503, "搜尋資料尚未準備好") from None
@@ -192,7 +195,11 @@ def create_app(
         status: str = "",
         type: str = "",
     ):
-        rows = results(connection, q, status, type) if connection is not None else []
+        rows = (
+            results(connection, q, status, type, for_display=True)
+            if connection is not None
+            else []
+        )
         return templates.TemplateResponse(
             request=request,
             name="index.html",
@@ -204,6 +211,8 @@ def create_app(
                 "statuses": STATUSES,
                 "reward_types": REWARD_TYPES,
                 "configured": connection is not None,
+                "reward_context": reward_context,
+                "overview": present_overview(rows, q, type, status=status),
             },
         )
 

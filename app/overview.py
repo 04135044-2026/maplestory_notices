@@ -1,0 +1,160 @@
+"""Pure presentation helpers for the activity overview and search cards."""
+
+from datetime import datetime
+
+from app.periods import TAIPEI
+from app.search_terms import REWARD_TYPES, trim_query
+
+STATE_PRIORITY = ("進行中", "仍可領獎", "尚未開領", "尚未開始", "時間待確認", "已結束")
+
+
+def should_group(query="", reward_type=""):
+    return not trim_query(query) and reward_type not in REWARD_TYPES
+
+
+def group_state(rows):
+    return min((row["state"] for row in rows), key=STATE_PRIORITY.index)
+
+
+def deadline_key(point):
+    return (
+        point["date"],
+        point.get("exact") if point.get("exact") is not None else float("inf"),
+    )
+
+
+def deadline_text(point):
+    if not point:
+        return ""
+    label = point["date"].replace("-", "/")
+    if point.get("exact") is not None:
+        label += datetime.fromtimestamp(point["exact"] / 1000, TAIPEI).strftime(
+            " %H:%M"
+        )
+    return label
+
+
+def activity_deadline(row):
+    """Choose the displayed cutoff without changing search end_date or state."""
+
+    def endpoint(kind):
+        point = row.get(kind, {}).get("end")
+        if not point or not point.get("date"):
+            return None
+        return {**point, "label": "領獎至" if kind == "claim" else "截止日"}
+
+    state = row["state"]
+    if state in ("進行中", "尚未開始"):
+        return endpoint("participation")
+    if state in ("仍可領獎", "尚未開領"):
+        return endpoint("claim")
+    if state == "已結束":
+        points = [p for p in (endpoint("participation"), endpoint("claim")) if p]
+        return max(points, key=deadline_key) if points else None
+    return None
+
+
+def present_overview(rows, query="", reward_type="", *, status=""):
+    if not should_group(query, reward_type) or any(
+        r["kind"] != "activity" for r in rows
+    ):
+        return None
+    return group_activities(rows, status=status)
+
+
+def group_activities(rows, deadline_for=activity_deadline, *, status=""):
+    """Aggregate visible activities using a pure per-activity deadline policy."""
+    notices = {}
+    for row in rows:
+        notices.setdefault(row["notice_id"], []).append(row)
+    groups = []
+    for notice_id, values in notices.items():
+        children = sorted(values, key=lambda r: (r["catalog_order"], r["activity_id"]))
+        state = group_state(children)
+        expiring = any(r["expiring_soon"] for r in children)
+        ended = state == "已結束"
+        candidates = [
+            deadline_for(r) for r in children if ended or r["state"] != "已結束"
+        ]
+        candidates = [point for point in candidates if point]
+        deadline = (
+            (max if ended else min)(candidates, key=deadline_key)
+            if candidates
+            else None
+        )
+        groups.append(
+            {
+                "notice_id": notice_id,
+                "title": children[0]["source_title"],
+                "state": state,
+                "expiring_soon": expiring,
+                "deadline": deadline,
+                "deadline_text": deadline_text(deadline),
+                "deadline_label": deadline.get("label", "截止日") if deadline else "",
+                "catalog_order": children[0]["catalog_order"],
+                "single": len(children) == 1,
+                "children": [
+                    {
+                        **row,
+                        "deadline_text": deadline_text(deadline_for(row)),
+                        "deadline_label": (deadline_for(row) or {}).get(
+                            "label", "截止日"
+                        ),
+                        "show_state": row["state"] != state
+                        or row["expiring_soon"] != expiring,
+                    }
+                    for row in children
+                ],
+            }
+        )
+
+    def order(group):
+        point = group["deadline"]
+        # ISO days sort chronologically; ended dates sort in reverse calendar order.
+        day = datetime.fromisoformat(point["date"]).toordinal() if point else 0
+        exact = point.get("exact") if point else None
+        reverse = -1 if group["state"] == "已結束" else 1
+        return (
+            STATE_PRIORITY.index(group["state"]),
+            point is None,
+            day * reverse,
+            exact * reverse if exact is not None else float("inf"),
+            group["catalog_order"],
+            group["children"][0]["activity_id"],
+        )
+
+    groups.sort(key=order)
+    ended_groups = [g for g in groups if g["state"] == "已結束"]
+    collapse = status != "已結束"
+    return {
+        "groups": groups,
+        "current": [g for g in groups if not collapse or g["state"] != "已結束"],
+        "ended": ended_groups if collapse else [],
+        "ended_count": sum(len(g["children"]) for g in ended_groups),
+    }
+
+
+def reward_context(row):
+    """Join only meaningful context, avoiding separators for missing categories."""
+    reward = row["reward"]
+    title = row["activity_title"].strip()
+    if row["method_count"] > 1 and (row.get("method_title") or "").strip():
+        title = " › ".join(p for p in (title, row["method_title"].strip()) if p)
+    category = next(
+        (
+            value.strip()
+            for value in (reward.get("category"), reward.get("type"))
+            if value and value.strip()
+        ),
+        "",
+    )
+    return " · ".join(
+        part
+        for part in (
+            title,
+            category,
+            (reward.get("group") or "").strip(),
+            "可能獎勵" if reward.get("possible") else "",
+        )
+        if part
+    )

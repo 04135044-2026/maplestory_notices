@@ -462,7 +462,7 @@ def test_reward_context_uses_current_method_count_and_single_classification(
         html = BeautifulSoup(
             client.get("/", params={"q": "UI驗收"}).text, "html.parser"
         )
-    cards = {card.select_one("h2 a")["href"]: card for card in html.select("article")}
+    cards = {card.parent["href"]: card for card in html.select("article")}
     one, many = cards[single_row["url"]], cards[multi_row["url"]]
     assert (
         one.select_one(".reward-context").get_text(strip=True)
