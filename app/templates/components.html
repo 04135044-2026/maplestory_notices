@@ -1,0 +1,17 @@
+{% macro state_badge(row) -%}
+{% set tone = 'expiring' if row.expiring_soon else {'進行中': 'active', '仍可領獎': 'active', '尚未開始': 'upcoming', '尚未開領': 'upcoming', '時間待確認': 'unknown', '已結束': 'ended'}[row.state] %}
+<span class="state-badge status-{{ tone }}">{% if row.expiring_soon %}即將到期 · {% endif %}{{ row.state }}</span>
+{%- endmacro %}
+
+{% macro original(source) -%}
+{% set rows = source.structure.get('cells') or source.structure.get('rows') %}
+{% if rows %}
+<div class="source-table" tabindex="0" role="region" aria-label="官方原文表格"><table><tbody>
+{% for row in rows %}<tr>{% for cell in row %}{% set structured = cell is mapping %}{% set tag = 'th' if structured and cell.get('heading') else 'td' %}<{{ tag }}{% if structured %}{% for span in ['colspan', 'rowspan'] %}{% set value = cell.get(span) %}{% if value is valid_span %} {{ span }}="{{ value|int }}"{% endif %}{% endfor %}{% endif %}>{{ cell.get('text', '') if structured else cell }}</{{ tag }}>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>
+{% else %}<pre>{{ source.text }}</pre>{% endif %}
+{%- endmacro %}
+
+{% macro evidence(source) -%}
+{% if source %}<details class="evidence" data-source-id="{{ source.source_id }}"><summary>核對原文</summary>{{ original(source) }}</details>{% endif %}
+{%- endmacro %}

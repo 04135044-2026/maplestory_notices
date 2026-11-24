@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.engine import Connection
@@ -13,11 +14,25 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import Settings, postgres_url
 from app.db import Database, create_database
+from app.notes import activity_note
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
 
 logger = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+
+
+def valid_span(value):
+    """Match JavaScript Number.isInteger, including JSON integral floats."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and 1 < value < 1000
+        and int(value) == value
+    )
+
+
+templates.env.tests["valid_span"] = valid_span
 
 
 def search_connection(request: Request, q: Annotated[str, Query(max_length=500)] = ""):
@@ -29,8 +44,18 @@ def search_connection(request: Request, q: Annotated[str, Query(max_length=500)]
         with database.engine.connect() as connection:
             yield connection
     except SQLAlchemyError:
-        logger.exception("Search database query failed")
-        raise HTTPException(503, "搜尋暫時無法使用，請稍後再試") from None
+        is_note = request.url.path.startswith(("/activities/", "/api/activities/"))
+        logger.exception(
+            "Activity note database query failed"
+            if is_note
+            else "Search database query failed"
+        )
+        raise HTTPException(
+            503,
+            "活動頁面暫時無法使用，請稍後再試"
+            if is_note
+            else "搜尋暫時無法使用，請稍後再試",
+        ) from None
 
 
 def create_app(
@@ -57,13 +82,20 @@ def create_app(
     clock = clock or (lambda: datetime.now(UTC))
 
     def error_response(request, status_code, detail, headers=None):
-        if request.url.path == "/":
+        if request.url.path == "/" or request.url.path.startswith("/activities/"):
             return templates.TemplateResponse(
                 request=request,
                 name="error.html",
                 status_code=status_code,
                 headers=headers,
-                context={"message": detail},
+                context={
+                    "message": detail,
+                    "error_title": "找不到這個活動"
+                    if status_code == 404
+                    else "活動頁面暫時無法使用"
+                    if request.url.path.startswith("/activities/")
+                    else "搜尋暫時無法使用",
+                },
             )
         return JSONResponse(
             status_code=status_code, content={"detail": detail}, headers=headers
@@ -72,6 +104,45 @@ def create_app(
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, error: StarletteHTTPException):
         return error_response(request, error.status_code, error.detail, error.headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, error: RequestValidationError):
+        if request.url.path == "/":
+            return error_response(request, 422, "搜尋文字不可超過 500 字")
+        from fastapi.exception_handlers import request_validation_exception_handler
+
+        return await request_validation_exception_handler(request, error)
+
+    def note_result(connection, activity_id):
+        if connection is None:
+            raise HTTPException(503, "尚未設定活動資料庫")
+        try:
+            note = activity_note(connection, activity_id, now=clock())
+        except ValueError:
+            logger.exception("Activity note data is not ready")
+            raise HTTPException(503, "活動資料尚未準備好") from None
+        if note is None:
+            raise HTTPException(404, "找不到這個活動")
+        return note
+
+    @app.get("/api/activities/{activity_id}")
+    def note_api(
+        activity_id: str,
+        connection: Annotated[Connection | None, Depends(search_connection)],
+    ):
+        return note_result(connection, activity_id)
+
+    @app.get("/activities/{activity_id}", response_class=HTMLResponse)
+    def note_page(
+        request: Request,
+        activity_id: str,
+        connection: Annotated[Connection | None, Depends(search_connection)],
+    ):
+        return templates.TemplateResponse(
+            request=request,
+            name="activity.html",
+            context={"note": note_result(connection, activity_id)},
+        )
 
     def results(connection, q, status, reward_type):
         if connection is None:
@@ -142,6 +213,12 @@ def create_app(
             request.url.path,
             exc_info=(type(error), error, error.__traceback__),
         )
-        return error_response(request, 500, "Internal server error")
+        return error_response(
+            request,
+            500,
+            "頁面暫時無法使用，請稍後再試"
+            if request.url.path == "/" or request.url.path.startswith("/activities/")
+            else "Internal server error",
+        )
 
     return app

@@ -1,0 +1,210 @@
+"""Read a current activity note in a fixed number of SELECTs."""
+
+from urllib.parse import quote
+
+from sqlalchemy import select
+
+from app import models as m
+from app.corrections import compare_corrections
+from app.note_fields import AGENT_LABELS
+from app.periods import _restore_timelines, activity_state, expiring_soon, period_text
+
+METHOD_LABELS = {
+    "eligibility": "參加資格",
+    "steps": "步驟",
+    "rewards": "獎勵",
+    "costs": "成本",
+    "probability": "機率",
+    "payment": "付費條件",
+    "limits": "限制",
+}
+PERIOD_LABELS = {
+    "participation": "參加期間",
+    "opening": "開領時間",
+    "claim": "領獎期限",
+    "effect": "效果到期",
+}
+
+
+def activity_note(connection, activity_id, *, now):
+    current = (
+        connection.execute(
+            select(
+                m.activities,
+                m.activity_versions.c.id.label("version_id"),
+                m.activity_versions.c.payload,
+                m.activity_versions.c.note_context,
+                m.notices.c.url.label("official_url"),
+            )
+            .join(
+                m.activity_versions,
+                (m.activities.c.id == m.activity_versions.c.activity_id)
+                & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
+                & (
+                    m.activities.c.source_fingerprint
+                    == m.activity_versions.c.source_fingerprint
+                )
+                & (
+                    m.activities.c.result_fingerprint
+                    == m.activity_versions.c.result_fingerprint
+                ),
+            )
+            .join(m.notices, m.activities.c.notice_id == m.notices.c.id)
+            .where(m.activities.c.id == activity_id)
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if current is None:
+        return None
+    context = current["note_context"]
+    if context is None:
+        raise ValueError("Activity note context needs reimport")
+    vid = current["version_id"]
+    methods = {
+        r["id"]: r
+        for r in connection.execute(
+            select(m.methods).where(m.methods.c.activity_id == activity_id)
+        ).mappings()
+    }
+    periods = _restore_timelines(
+        connection.execute(
+            select(m.periods).where(
+                m.periods.c.activity_version_id == vid, m.periods.c.reward_id.is_(None)
+            )
+        ).mappings(),
+        require_search=True,
+    )
+    evidence = {}
+    for row in connection.execute(
+        select(
+            m.activity_blocks.c.source_id,
+            m.original_blocks.c.source_id.label("original_id"),
+            m.original_blocks.c.text,
+            m.original_blocks.c.structure,
+        )
+        .join(m.original_blocks, m.original_blocks.c.id == m.activity_blocks.c.block_id)
+        .where(m.activity_blocks.c.activity_version_id == vid)
+    ).mappings():
+        evidence[row["source_id"]] = {
+            "source_id": row["original_id"],
+            "text": row["text"],
+            "structure": row["structure"],
+        }
+    facts = list(
+        connection.execute(
+            select(m.facts).where(m.facts.c.activity_version_id == vid)
+        ).mappings()
+    )
+    corrections = list(
+        connection.execute(
+            select(m.manual_corrections).where(
+                m.manual_corrections.c.activity_id == activity_id
+            )
+        ).mappings()
+    )
+    links = list(
+        connection.execute(
+            select(m.method_blocks).where(m.method_blocks.c.activity_version_id == vid)
+        ).mappings()
+    )
+    run = connection.execute(
+        select(m.processing_runs.c.outcome).where(
+            m.processing_runs.c.id == context["agent_run_id"]
+        )
+    ).scalar_one_or_none()
+
+    def display_periods(scope):
+        values = periods[(activity_id, None if scope == "activity" else scope)]
+        return [
+            {"kind": key, "label": label, "text": period_text(values[key])}
+            for key, label in PERIOD_LABELS.items()
+            if (key != "effect" or values[key].get("source"))
+            and (
+                scope == "activity"
+                or context["period_sources"][scope][key]
+                != context["period_sources"]["activity"][key]
+            )
+        ]
+
+    def status(scope):
+        value = periods[(activity_id, scope)]
+        state = activity_state(value, now)
+        return {"state": state, "expiring_soon": expiring_soon(value, state, now)}
+
+    order = {fid: index for index, fid in enumerate(context["fact_order"])}
+    facts.sort(key=lambda f: order[f["id"]])
+    is_agent = activity_id.startswith("agent-")
+    sections = []
+    for mid in current["payload"]["method_ids"]:
+        if mid not in methods:
+            continue
+        accepted = [f for f in facts if f["method_id"] == mid]
+        manual = compare_corrections(
+            {}, [c for c in corrections if c["method_id"] == mid], current
+        )
+        labels = dict(AGENT_LABELS) if is_agent else dict(METHOD_LABELS)
+        # Manual field keys come from the legacy editor; agent kinds are singular.
+        aliases = (
+            {"rewards": "reward", "probability": "rewardChance"} if is_agent else {}
+        )
+        replaced = {
+            labels.get(aliases.get(field, field), field): value
+            for field, value in manual.items()
+        }
+        displayed = []
+        for fact in accepted:
+            label = labels.get(fact["kind"], fact["kind"])
+            if label not in replaced:
+                displayed.append(
+                    {
+                        "id": fact["id"],
+                        "kind": fact["kind"],
+                        "label": label,
+                        "text": fact["text"],
+                        "evidence": evidence[fact["source_id"]],
+                        "manual": False,
+                    }
+                )
+        for label, value in replaced.items():
+            displayed.append({"label": label, **value})
+        allowed = {r["source_id"] for r in links if r["method_id"] == mid}
+        fallback, seen = [], set()
+        for source_id in [*context["source_order"], *sorted(allowed)]:
+            source = evidence.get(source_id)
+            if source_id in allowed and source and source["source_id"] not in seen:
+                seen.add(source["source_id"])
+                fallback.append(source)
+        sections.append(
+            {
+                "id": mid,
+                "title": methods[mid]["title"],
+                **status(mid),
+                "periods": display_periods(mid),
+                "facts": displayed,
+                "summary_pending": not accepted,
+                "originals": fallback if not accepted else [],
+            }
+        )
+
+    def cited(value):
+        return (
+            {**value, "evidence": evidence.get(value["source_id"])} if value else None
+        )
+
+    return {
+        "id": activity_id,
+        "title": current["title"],
+        **status(None),
+        "official_url": current["official_url"]
+        + "#:~:text="
+        + quote(current["title"], safe="~!*'()").replace("-", "%2D"),
+        "needs_reanalysis": current["needs_reanalysis"],
+        "incomplete": is_agent and run != "complete",
+        "eligibility": cited(context["eligibility"]),
+        "shared_eligibility": cited(context["shared_eligibility"]),
+        "makeup": [cited(v) for v in context["makeup"]],
+        "related_notices": context.get("related_notices", []),
+        "periods": display_periods("activity"),
+        "methods": sections,
+    }

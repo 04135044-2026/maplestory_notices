@@ -1,0 +1,619 @@
+[
+  {
+    "reason": "Rejected facts remain excluded",
+    "difference": [
+      "beanfun-19129-e1e1a9327f91f08ef749-method-participate",
+      "facts",
+      [
+        {
+          "label": "參加資格",
+          "text_hash": "5e069a227ffdc794e3e1aed6aca87c1ec94a667d0ce176d30cc39efcec23a9cc",
+          "source_id": "P003"
+        },
+        {
+          "label": "參加資格",
+          "text_hash": "55bce55e9b54c59788659ba6afd5e6b2ab264714aa70118fb0488e009a2303ff",
+          "source_id": "P112"
+        },
+        {
+          "label": "步驟",
+          "text_hash": "fedf77a97ecca6234f8a9b01b10b927469411004851740251b0ede62b4418a45",
+          "source_id": "P113"
+        },
+        {
+          "label": "步驟",
+          "text_hash": "ad455ae4beb7617fbede05a84d63ae26bebd5247c7f77fffd0a8122a79ff60f7",
+          "source_id": "P114"
+        },
+        {
+          "label": "步驟",
+          "text_hash": "ffaf550e1a800e6abf5298e4466b7fe56fa57d919069543b232a039f01691b67",
+          "source_id": "P115"
+        }
+      ],
+      [
+        {
+          "label": "參加資格",
+          "text_hash": "5e069a227ffdc794e3e1aed6aca87c1ec94a667d0ce176d30cc39efcec23a9cc",
+          "source_id": "P003"
+        },
+        {
+          "label": "參加資格",
+          "text_hash": "55bce55e9b54c59788659ba6afd5e6b2ab264714aa70118fb0488e009a2303ff",
+          "source_id": "P112"
+        },
+        {
+          "label": "步驟",
+          "text_hash": "fedf77a97ecca6234f8a9b01b10b927469411004851740251b0ede62b4418a45",
+          "source_id": "P113"
+        },
+        {
+          "label": "步驟",
+          "text_hash": "ad455ae4beb7617fbede05a84d63ae26bebd5247c7f77fffd0a8122a79ff60f7",
+          "source_id": "P114"
+        },
+        {
+          "label": "步驟",
+          "text_hash": "ffaf550e1a800e6abf5298e4466b7fe56fa57d919069543b232a039f01691b67",
+          "source_id": "P115"
+        },
+        {
+          "label": "獎勵",
+          "text_hash": "2e57104374f6924e55cc244e35c33e69c3a484521256a689656ee28dfc961ee6",
+          "source_id": "P119"
+        },
+        {
+          "label": "限制",
+          "text_hash": "c978332a64a4aee674d33c0299a5ed38183dca191a3964a32e06a8423a60dd38",
+          "source_id": "P119"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "manual-7c98eaf8673a9121316c",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "36d333c0132911ef913a68f07ebeba49aa033bb9d5843529dd1db29321d57dd2"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "a87daa4af7e843703e3fa421bc072601d002e3447f23739deaa4ede3a74beb34"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "manual-7c98eaf8673a9121316c-method-576c9b76bd70cc5a6ff2",
+      "periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "2a25971f9424c2e480755f255a33715753358b354f31b1da2788fcf8fc017c0c"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "6dcc77ece049c0ef6112f7b1f4f1640a8585cfa18e211e28904c80ec55bc71ec"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Child ranking deadline does not extend parent mini-game",
+    "difference": [
+      "manual-7c98eaf8673a9121316c-method-044661d6fb2793291767",
+      "periods",
+      [],
+      [
+        {
+          "label": "領獎期限",
+          "text_hash": "64df10a3df9d5cff42d6801a692d27317f5412625d34ee9539ce1a2a0524dfe5"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Child ranking deadline does not extend parent mini-game",
+    "difference": [
+      "manual-7c98eaf8673a9121316c-method-044661d6fb2793291767",
+      "state",
+      "已結束",
+      "仍可領獎"
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "manual-c2eb220d6ad72c9cdb58",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "77cd9d875a0429e29d0c88d96a2ad43ed44837989cdb5582916126058dd287cb"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "f44e8a98ec8d25f3dc485d58afa8d30defae9a82b3ad202803218260b70c0bfe"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "manual-536f6ac7832a3dda7aee",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "aa7cb11de41cc81a3ac48d58e494eb40bef09843ca0c5c23baa5118194e25733"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "3a6bd0e40fd37b05c495deec13f22884c9572e90d03e3c33de8c173839fce6cf"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "manual-536f6ac7832a3dda7aee-method-3885ff4f34d25f3a7a6f",
+      "periods",
+      [
+        {
+          "label": "領獎期限",
+          "text_hash": "60f405dd90cbb06edc7455449150a4905324ec4e7ff82d461bcf5e2d2f94e362"
+        }
+      ],
+      [
+        {
+          "label": "領獎期限",
+          "text_hash": "fe12686d7a7f388403c3ee89617d66cdf6d84fd77860f2dd197abeb419c0ee0e"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Rejected facts remain excluded",
+    "difference": [
+      "agent-c206bf909997ea0c51d26569-6ca00f21d9c3be",
+      "facts",
+      [],
+      [
+        {
+          "label": "概要",
+          "text_hash": "cd4a0b6833168e2fa133a7292b9b390afe3a21b90cbef96d16e341330d14b3ff",
+          "source_id": "original-840a03dad629-5"
+        },
+        {
+          "label": "獎勵",
+          "text_hash": "bf99c2186bede0241c065f758282af5e03d4e74bbe419a6d11a7ff6fdc53ce04",
+          "source_id": "original-840a03dad629-9"
+        },
+        {
+          "label": "獎勵數量",
+          "text_hash": "b132514309ec78194c9dc239dc1b54c47e10954be38c59fdbde710472b881517",
+          "source_id": "original-840a03dad629-9"
+        },
+        {
+          "label": "領獎期間",
+          "text_hash": "d7dda8adda70a3efe8b1137b2a2a9956a6c5675313604d6766f04d98d8cb0431",
+          "source_id": "original-840a03dad629-9"
+        },
+        {
+          "label": "領獎期間",
+          "text_hash": "77bda17f321864b0d6a3846bb4995aee8c8fa6a4497c4a249649964c84852f28",
+          "source_id": "original-840a03dad629-16"
+        },
+        {
+          "label": "限制",
+          "text_hash": "597c8e2621c2798a0e20ff2e8f1603ca5d8d25a3d19679b92e0a0ccd94b1de63",
+          "source_id": "original-840a03dad629-16"
+        },
+        {
+          "label": "限制",
+          "text_hash": "3330732e482eadac24a548705bfafb5815f8dfb7c3ce303087fb3bd34401880f",
+          "source_id": "original-840a03dad629-17"
+        },
+        {
+          "label": "限制",
+          "text_hash": "c2eac00d38be9c072223182bef7e1d6b89d4abf78f7497c08c9e28a7f4092aca",
+          "source_id": "original-840a03dad629-17"
+        },
+        {
+          "label": "限制",
+          "text_hash": "f0621ca05225cd588f31a335504873e2b8c67adb437a66d29152737864ddb34e",
+          "source_id": "original-840a03dad629-19"
+        },
+        {
+          "label": "取得條件",
+          "text_hash": "16bfb2ba91ba95774dc52de287e18e89ab02ae481ead9f44bcba48880220ba98",
+          "source_id": "original-840a03dad629-20"
+        },
+        {
+          "label": "待確認",
+          "text_hash": "3aa5a298e89df2fe374645ad563815c3961a0719e738ed2d673d3928586d26fd",
+          "source_id": "original-840a03dad629-12"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Rejected facts remain excluded",
+    "difference": [
+      "agent-c206bf909997ea0c51d26569-1d452f2ac84234",
+      "facts",
+      [],
+      [
+        {
+          "label": "獎勵",
+          "text_hash": "93514eb2139ee8a6b5db4e0608a9171cb0f86997576d4b921d57cce842ff2a0e",
+          "source_id": "original-840a03dad629-10"
+        },
+        {
+          "label": "領獎期間",
+          "text_hash": "7b3c7051e93ae0da9ce0133142770b2deaa5268bc9e5f416f3ceb0c8b126ec23",
+          "source_id": "original-840a03dad629-10"
+        },
+        {
+          "label": "領獎期間",
+          "text_hash": "8009bc7ae1f15455515bfe96da997134f75c62208b877a22ec49e6e278de1efb",
+          "source_id": "original-840a03dad629-18"
+        },
+        {
+          "label": "限制",
+          "text_hash": "98fe61992e207da442305be95a48d69137f8e62539be38427012300014cdb552",
+          "source_id": "original-840a03dad629-19"
+        },
+        {
+          "label": "待確認",
+          "text_hash": "8f2d1b7404ecd80b4c7f07ff13eea24c7bb3d92f4d55fa116516e6b5eaf963be",
+          "source_id": "original-840a03dad629-14"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "beanfun-event-8e85a9e387f23aa9cc21",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "bc557083becb1e94cf2073cb251989cdbeb213a067bab4d95f7d43a1612d4d8f"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "15bcd1a628e332808869fceea1abc7f25b586c27575b2ce017ad85e29a536a0a"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "beanfun-event-63079d60576ed86b21eb",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "bc557083becb1e94cf2073cb251989cdbeb213a067bab4d95f7d43a1612d4d8f"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "15bcd1a628e332808869fceea1abc7f25b586c27575b2ce017ad85e29a536a0a"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "beanfun-event-6ec6439f41a1f38796be",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "bc557083becb1e94cf2073cb251989cdbeb213a067bab4d95f7d43a1612d4d8f"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "15bcd1a628e332808869fceea1abc7f25b586c27575b2ce017ad85e29a536a0a"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "beanfun-event-8d358bb06423f242337b",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "bc557083becb1e94cf2073cb251989cdbeb213a067bab4d95f7d43a1612d4d8f"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "15bcd1a628e332808869fceea1abc7f25b586c27575b2ce017ad85e29a536a0a"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "beanfun-event-c1d76032d18ca381e0fe",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "ac3e3e54ec011b809170377b33e8c1dc78640f96beeb94d995688c9f8d29e1d4"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "ef86353fe6ff193b8200c67422b0580b8b6819e127ca1d78f44f2f8e11058bb1"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "beanfun-event-92ba6e04bbcb2e5d205c",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "ac3e3e54ec011b809170377b33e8c1dc78640f96beeb94d995688c9f8d29e1d4"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "ef86353fe6ff193b8200c67422b0580b8b6819e127ca1d78f44f2f8e11058bb1"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "beanfun-event-355739415e43daa0e767",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "ac3e3e54ec011b809170377b33e8c1dc78640f96beeb94d995688c9f8d29e1d4"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "ef86353fe6ff193b8200c67422b0580b8b6819e127ca1d78f44f2f8e11058bb1"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  },
+  {
+    "reason": "Preserve date-only source precision; Node invents 09:00 or 23:59",
+    "difference": [
+      "beanfun-event-16592b247d167bdfb929",
+      "activity-periods",
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "ac3e3e54ec011b809170377b33e8c1dc78640f96beeb94d995688c9f8d29e1d4"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ],
+      [
+        {
+          "label": "參加期間",
+          "text_hash": "ef86353fe6ff193b8200c67422b0580b8b6819e127ca1d78f44f2f8e11058bb1"
+        },
+        {
+          "label": "開領時間",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        },
+        {
+          "label": "領獎期限",
+          "text_hash": "87ca1b63b7b56f94f08facaca25401c00c90a0f595692c63ce2e5f34b3b2b10d"
+        }
+      ]
+    ]
+  }
+]

@@ -31,17 +31,24 @@ def overlay(connection, activity_id, method_id, automatic):
         current["source_fingerprint"],
         current["result_fingerprint"],
     )
-    result = dict(automatic)
     corrections = connection.execute(
         select(manual_corrections).where(
             manual_corrections.c.activity_id == activity_id,
             manual_corrections.c.method_id == method_id,
         )
     ).mappings()
+    return compare_corrections(automatic, corrections, current)
+
+
+def compare_corrections(automatic, corrections, current):
+    """Project manual fields and compare baselines without database access."""
+    result = dict(automatic)
     for correction in corrections:
         result[correction["field"]] = {
             "text": correction["text"],
             "manual": True,
-            "needs_review": correction["needs_review"],
+            "needs_review": correction["needs_review"]
+            or correction["source_baseline"] != current["source_fingerprint"]
+            or correction["result_baseline"] != current["result_fingerprint"],
         }
     return result

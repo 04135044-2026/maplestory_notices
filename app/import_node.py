@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from sqlalchemy import func, select, text
+from sqlalchemy import case, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
@@ -67,14 +67,20 @@ def import_backup(connection, backup):
                 statement = statement.on_conflict_do_update(
                     index_elements=list(table.primary_key.columns),
                     set_={
-                        "payload": table.c.payload.op("||")(
-                            func.jsonb_build_object(
-                                "page_title", statement.excluded.payload["page_title"]
-                            )
-                        )
+                        "note_context": statement.excluded.note_context,
+                        "payload": case(
+                            (
+                                ~table.c.payload.has_key("page_title"),
+                                table.c.payload.op("||")(
+                                    func.jsonb_build_object(
+                                        "page_title",
+                                        statement.excluded.payload["page_title"],
+                                    )
+                                ),
+                            ),
+                            else_=table.c.payload,
+                        ),
                     },
-                    where=(~table.c.payload.has_key("page_title"))
-                    & statement.excluded.payload.has_key("page_title"),
                 )
             elif table.name == "rewards":
                 statement = statement.on_conflict_do_update(

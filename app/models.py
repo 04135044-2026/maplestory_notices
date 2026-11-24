@@ -65,6 +65,7 @@ activity_versions = sa.Table(
     identifier("activity_id", nullable=False),
     identifier("snapshot_id", nullable=False),
     sa.Column("payload", JSONB, nullable=False),
+    sa.Column("note_context", JSONB),
     sa.Column("source_fingerprint", sa.String(64), nullable=False),
     sa.Column("result_fingerprint", sa.String(64), nullable=False),
     sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),

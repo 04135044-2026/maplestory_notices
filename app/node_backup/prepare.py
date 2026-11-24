@@ -13,10 +13,11 @@ from app.node_backup.html import (
     review_blocks,
     unique,
 )
+from app.node_backup.notes import note_context
 from app.node_backup.rewards import activity_rewards
 from app.periods import FIXED_NOW, activity_state, timeline
 
-IMPORT_REVISION = 3
+IMPORT_REVISION = 4
 
 
 def timestamp(value):
@@ -397,6 +398,19 @@ def prepare(backup):
             },
         )
         vid = fingerprint([aid, sid, source_fp, result_fp])
+        context = note_context(
+            item, agent_runs.get(item.get("officialUrl"), (None,))[0]
+        )
+        context["related_notices"] = [
+            {"id": entry["id"], "title": entry["title"], "url": entry["url"]}
+            for entry in entries.values()
+            if entry["kind"] != "version"
+            and any(
+                activity["id"] == aid
+                for block in entry.get("matches", [])
+                for activity in block.get("activities", [])
+            )
+        ]
         put(
             m.activity_versions,
             {
@@ -405,6 +419,7 @@ def prepare(backup):
                 "snapshot_id": sid,
                 "source_fingerprint": source_fp,
                 "result_fingerprint": result_fp,
+                "note_context": context,
                 "payload": {
                     "title": item["title"],
                     "page_title": item["pageTitle"],
@@ -510,10 +525,12 @@ def prepare(backup):
                         }
                     )
                     continue
+                fact_id = fingerprint([run_id, vid, aid, mid, index, fact])
+                context["fact_order"].append(fact_id)
                 put(
                     m.facts,
                     {
-                        "id": fingerprint([run_id, vid, aid, mid, index, fact]),
+                        "id": fact_id,
                         "run_id": run_id,
                         "activity_version_id": vid,
                         "activity_id": aid,

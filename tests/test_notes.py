@@ -1,0 +1,489 @@
+import hashlib
+import json
+
+import pytest
+import sqlalchemy as sa
+from bs4 import BeautifulSoup
+from fastapi.testclient import TestClient
+from test_node_import import frozen_backup as frozen_backup
+from test_node_import import imported as imported
+from test_node_import import imported_store as imported_store
+
+from app import models as m
+from app.config import ROOT
+from app.main import create_app, search_connection
+from app.notes import activity_note
+from app.periods import FIXED_NOW
+
+GOLDEN = json.loads(
+    (ROOT / "tests/fixtures/node_activity_notes.json").read_text(encoding="utf-8")
+)
+EXCEPTIONS = json.loads(
+    (ROOT / "tests/fixtures/node_activity_note_exceptions.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+def hashed(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def periods(values):
+    return [{"label": p["label"], "text_hash": hashed(p["text"])} for p in values]
+
+
+@pytest.mark.database
+def test_all_notes_against_actual_node_player_renderer(imported):
+    connection, _, report = imported
+    differences = []
+    for expected in GOLDEN["entries"]:
+        actual = activity_note(connection, expected["id"], now=FIXED_NOW)
+        assert hashed(actual["title"]) == expected["title_hash"]
+        assert hashed(actual["official_url"]) == expected["official_url_hash"]
+        assert actual["state"] == expected["state"]
+        if periods(actual["periods"]) != expected["periods"]:
+            differences.append(
+                [
+                    actual["id"],
+                    "activity-periods",
+                    periods(actual["periods"]),
+                    expected["periods"],
+                ]
+            )
+        eligibility = actual["eligibility"]
+        e = [
+            {
+                "label": "參加資格",
+                "text_hash": hashed(
+                    eligibility["text"] if eligibility else "未載明／待確認"
+                ),
+                "source_id": None,
+            }
+        ]
+        shared = actual["shared_eligibility"]
+        if shared and (not eligibility or shared["text"] != eligibility["text"]):
+            e.append(
+                {
+                    "label": "參加資格",
+                    "text_hash": hashed("版本共用資格 · " + shared["text"]),
+                    "source_id": None,
+                }
+            )
+        # Node omits inline IDs for prose eligibility; compare its displayed text.
+        if [x["text_hash"] for x in e] != [
+            x["text_hash"] for x in expected["eligibility"]
+        ]:
+            differences.append(
+                [actual["id"], "eligibility", e, expected["eligibility"]]
+            )
+        assert [m["id"] for m in actual["methods"]] == [
+            m["id"] for m in expected["methods"]
+        ]
+        for method, node in zip(actual["methods"], expected["methods"], strict=True):
+            facts = [
+                {
+                    "label": f["label"],
+                    "text_hash": hashed(f["text"]),
+                    "source_id": f["evidence"]["source_id"],
+                }
+                for f in method["facts"]
+            ]
+            if facts != node["facts"]:
+                differences.append([method["id"], "facts", facts, node["facts"]])
+            if periods(method["periods"]) != node["periods"]:
+                differences.append(
+                    [
+                        method["id"],
+                        "periods",
+                        periods(method["periods"]),
+                        node["periods"],
+                    ]
+                )
+            if method["state"] != node["state"]:
+                differences.append(
+                    [method["id"], "state", method["state"], node["state"]]
+                )
+    assert differences == [e["difference"] for e in EXCEPTIONS]
+    assert len(GOLDEN["entries"]) == 75
+    assert sum(len(e["methods"]) for e in GOLDEN["entries"]) == 207
+    assert sum(len(m["facts"]) for e in GOLDEN["entries"] for m in e["methods"]) == 859
+    assert connection.scalar(sa.select(sa.func.count()).select_from(m.facts)) == 841
+    assert len(report["rejected_facts"]) == 23
+    assert GOLDEN["corrections"] == 0
+
+
+@pytest.mark.database
+def test_note_routes_are_read_only_and_share_data(imported, settings, monkeypatch):
+    connection, *_ = imported
+    app = create_app(settings, clock=lambda: FIXED_NOW)
+    app.dependency_overrides[search_connection] = lambda: connection
+    from app import corrections as correction_module
+    from app.node_backup.backup import Backup
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("A note must not read a backup or write corrections")
+
+    monkeypatch.setattr(Backup, "read", forbidden)
+    monkeypatch.setattr(correction_module, "overlay", forbidden)
+    aid = GOLDEN["entries"][0]["id"]
+    statements = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    sa.event.listen(connection, "before_cursor_execute", capture)
+    try:
+        with TestClient(app) as client:
+            data = client.get("/api/activities/" + aid).json()
+            count = len(statements)
+            page = client.get("/activities/" + aid)
+            assert len(statements) == count * 2
+            assert count == 8 and all(
+                s.lstrip().upper().startswith("SELECT") for s in statements
+            )
+            assert page.status_code == 200
+            soup = BeautifulSoup(page.text, "html.parser")
+            assert soup.h1.text == data["title"]
+            assert soup.select_one('nav a[href="/"]')
+            assert soup.select_one(".official-button")["href"] == data["official_url"]
+            assert [a["id"] for a in soup.select("article.note-method")] == [
+                m["id"] for m in data["methods"]
+            ]
+            assert "#:~:text=" in page.text
+            assert not soup.select("form, img, script")
+            assert not soup.select(
+                'a[href*="manage"], a[href*="issues"], a[href*="ask"], a[href*="watch"]'
+            )
+            assert all(not d.has_attr("open") for d in soup.select("details"))
+            for fact in soup.select("dd.note-fact"):
+                assert fact.select_one("details > summary").text == "核對原文"
+            assert client.get("/activities/missing").status_code == 404
+            missing = client.get("/activities/missing")
+            assert (
+                "找不到這個活動" in missing.text
+                and "text/html" in missing.headers["content-type"]
+            )
+            assert client.get("/api/activities/missing").json() == {
+                "detail": "找不到這個活動"
+            }
+            long = client.get("/", params={"q": "字" * 501})
+            assert (
+                long.status_code == 422 and "text/html" in long.headers["content-type"]
+            )
+            assert "搜尋文字不可超過 500 字" in long.text
+            for entry in GOLDEN["entries"]:
+                statements.clear()
+                note = client.get("/api/activities/" + entry["id"]).json()
+                assert len(statements) == 8
+                assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
+                assert bool(note["related_notices"]) == (
+                    entry["id"] in GOLDEN["related"]
+                )
+                page = client.get("/activities/" + entry["id"])
+                assert page.status_code == 200 and len(statements) == 16
+                html = BeautifulSoup(page.text, "html.parser")
+                assert [v["id"] for v in html.select("article.note-method")] == [
+                    v["id"] for v in note["methods"]
+                ]
+                for section, method in zip(
+                    html.select("article.note-method"), note["methods"], strict=True
+                ):
+                    assert len(section.select("dd.note-fact")) == len(method["facts"])
+                    for cell, fact in zip(
+                        section.select("dd.note-fact"), method["facts"], strict=True
+                    ):
+                        cell.find("details").decompose()
+                        assert cell.get_text().strip() == fact["text"].strip()
+                    assert (
+                        bool(section.select("details.official-originals"))
+                        == method["summary_pending"]
+                    )
+    finally:
+        sa.event.remove(connection, "before_cursor_execute", capture)
+
+
+@pytest.mark.database
+def test_revision_three_replay_adds_note_context_without_duplicates(imported):
+    from app.import_node import import_backup
+
+    connection, backup, report = imported
+    before = {
+        t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
+        for t in m.metadata.sorted_tables
+    }
+    connection.execute(m.activity_versions.update().values(note_context=None))
+    connection.execute(
+        m.import_batches.update().values(report={**report, "import_revision": 3})
+    )
+    with pytest.raises(ValueError, match="needs reimport"):
+        activity_note(connection, GOLDEN["entries"][0]["id"], now=FIXED_NOW)
+    replay = import_backup(connection, backup)
+    assert replay["import_revision"] == 4
+    assert {
+        t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
+        for t in m.metadata.sorted_tables
+    } == before
+    assert (
+        connection.scalar(
+            sa.select(sa.func.count())
+            .select_from(m.activity_versions)
+            .where(m.activity_versions.c.note_context.is_(None))
+        )
+        == 0
+    )
+    assert import_backup(connection, backup) == replay
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (2, True),
+        (2.0, True),
+        (999, True),
+        (True, False),
+        (1, False),
+        (1000, False),
+        (2.5, False),
+        ("2", False),
+        (None, False),
+    ],
+)
+def test_original_table_spans_follow_node_integer_rules(value, expected):
+    from app.main import valid_span
+
+    assert valid_span(value) is expected
+
+
+def test_home_unexpected_error_is_chinese_html(settings, monkeypatch, caplog):
+    import app.main as main_module
+
+    def failure(*args, **kwargs):
+        raise RuntimeError("private note failure")
+
+    app = create_app(settings)
+    app.dependency_overrides[search_connection] = lambda: object()
+    monkeypatch.setattr(main_module, "search_catalog", failure)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        page = client.get("/")
+    assert page.status_code == 500 and "text/html" in page.headers["content-type"]
+    assert "頁面暫時無法使用，請稍後再試" in page.text
+    assert (
+        "Internal server error" not in page.text
+        and "private note failure" not in page.text
+    )
+    assert any(
+        r.exc_info and "Unhandled request error" in r.message for r in caplog.records
+    )
+
+
+@pytest.mark.parametrize("path", ["/activities/example", "/api/activities/example"])
+def test_note_query_failures_log_traceback_and_hide_details(settings, caplog, path):
+    from unittest.mock import MagicMock
+
+    from sqlalchemy.engine import Connection, Engine
+    from sqlalchemy.exc import OperationalError
+
+    from app.db import Database
+
+    engine = MagicMock(spec=Engine)
+    connection = MagicMock(spec=Connection)
+    engine.connect.return_value.__enter__.return_value = connection
+    error = OperationalError(
+        "SELECT private note", {}, RuntimeError("private driver details")
+    )
+    connection.execute.side_effect = error
+    with TestClient(create_app(settings, database=Database(engine))) as client:
+        response = client.get(path)
+    assert response.status_code == 503 and "private driver details" not in response.text
+    if path.startswith("/api/"):
+        assert response.json() == {"detail": "活動頁面暫時無法使用，請稍後再試"}
+    else:
+        assert "text/html" in response.headers["content-type"]
+        assert "活動頁面暫時無法使用，請稍後再試" in response.text
+    assert any(r.exc_info and r.exc_info[1] is error for r in caplog.records)
+
+
+@pytest.mark.database
+@pytest.mark.parametrize("stale", [False, True])
+@pytest.mark.parametrize(
+    "kind,field,label", [("reward", "rewards", "獎勵"), ("costs", "costs", "費用")]
+)
+def test_manual_overlay_and_banners_do_not_persist_review_flags(
+    imported, settings, stale, kind, field, label
+):
+    connection, *_ = imported
+    fact = (
+        connection.execute(
+            sa.select(m.facts).where(
+                m.facts.c.kind == kind, m.facts.c.activity_id.like("agent-%")
+            )
+        )
+        .mappings()
+        .first()
+    )
+    aid, mid = fact["activity_id"], fact["method_id"]
+    current = (
+        connection.execute(sa.select(m.activities).where(m.activities.c.id == aid))
+        .mappings()
+        .one()
+    )
+    connection.execute(
+        m.manual_corrections.insert().values(
+            id="note-manual-test",
+            activity_id=aid,
+            method_id=mid,
+            field=field,
+            text="個人 <script>修正</script>",
+            source_baseline="old" if stale else current["source_fingerprint"],
+            result_baseline=current["result_fingerprint"],
+            needs_review=False,
+        )
+    )
+    connection.execute(
+        m.activities.update()
+        .where(m.activities.c.id == aid)
+        .values(needs_reanalysis=True)
+    )
+    app = create_app(settings, clock=lambda: FIXED_NOW)
+    app.dependency_overrides[search_connection] = lambda: connection
+    with TestClient(app) as client:
+        page = client.get("/activities/" + aid)
+        assert (
+            "個人修正" in page.text and "&lt;script&gt;修正&lt;/script&gt;" in page.text
+        )
+        assert ("來源或自動摘要已變更，請核對個人修正" in page.text) is stale
+        assert (
+            "這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據" in page.text
+        )
+        note = client.get("/api/activities/" + aid).json()
+        section = next(v for v in note["methods"] if v["id"] == mid)
+        assert not any(
+            not f["manual"] and f["label"] == label for f in section["facts"]
+        )
+    assert (
+        connection.execute(
+            sa.select(m.manual_corrections.c.needs_review).where(
+                m.manual_corrections.c.id == "note-manual-test"
+            )
+        ).scalar_one()
+        is False
+    )
+
+
+@pytest.mark.database
+def test_current_facts_tables_fallback_and_incomplete_status(imported, settings):
+    connection, _, report = imported
+    app = create_app(settings, clock=lambda: FIXED_NOW)
+    app.dependency_overrides[search_connection] = lambda: connection
+    incomplete = (
+        connection.execute(
+            sa.select(m.facts.c.activity_id).where(
+                m.facts.c.activity_id.like("agent-%")
+            )
+        )
+        .scalars()
+        .first()
+    )
+    version = (
+        connection.execute(
+            sa.select(m.activity_versions).where(
+                m.activity_versions.c.activity_id == incomplete
+            )
+        )
+        .mappings()
+        .first()
+    )
+    run_id = version["note_context"]["agent_run_id"]
+    connection.execute(
+        m.processing_runs.update()
+        .where(m.processing_runs.c.id == run_id)
+        .values(outcome="failed")
+    )
+    fact = (
+        connection.execute(
+            sa.select(m.facts).where(m.facts.c.activity_id == incomplete)
+        )
+        .mappings()
+        .first()
+    )
+    block_id = connection.execute(
+        sa.select(m.activity_blocks.c.block_id).where(
+            m.activity_blocks.c.activity_version_id == version["id"],
+            m.activity_blocks.c.source_id == fact["source_id"],
+        )
+    ).scalar_one()
+    context = {
+        **version["note_context"],
+        "eligibility": {
+            "text": "資格 <script>待核對</script>",
+            "source_id": fact["source_id"],
+        },
+        "makeup": [
+            {"text": "補完規則 <b>另有條件</b>", "source_id": fact["source_id"]}
+        ],
+    }
+    connection.execute(
+        m.activity_versions.update()
+        .where(m.activity_versions.c.id == version["id"])
+        .values(note_context=context)
+    )
+    connection.execute(
+        m.original_blocks.update()
+        .where(m.original_blocks.c.id == block_id)
+        .values(
+            text="<script>official</script>",
+            structure={
+                "cells": [
+                    [
+                        {
+                            "text": "<b>表頭</b>",
+                            "heading": True,
+                            "colspan": 2,
+                            "rowspan": 3,
+                        },
+                        {"text": "unsafe", "colspan": 1000, "rowspan": True},
+                    ]
+                ]
+            },
+        )
+    )
+    historical = dict(version)
+    historical.update(id="note-historical", result_fingerprint="old")
+    connection.execute(m.activity_versions.insert().values(historical))
+    old_link = dict(
+        connection.execute(
+            sa.select(m.activity_blocks).where(
+                m.activity_blocks.c.activity_version_id == version["id"],
+                m.activity_blocks.c.source_id == fact["source_id"],
+            )
+        )
+        .mappings()
+        .one()
+    )
+    old_link["activity_version_id"] = "note-historical"
+    connection.execute(m.activity_blocks.insert().values(old_link))
+    old_fact = dict(fact)
+    old_fact.update(
+        id="note-old-fact",
+        activity_version_id="note-historical",
+        text="HistoricalNeverDisplayed",
+    )
+    connection.execute(m.facts.insert().values(old_fact))
+    with TestClient(app) as client:
+        page = client.get("/activities/" + incomplete)
+        assert "整理未完成，請核對原文" in page.text
+        assert "資格 &lt;script&gt;待核對&lt;/script&gt;" in page.text
+        assert "補完規則 &lt;b&gt;另有條件&lt;/b&gt;" in page.text
+        assert "HistoricalNeverDisplayed" not in page.text
+        soup = BeautifulSoup(page.text, "html.parser")
+        th = soup.select_one('th[colspan="2"][rowspan="3"]')
+        assert th and th.text == "<b>表頭</b>" and not th.select("b")
+        assert not soup.select('[colspan="1000"], [rowspan="True"]')
+        empty = client.get("/activities/agent-c206bf909997ea0c51d26569")
+        assert "活動摘要尚未完成" in empty.text
+        originals = BeautifulSoup(empty.text, "html.parser").select(
+            "details.official-originals"
+        )
+        assert originals and all(not d.has_attr("open") for d in originals)
+        assert all(d.select("[data-source-id]") for d in originals)

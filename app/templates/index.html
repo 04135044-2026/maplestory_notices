@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components.html" import state_badge %}
 {% block title %}活動與獎勵 · 新楓之谷公告懶人包{% endblock %}
 {% block content %}
 <h1>活動與獎勵</h1>
@@ -21,8 +22,7 @@
     {% if row.reward %}
       <p class="reward-context">{{ row.activity_title }}{% if row.method_count > 1 %} › {{ row.method_title }}{% endif %} · {{ row.reward.category or row.reward.type }}{% if row.reward.group %} · {{ row.reward.group }}{% endif %}{% if row.reward.possible %} · 可能獎勵{% endif %}</p>
     {% endif %}
-    {% set tone = 'expiring' if row.expiring_soon else {'進行中': 'active', '仍可領獎': 'active', '尚未開始': 'upcoming', '尚未開領': 'upcoming', '時間待確認': 'unknown', '已結束': 'ended'}[row.state] %}
-    <p class="result-state"><span class="state-badge status-{{ tone }}">{% if row.expiring_soon %}即將到期 · {% endif %}{{ row.state }}</span> · {{ row.participation_text }}</p>
+    <p class="result-state">{{ state_badge(row) }} · {{ row.participation_text }}</p>
     {% if row.reward and row.reward.condition %}<p>取得條件 · {{ row.reward.condition }}</p>{% endif %}
     {% if row.state == '已結束' and row.end_date %}<p>結束日期 · {{ row.end_date }}</p>{% endif %}
     {% if row.availability == 'participation' %}<p>依活動期間顯示 · 公告未列獨立領獎期限</p>

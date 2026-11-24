@@ -244,7 +244,7 @@ def test_api_html_filters_and_length_limit_share_results(imported, settings):
         assert client.get("/api/search", params={"q": "a" * 500}).status_code == 200
         assert client.get("/api/search", params={"q": "a" * 501}).status_code == 422
         assert client.get("/", params={"q": "a" * 501}).status_code == 422
-        assert client.get(rows[0]["url"].split("#")[0]).status_code == 404
+        assert client.get(rows[0]["url"].split("#")[0]).status_code == 200
 
 
 @pytest.mark.database

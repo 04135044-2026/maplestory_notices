@@ -8,7 +8,7 @@ Node 版本保留於 `legacy/`，Python 改寫使用根目錄；改寫前的純 
 
 ## Python 版（開發中）
 
-使用 Python 3.12、uv、FastAPI、Jinja2、同步 SQLAlchemy 2.x 與 Alembic。目前提供名稱搜尋、備份匯入與健康檢查，活動筆記等功能仍使用下方的 Node 網站。以下指令從專案根目錄執行；`eval/` 保持自己的 pyproject、lockfile 與虛擬環境。
+使用 Python 3.12、uv、FastAPI、Jinja2、同步 SQLAlchemy 2.x 與 Alembic。目前提供名稱搜尋、唯讀活動筆記、備份匯入與健康檢查；其他功能仍使用下方的 Node 網站。以下指令從專案根目錄執行；`eval/` 保持自己的 pyproject、lockfile 與虛擬環境。
 
 ```powershell
 uv sync --locked
@@ -33,7 +33,7 @@ uv run alembic current
 uv run alembic downgrade base
 ```
 
-第一版只執行 `CREATE EXTENSION IF NOT EXISTS vector`，沒有業務資料表；Alembic 另外管理自己的 `alembic_version` 版本紀錄表。依維護者決定，downgrade 退回版本紀錄但保留共用的 `vector` 擴充，避免破壞既有依賴。建立擴充需要資料庫已具備 pgvector 系統元件及對應權限。
+目前遷移包含活動資料模型及搜尋、活動筆記所需的展示資訊。Alembic 另外管理自己的 `alembic_version` 版本紀錄表。依維護者決定，downgrade 保留共用的 `vector` 擴充，避免破壞既有依賴。建立擴充需要資料庫已具備 pgvector 系統元件及對應權限。
 
 ```powershell
 uv run pytest
@@ -83,7 +83,15 @@ Python 首頁提供活動、獎勵取得方法與獎勵名稱搜尋，支援狀�
 
 升級 `0004_name_search_context` 後，須用相同備份重新匯入；`IMPORT_REVISION=3` 會補齊排序、期間顯示文字、延後發獎與獎勵分類／可能獎勵資訊，不增加重複資料。搜尋只讀資料庫的目前版本，以 4 次 SELECT 讀取所需資料，不讀備份、不寫入手動修正、不呼叫模型或建立向量。歷史整理因缺模型而拒收的兩筆獎勵仍不提供搜尋。
 
-搜尋卡片暫不顯示外觀圖片與關注按鈕。活動筆記尚未搬遷，結果先連到 `/activities/{活動ID}#{方法ID}`，目前這些連結會回應 404。Node 唯讀基準可用 `node tests/generate_node_name_search.mjs` 重新產生；pytest 與正式程式不依賴 Node。
+搜尋卡片暫不顯示外觀圖片與關注按鈕。結果連到 `/activities/{活動ID}#{方法ID}` 的活動筆記。Node 唯讀基準可用 `node tests/generate_node_name_search.mjs` 重新產生；pytest 與正式程式不依賴 Node。
+
+### 唯讀活動筆記
+
+`GET /activities/{活動ID}` 顯示活動狀態、參加資格、期間、補完規則與各方法的接納事實；`GET /api/activities/{活動ID}` 與 HTML 共用 `app.notes.activity_note(connection, activity_id, now=...)`。每條事實可就地展開官方原文，表格保留欄列跨度；沒有接納事實的方法顯示「活動摘要尚未完成」與收合的官方原文。相關官方公告直接連到官方網站，返回連結連回首頁。
+
+先升級 `0005_activity_note_context`，再重新匯入同一備份；`IMPORT_REVISION=4` 會補上筆記展示資訊及事實順序，既有 payload 與事實保持不變。頁面固定使用 8 次 SELECT，不讀備份、不寫入資料庫。手動修正使用 `compare_corrections()` 在讀取時比對基準，既有 `overlay()` 仍保留寫入待確認標記的行為。狀態底色與「即將到期」規則與名稱搜尋共用。
+
+活動不存在時，HTML 顯示中文 404，API 回傳 JSON 404；首頁過長查詢回傳 HTML 422，未預期錯誤回傳中文 HTML 500。唯讀 Node 玩家頁的雜湊基準可用 `node tests/generate_node_activity_notes.mjs` 重新產生，需在本機有凍結快照與 `.scratch/python-rewrite/` 目錄；pytest 不執行 Node。管理筆記、問答、圖片與關注另行搬遷。
 
 ## 第一次使用
 
