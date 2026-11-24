@@ -98,7 +98,13 @@ def test_placement_local_priority_lazy_originals_escaping_and_verified_text():
     assert html.img["loading"] == "lazy" and not html.img.has_attr("src")
     assert html.img["data-src"] == image["src"]
     assert html.img["alt"] == source["text"]
-    assert html.select_one(".verified-image-text pre").text == verified["text"]
+    assert not html.select(".verified-image-text")
+    selected = BeautifulSoup(
+        templates.get_template("components.html").module.image_figure(image),
+        "html.parser",
+    )
+    assert selected.select_one(".verified-image-text pre").text == verified["text"]
+    assert not selected.select("script, [onerror]")
     assert not html.select("script, [onerror]")
     # The external official URL is used only if no immutable local bytes exist.
     url = image["url"]
@@ -355,6 +361,7 @@ def test_all_75_activity_images_against_actual_node_player_renderer(
     differences = []
     verified_count = 0
     image_count = remote_count = 0
+    unplaced_verified = set()
     for expected in GOLDEN["entries"]:
         note = activity_note(
             connection, expected["id"], now=FIXED_NOW, for_display=True
@@ -394,6 +401,13 @@ def test_all_75_activity_images_against_actual_node_player_renderer(
             *(image for method in note["methods"] for image in method["images"]),
         ]
         verified = [image for image in all_images if image["verified_text"]]
+        placed_urls = {image["url"] for image in all_images}
+        unplaced_verified.update(
+            (note["id"], hashed(image["url"]))
+            for source in note["original_images"]
+            for image in source["images"]
+            if image["verified_text"] and image["url"] not in placed_urls
+        )
         verified_count += len(verified)
         assert sorted(
             (
@@ -408,6 +422,18 @@ def test_all_75_activity_images_against_actual_node_player_renderer(
         page = BeautifulSoup(
             templates.get_template("activity.html").render(note=note), "html.parser"
         )
+        assert len(page.select(".verified-image-text")) == len(verified)
+        assert not page.select(
+            ".method-originals .verified-image-text, "
+            ".official-originals .verified-image-text, "
+            ".summary-originals .verified-image-text"
+        )
+        for method in note["methods"]:
+            assert len(
+                page.find(id=method["id"]).select(
+                    ":scope > .official-image > .verified-image-text"
+                )
+            ) == sum(bool(image["verified_text"]) for image in method["images"])
         for method in note["methods"]:
             section = page.find(id=method["id"])
             direct = section.select(":scope > figure.official-image")
@@ -424,4 +450,6 @@ def test_all_75_activity_images_against_actual_node_player_renderer(
     assert verified_count == 2
     assert image_count == 35 and remote_count == 10
     assert len(differences) == 34
+    assert not unplaced_verified
+    record_property("unplaced_verified_image_count", len(unplaced_verified))
     record_property("node_image_differences", json.dumps(differences))

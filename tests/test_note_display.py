@@ -75,6 +75,38 @@ def render(note, order=(), period_sources=None):
     )
 
 
+@pytest.mark.parametrize("placement", ["method", "shared", None])
+def test_verified_text_only_appears_below_a_placed_image_not_its_original(placement):
+    image = {
+        "src": "/images/" + "a" * 64,
+        "caption": "官方原圖",
+        "verified_text": {"text": "<script>核對文字</script>"},
+        "method_id": "method" if placement == "method" else None,
+    }
+    note = note_with(
+        [fact("reward", "獎勵")], images=[image] if placement == "method" else []
+    )
+    note["images"] = [image] if placement == "shared" else []
+    note["methods"][0]["facts"][0]["evidence"]["images"] = [image]
+    before = deepcopy(note)
+    page = render(note)
+    assert len(page.select(".official-image")) == (2 if placement else 1)
+    assert len(page.select(".verified-image-text")) == int(placement is not None)
+    originals = page.select_one(".method-originals")
+    assert originals.img["data-src"] == image["src"]
+    assert originals.figcaption.text == image["caption"]
+    assert not originals.select(".verified-image-text")
+    if placement:
+        selector = (
+            ".note-method > .official-image > .verified-image-text"
+            if placement == "method"
+            else "main > .official-image > .verified-image-text"
+        )
+        assert page.select_one(selector).pre.text == image["verified_text"]["text"]
+    assert not page.select("script:not([src='/note-images.js'])")
+    assert note == before
+
+
 def test_group_order_relative_order_missing_data_and_one_originals_block():
     facts = [
         fact("limit", "限制"),
