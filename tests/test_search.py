@@ -474,9 +474,10 @@ def test_reward_context_uses_current_method_count_and_single_classification(
     )
     assert one.select_one(".state-badge").get_text(strip=True) == "即將到期 · 進行中"
     assert many.select_one(".state-badge").get_text(strip=True) == "進行中"
-    assert one.select_one(".reward-context").find_next_sibling("p")["class"] == [
+    assert (
         "result-state"
-    ]
+        in one.select_one(".reward-context").find_next_sibling("p")["class"]
+    )
 
 
 @pytest.mark.database

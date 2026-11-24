@@ -28,7 +28,8 @@ def search_catalog(
 
     The caller owns the connection/transaction. No corrections are refreshed and
     no backup files, models, vector stores or network services are consulted.
-    for_display adds notice/catalog identity already present in the first SELECT;
+    for_display adds notice/catalog identity and current method children from
+    the already loaded rows;
     the default API payload and search ordering remain unchanged.
     """
     if len(query) > 500:
@@ -137,6 +138,11 @@ def search_catalog(
             result.update(
                 notice_id=activity["notice_id"], catalog_order=activity["catalog_order"]
             )
+            if method is None:
+                result["overview_methods"] = [
+                    {**entry(activity, method), "activity_title": method["title"]}
+                    for method in current_methods[activity["id"]]
+                ]
         return result
 
     for activity in activities:

@@ -1,7 +1,7 @@
 import json
 from collections import Counter
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 import sqlalchemy as sa
@@ -12,6 +12,7 @@ from test_node_import import imported as imported
 from test_node_import import imported_store as imported_store
 
 from app.main import create_app, search_connection, templates
+from app.node_backup.catalog import load_catalog
 from app.overview import (
     STATE_PRIORITY,
     activity_deadline,
@@ -22,7 +23,13 @@ from app.overview import (
     reward_context,
     should_group,
 )
-from app.periods import FIXED_NOW, TAIPEI
+from app.periods import (
+    FIXED_NOW,
+    TAIPEI,
+    activity_state,
+    database_timelines,
+    expiring_soon,
+)
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES
 
@@ -291,7 +298,7 @@ def test_deadline_display_preserves_known_precision():
         ("尚未開始", "2026-01-01", "截止日"),
         ("仍可領獎", "2026-02-02", "領獎至"),
         ("尚未開領", "2026-02-02", "領獎至"),
-        ("已結束", "2026-02-02", "領獎至"),
+        ("已結束", "2026-02-02", "結束於"),
         ("時間待確認", None, None),
     ],
 )
@@ -369,18 +376,39 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
 ):
     connection, *_ = imported
     reports = []
+    catalog = {item["id"]: item for item in load_catalog(imported[1])}
     for clock in (FIXED_NOW, CURRENT_NOW):
         rows = search_catalog(connection, now=clock, for_display=True)
+        timelines = database_timelines(connection, require_search=True)
+        assert sum(len(row["overview_methods"]) for row in rows) == 207
+        for row in rows:
+            assert [m["method_id"] for m in row["overview_methods"]] == [
+                m["id"]
+                for m in catalog[row["activity_id"]]["methods"]
+                if m["kind"] == "method"
+            ]
+            for method in row["overview_methods"]:
+                dates = timelines[(row["activity_id"], method["method_id"])]
+                assert method["state"] == activity_state(dates, clock)
+                assert method["expiring_soon"] == expiring_soon(
+                    dates, method["state"], clock
+                )
+                assert method["participation"] == dates["participation"]
+                assert method["claim"] == dates["claim"]
         overview = present_overview(rows)
         groups = overview["groups"]
         assert len(rows) == 75 and len(groups) == 23
-        assert sum(g["single"] for g in groups) == 14
+        assert sum(g["activity_count"] for g in groups) == 75
         reports.append(
             {
                 "now_utc": clock.isoformat(),
                 "now_taipei": clock.astimezone(TAIPEI).isoformat(),
                 "notice_groups": len(groups),
-                "multi_activity_groups": sum(not g["single"] for g in groups),
+                "multi_activity_groups": sum(g["activity_count"] > 1 for g in groups),
+                "method_groups": sum(g["method_group"] for g in groups),
+                "method_children": sum(
+                    len(g["children"]) for g in groups if g["method_group"]
+                ),
                 "single_rows": sum(g["single"] for g in groups),
                 "all_notice_states": dict(Counter(g["state"] for g in groups)),
                 "multi_group_states": dict(
@@ -406,19 +434,26 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                 assert {a["data-activity-id"] for a in links} == {
                     r["activity_id"] for r in expected
                 }
-                assert len(links) == len(expected)
+                assert len(links) == sum(len(g["children"]) for g in view["groups"])
                 if status == "已結束":
                     assert not html.select(".ended-overview")
                 for g in view["groups"]:
+                    if status:
+                        assert g["state"] == status
                     container = html.select_one(
                         '[data-notice-id="' + g["notice_id"] + '"]'
                     )
                     assert [
                         a["data-activity-id"] for a in container.select(".activity-row")
                     ] == [r["activity_id"] for r in g["children"]]
+                    assert [a["href"] for a in container.select(".activity-row")] == [
+                        r["url"] for r in g["children"]
+                    ]
                     for child in g["children"]:
                         link = container.select_one(
-                            '[data-activity-id="' + child["activity_id"] + '"]'
+                            '[aria-labelledby="overview-title-'
+                            + child["item_id"]
+                            + '"]'
                         )
                         cutoff = activity_deadline(child)
                         assert bool(link.select(".state-badge")) == (
@@ -479,7 +514,7 @@ def test_html_metadata_does_not_change_api_results_or_select_count(
                     {
                         k: v
                         for k, v in r.items()
-                        if k not in ("notice_id", "catalog_order")
+                        if k not in ("notice_id", "catalog_order", "overview_methods")
                     }
                     for r in display
                 ] == plain
@@ -498,3 +533,196 @@ def test_html_metadata_does_not_change_api_results_or_select_count(
                 assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)
+
+
+def test_method_children_keep_activity_header_and_method_order_states_deadlines():
+    methods = [
+        activity(
+            "one",
+            method_id="second",
+            activity_title="方法二",
+            state="已結束",
+            participation={"end": point("2026-01-01")},
+            url="/activities/one#second",
+        ),
+        activity(
+            "one",
+            method_id="first",
+            activity_title="方法一",
+            state="仍可領獎",
+            claim={"end": point("2026-02-02")},
+            expiring_soon=True,
+            url="/activities/one#first",
+        ),
+    ]
+    row = activity(
+        "one",
+        state="尚未開始",
+        source_title="公告標題",
+        participation={"end": point("2026-03-03")},
+        overview_methods=methods,
+    )
+    before = deepcopy(row)
+    view = present_overview([row], status="尚未開始")
+    group = view["groups"][0]
+    assert group["method_group"] and not group["single"]
+    assert group["state"] == "尚未開始" and not group["expiring_soon"]
+    assert group["deadline_text"] == "2026/03/03"
+    assert view["ended_count"] == 0
+    page = render([row], status="尚未開始")
+    assert page.select_one('p[role="status"]').text == "共 1 個活動。"
+    assert "共 2 項" in page.select_one(".overview-heading").text
+    assert page.select_one(".overview-heading h2").text == "公告標題"
+    links = page.select(".activity-row")
+    assert [a["href"] for a in links] == [m["url"] for m in methods]
+    assert [a["data-method-id"] for a in links] == ["second", "first"]
+    assert [a.select_one(".deadline").text for a in links] == [
+        "結束於 · 2026/01/01",
+        "領獎至 · 2026/02/02",
+    ]
+    assert [a.select_one(".state-badge").text.strip() for a in links] == [
+        "已結束",
+        "即將到期 · 仍可領獎",
+    ]
+    assert len({a["aria-labelledby"] for a in links}) == 2
+    assert row == before
+    single = render([{**row, "overview_methods": methods[:1]}])
+    assert single.select_one(".overview-single") and not single.select(
+        "[data-method-id]"
+    )
+    ended = present_overview([{**row, "state": "已結束"}])
+    assert ended["ended_count"] == 1
+
+
+def test_fixed_card_slots_preserve_empty_fields_full_text_and_escaping():
+    text = '<script>"長文字&</script>' * 20
+    rows = [
+        activity("blank"),
+        activity(
+            "long",
+            activity_title=text,
+            source_title=text,
+            reward={
+                "name": text,
+                "quantity": "2",
+                "category": text,
+                "type": "其他",
+                "condition": text,
+            },
+            participation_text=text,
+        ),
+    ]
+    page = render(rows, query="搜尋")
+    cards = page.select(".result-card article")
+    selectors = [
+        ".card-title",
+        ".reward-context",
+        ".result-state",
+        ".card-condition",
+        ".source",
+    ]
+    for card in cards:
+        assert len(card.select(":scope > *")) == 7
+        for selector in selectors:
+            slot = card.select_one(selector)
+            assert "card-slot" in slot["class"]
+            assert slot["title"] == slot.get_text().strip()
+        assert not card.select("script, a, button")
+    assert cards[0].select_one(".card-condition").text == ""
+    assert cards[0].select_one(".reward-context").text == ""
+    assert text in cards[1].h2["title"]
+    css = page.style.text
+    assert "grid-template-rows: 2rem 3.3rem 1.65rem 2rem 3.3rem 3.3rem 1.65rem" in css
+    assert "height: 21.5rem" in css and "-webkit-line-clamp: 2" in css
+    assert "minmax(min(100%, 20rem), 1fr)" in css
+
+
+def legacy_expiring_soon(row, now):
+    """Issue 13's prior rule, retained solely as a comparison oracle."""
+    state = row["state"]
+    if state not in ("進行中", "仍可領獎"):
+        return False
+    end = row["participation" if state == "進行中" else "claim"].get("end")
+    if not end:
+        return False
+    if end.get("exact") is not None:
+        return 0 <= end["exact"] / 1000 - now.timestamp() <= 7 * 24 * 60 * 60
+    return (
+        bool(end.get("date"))
+        and 0
+        <= (date.fromisoformat(end["date"]) - now.astimezone(TAIPEI).date()).days
+        <= 7
+    )
+
+
+@pytest.mark.database
+def test_new_expiry_only_changes_api_flags_and_reports_snapshot_counts(
+    imported, settings, monkeypatch, record_property
+):
+    from app import search
+
+    connection, *_ = imported
+    reports = []
+    for clock in (FIXED_NOW, CURRENT_NOW):
+        app = create_app(settings, clock=lambda clock=clock: clock)
+        app.dependency_overrides[search_connection] = lambda: connection
+        changed = {"activity": {}, "method": {}, "reward": {}}
+        reward_ids = set()
+        display = search_catalog(connection, now=clock, for_display=True)
+        for activity_row in display:
+            for row in [activity_row, *activity_row["overview_methods"]]:
+                if row["expiring_soon"] != legacy_expiring_soon(row, clock):
+                    changed[row["kind"]][row["method_id"] or row["activity_id"]] = (
+                        row["method_title"] or row["activity_title"]
+                    )
+        with TestClient(app) as client:
+            for params in [
+                {},
+                *({"type": t} for t in REWARD_TYPES),
+                {"q": "HEXA"},
+                {"q": "露希妲"},
+            ]:
+                new = client.get("/api/search", params=params).json()
+                with monkeypatch.context() as patch:
+                    patch.setattr(
+                        search,
+                        "expiring_soon",
+                        lambda periods, state, now: legacy_expiring_soon(
+                            {**periods, "state": state}, now
+                        ),
+                    )
+                    old = client.get("/api/search", params=params).json()
+                assert new.keys() == old.keys()
+                for current, previous in zip(
+                    new["results"], old["results"], strict=True
+                ):
+                    if current["reward"]:
+                        reward_ids.add(current["reward"]["id"])
+                    if current["expiring_soon"] != previous["expiring_soon"]:
+                        assert current["expiring_soon"] is True
+                        key = (
+                            current["reward"]["id"]
+                            if current["reward"]
+                            else current["method_id"] or current["activity_id"]
+                        )
+                        changed[current["kind"]][key] = (
+                            current["reward"]["name"]
+                            if current["reward"]
+                            else current["method_title"] or current["activity_title"]
+                        )
+                    assert {
+                        k: v for k, v in current.items() if k != "expiring_soon"
+                    } == {k: v for k, v in previous.items() if k != "expiring_soon"}
+                assert {k: v for k, v in new.items() if k != "results"} == {
+                    k: v for k, v in old.items() if k != "results"
+                }
+        assert len(reward_ids) == 227
+        reports.append(
+            {
+                "now_utc": clock.isoformat(),
+                "now_taipei": clock.astimezone(TAIPEI).isoformat(),
+                "changed_counts": {k: len(v) for k, v in changed.items()},
+                "changed_rows": changed,
+            }
+        )
+    record_property("expiry_statistics", json.dumps(reports, ensure_ascii=False))

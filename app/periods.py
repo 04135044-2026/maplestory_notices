@@ -429,13 +429,14 @@ def expiring_soon(periods, state, now):
     if not end:
         return False
     if end.get("exact") is not None:
-        remaining = end["exact"] / 1000 - now.timestamp()
-        return 0 <= remaining <= 7 * 24 * 60 * 60
-    if not end.get("date"):
+        if end["exact"] / 1000 < now.timestamp():
+            return False
+        deadline = datetime.fromtimestamp(end["exact"] / 1000, TAIPEI).date()
+    elif end.get("date"):
+        deadline = date.fromisoformat(end["date"])
+    else:
         return False
-    remaining_days = (
-        date.fromisoformat(end["date"]) - now.astimezone(TAIPEI).date()
-    ).days
+    remaining_days = (deadline - now.astimezone(TAIPEI).date()).days
     return 0 <= remaining_days <= 7
 
 

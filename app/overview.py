@@ -41,7 +41,14 @@ def activity_deadline(row):
         point = row.get(kind, {}).get("end")
         if not point or not point.get("date"):
             return None
-        return {**point, "label": "領獎至" if kind == "claim" else "截止日"}
+        return {
+            **point,
+            "label": "結束於"
+            if row["state"] == "已結束"
+            else "領獎至"
+            if kind == "claim"
+            else "截止日",
+        }
 
     state = row["state"]
     if state in ("進行中", "尚未開始"):
@@ -82,6 +89,23 @@ def group_activities(rows, deadline_for=activity_deadline, *, status=""):
             if candidates
             else None
         )
+        expand_methods = (
+            len(children) == 1 and len(children[0].get("overview_methods", [])) > 1
+        )
+        display_children = (
+            children[0]["overview_methods"] if expand_methods else children
+        )
+
+        def child_row(row, state=state, expiring=expiring):
+            cutoff = deadline_for(row)
+            return {
+                **row,
+                "item_id": row.get("method_id") or row["activity_id"],
+                "deadline_text": deadline_text(cutoff),
+                "deadline_label": (cutoff or {}).get("label", "截止日"),
+                "show_state": row["state"] != state or row["expiring_soon"] != expiring,
+            }
+
         groups.append(
             {
                 "notice_id": notice_id,
@@ -92,19 +116,11 @@ def group_activities(rows, deadline_for=activity_deadline, *, status=""):
                 "deadline_text": deadline_text(deadline),
                 "deadline_label": deadline.get("label", "截止日") if deadline else "",
                 "catalog_order": children[0]["catalog_order"],
-                "single": len(children) == 1,
-                "children": [
-                    {
-                        **row,
-                        "deadline_text": deadline_text(deadline_for(row)),
-                        "deadline_label": (deadline_for(row) or {}).get(
-                            "label", "截止日"
-                        ),
-                        "show_state": row["state"] != state
-                        or row["expiring_soon"] != expiring,
-                    }
-                    for row in children
-                ],
+                "single": len(children) == 1 and not expand_methods,
+                "method_group": expand_methods,
+                "activity_count": len(children),
+                "first_activity_id": children[0]["activity_id"],
+                "children": [child_row(row) for row in display_children],
             }
         )
 
@@ -120,7 +136,7 @@ def group_activities(rows, deadline_for=activity_deadline, *, status=""):
             day * reverse,
             exact * reverse if exact is not None else float("inf"),
             group["catalog_order"],
-            group["children"][0]["activity_id"],
+            group["first_activity_id"],
         )
 
     groups.sort(key=order)
@@ -130,7 +146,7 @@ def group_activities(rows, deadline_for=activity_deadline, *, status=""):
         "groups": groups,
         "current": [g for g in groups if not collapse or g["state"] != "已結束"],
         "ended": ended_groups if collapse else [],
-        "ended_count": sum(len(g["children"]) for g in ended_groups),
+        "ended_count": sum(g["activity_count"] for g in ended_groups),
     }
 
 

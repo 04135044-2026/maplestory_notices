@@ -19,12 +19,12 @@ from app.search_terms import REWARD_TYPES, STATUSES
     [
         (timedelta(days=7), True),
         (timedelta(days=8), False),
-        (timedelta(days=7, milliseconds=1), False),
+        (timedelta(days=7, milliseconds=1), True),
         (timedelta(), True),
         (-timedelta(milliseconds=1), False),
     ],
 )
-def test_exact_deadline_uses_seven_days_of_elapsed_time(
+def test_exact_deadline_uses_taipei_calendar_days_and_rejects_expired(
     state, kind, distance, expected
 ):
     deadline = FIXED_NOW + distance
@@ -68,6 +68,30 @@ def test_display_flag_only_uses_the_matching_active_deadline():
         assert not expiring_soon(
             {"participation": soon, "claim": soon}, state, FIXED_NOW
         )
+
+
+@pytest.mark.parametrize("days", [0, 7, 8])
+@pytest.mark.parametrize(
+    "state,kind", [("進行中", "participation"), ("仍可領獎", "claim")]
+)
+def test_exact_and_date_only_deadlines_on_same_taipei_day_agree(days, state, kind):
+    now = datetime(2026, 11, 23, 20, tzinfo=UTC)  # November 24 in Taipei.
+    deadline = datetime(2026, 11, 24, 15, 59, tzinfo=UTC) + timedelta(days=days)
+    date_end = {"date": deadline.date().isoformat(), "exact": None}
+    exact_end = {**date_end, "exact": deadline.timestamp() * 1000}
+    assert (
+        expiring_soon({kind: {"end": date_end}}, state, now)
+        == expiring_soon({kind: {"end": exact_end}}, state, now)
+        == (days <= 7)
+    )
+    # The exact timestamp, rather than its UTC date or an inconsistent date field,
+    # determines the Taipei deadline day.
+    next_day = datetime(2026, 11, 30, 20, tzinfo=UTC)
+    assert expiring_soon(
+        {kind: {"end": {"date": "2026-12-02", "exact": next_day.timestamp() * 1000}}},
+        state,
+        now,
+    )
 
 
 def status_page(state, expiring=False):
