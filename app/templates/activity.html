@@ -19,8 +19,7 @@
 {% for method in note.methods %}
 {% set view = note.display.methods[method.id] %}
 <article class="note-method" id="{{ method.id }}"><h3>{{ method.title }}</h3>{% if view.show_state %}{{ state_badge(method) }}{% endif %}
-<dl>{% for period in method.periods %}<dt>{{ period.label }}</dt><dd>{{ period.text }}</dd>{% endfor %}
-{% for group in view.groups %}<dt class="fact-label">{{ group.label }}</dt><dd><ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul></dd>{% endfor %}</dl>
+<dl>{% for group in view.groups %}<dt class="fact-label">{{ group.label }}</dt><dd>{% if group.periods %}<ul class="period-list">{% for period in group.periods %}<li>{{ period.text }}</li>{% endfor %}</ul>{% endif %}{% if group.facts %}<ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul>{% endif %}</dd>{% endfor %}</dl>
 {% if method.summary_pending %}<p>活動摘要尚未完成</p>{% endif %}
 {% if view.missing %}<details class="missing-data"><summary>資料缺漏（{{ view.missing|length }}）</summary><ul class="fact-list">{% for fact in view.missing %}{{ fact_item(fact) }}{% endfor %}</ul></details>{% endif %}
 {% if method.summary_pending %}{{ sources_block(view.originals, '官方原文', 'official-originals') }}{% else %}{{ sources_block(view.originals, '本段官方原文', 'method-originals') }}{% endif %}

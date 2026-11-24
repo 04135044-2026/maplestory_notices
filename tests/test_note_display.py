@@ -66,10 +66,10 @@ def note_with(facts, **method_extra):
     }
 
 
-def render(note, order=()):
+def render(note, order=(), period_sources=None):
     return BeautifulSoup(
         templates.get_template("activity.html").render(
-            note={**note, "display": present_note(note, order)}
+            note={**note, "display": present_note(note, order, period_sources)}
         ),
         "html.parser",
     )
@@ -138,16 +138,22 @@ def test_group_order_relative_order_missing_data_and_one_originals_block():
     assert not page.select(".note-fact details") and "核對原文" not in page.text
 
 
-def test_period_deduplication_is_exact_and_keeps_evidence_and_manual_values():
+def test_period_containment_requires_same_source_and_keeps_manual_values():
     period = {
         "kind": "participation",
         "label": "參加期間",
         "text": "2026/01/01 ～ 01/02（時刻未載明）",
     }
-    method_period = {"kind": "opening", "label": "開領時間", "text": "2026/01/03 09:00"}
+    method_period = {
+        "kind": "opening",
+        "label": "開領時間",
+        "text": "開領：2026/01/03 09:00（時間待確認）",
+    }
     facts = [
         fact("header-duplicate", "參加期間", period["text"], "A"),
-        fact("method-duplicate", " 開領時間 ", " " + method_period["text"] + " ", "B"),
+        fact("method-duplicate", "開領時間", " 2026/01/03 09:00 ", "B"),
+        fact("different-source", "開領時間", "2026/01/03 09:00", "C"),
+        fact("partial-containment", "開領時間", "2026/01/03 09:00～01/04 10:00", "B"),
         fact("different-precision", "參加期間", "2026/01/01 09:00 ～ 01/02 23:59"),
         fact("extra-condition", "開領時間", method_period["text"] + "，完成任務後"),
         fact("different-label", "領獎期間", period["text"]),
@@ -162,7 +168,8 @@ def test_period_deduplication_is_exact_and_keeps_evidence_and_manual_values():
     ]
     note = note_with(facts, periods=[method_period])
     note["periods"] = [period]
-    view = present_note(note, ["B", "A"])["methods"]["method"]
+    sources = {"activity": {"participation": "A"}, "method": {"opening": "B"}}
+    view = present_note(note, ["B", "A", "C"], sources)["methods"]["method"]
     assert [f["id"] for f in view["duplicates"]] == [
         "header-duplicate",
         "method-duplicate",
@@ -171,17 +178,49 @@ def test_period_deduplication_is_exact_and_keeps_evidence_and_manual_values():
         "different-precision",
         "extra-condition",
         "different-label",
+        "different-source",
+        "partial-containment",
         "manual",
     }
-    assert [s["source_id"] for s in view["originals"]] == ["B", "A"]
-    page = render(note)
+    assert [s["source_id"] for s in view["originals"]] == ["B", "A", "C"]
+    assert not present_note(note, [])["methods"]["method"]["duplicates"]
+    page = render(note, period_sources=sources)
     assert not page.select(
         '[data-fact-id="header-duplicate"], [data-fact-id="method-duplicate"]'
     )
     assert page.select_one('[data-fact-id="manual"] .badge').text == "個人修正"
     assert "來源或自動摘要已變更，請核對個人修正" in page.text
     assert page.select_one(".note-summary dd").text == period["text"]
-    assert page.select_one("article dd").text == method_period["text"]
+    labels = [dt.text for dt in page.select("article dt")]
+    assert len(labels) == len(set(labels))
+    assert labels[:2] == ["開領時間", "參加期間"]
+    opening = next(
+        dt for dt in page.select("article dt") if dt.text == "開領時間"
+    ).find_next_sibling("dd")
+    assert opening.select_one("li").text == method_period["text"]
+    assert opening.select_one(".period-list").find_next_sibling("ul").get("class") == [
+        "fact-list"
+    ]
+
+
+def test_period_and_fact_share_one_heading_even_with_different_content():
+    period = {
+        "kind": "participation",
+        "label": "參加期間",
+        "text": "2026/01/01 ～ 01/02",
+    }
+    note = note_with(
+        [
+            fact("eligibility", "參加資格"),
+            fact("other-period", "參加期間", "另一期間說明"),
+        ],
+        periods=[period],
+    )
+    page = render(note)
+    assert [dt.text for dt in page.select("article dt")] == ["參加資格", "參加期間"]
+    period_group = page.select("article dd")[1]
+    assert period_group.select_one(".period-list li").text == period["text"]
+    assert period_group.select_one(".fact-text").text == "另一期間說明"
 
 
 @pytest.mark.parametrize(

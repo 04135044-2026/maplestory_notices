@@ -13,7 +13,6 @@ from test_node_import import imported_store as imported_store
 from app import models as m
 from app.config import ROOT
 from app.main import create_app, search_connection
-from app.note_display import present_note
 from app.notes import activity_note
 from app.periods import FIXED_NOW
 
@@ -25,19 +24,57 @@ EXCEPTIONS = json.loads(
         encoding="utf-8"
     )
 )
+PREFIX_FIXES = json.loads(
+    (ROOT / "tests/fixtures/period_prefix_display_fixes.json").read_text(
+        encoding="utf-8"
+    )
+)["changes"]
 
 
 def hashed(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def periods(values):
-    return [{"label": p["label"], "text_hash": hashed(p["text"])} for p in values]
+def periods(values, scope=None):
+    rows = []
+    for p in values:
+        value_hash = hashed(p["text"])
+        fix = next(
+            (
+                f
+                for f in PREFIX_FIXES
+                if scope == (f["activity_id"], f["method_id"])
+                and p["kind"] == f["kind"]
+            ),
+            None,
+        )
+        if fix:
+            assert value_hash == fix["new_hash"]
+            value_hash = fix["old_hash"]
+        rows.append({"label": p["label"], "text_hash": value_hash})
+    return rows
 
 
 @pytest.mark.database
 def test_all_notes_against_actual_node_player_renderer(imported, record_property):
     connection, _, report = imported
+    versions = {
+        v["activity_id"]: v
+        for v in connection.execute(sa.select(m.activity_versions)).mappings()
+    }
+    source_ids = {
+        (r["activity_version_id"], r["source_id"]): r["original_id"]
+        for r in connection.execute(
+            sa.select(
+                m.activity_blocks.c.activity_version_id,
+                m.activity_blocks.c.source_id,
+                m.original_blocks.c.source_id.label("original_id"),
+            ).join(
+                m.original_blocks,
+                m.original_blocks.c.id == m.activity_blocks.c.block_id,
+            )
+        ).mappings()
+    }
     differences = []
     stats = Counter()
     for expected in GOLDEN["entries"]:
@@ -48,12 +85,12 @@ def test_all_notes_against_actual_node_player_renderer(imported, record_property
         assert hashed(actual["title"]) == expected["title_hash"]
         assert hashed(actual["official_url"]) == expected["official_url_hash"]
         assert actual["state"] == expected["state"]
-        if periods(actual["periods"]) != expected["periods"]:
+        if periods(actual["periods"], (actual["id"], None)) != expected["periods"]:
             differences.append(
                 [
                     actual["id"],
                     "activity-periods",
-                    periods(actual["periods"]),
+                    periods(actual["periods"], (actual["id"], None)),
                     expected["periods"],
                 ]
             )
@@ -126,18 +163,35 @@ def test_all_notes_against_actual_node_player_renderer(imported, record_property
                 f for f in method["facts"] if f["label"] == "待確認"
             ]
             for fact in view["duplicates"]:
-                assert (fact["label"].strip(), fact["text"].strip()) in {
-                    (p["label"].strip(), p["text"].strip())
-                    for p in [*actual["periods"], *method["periods"]]
-                    if p["text"] not in ("公告未載明", "未載明／待確認")
-                    or p in method["periods"]
+                version = versions[actual["id"]]
+                assert any(
+                    fact["label"].strip() == p["label"].strip()
+                    and fact["text"].strip() in p["text"]
+                    and source_ids.get(
+                        (
+                            version["id"],
+                            version["note_context"]["period_sources"][scope][p["kind"]],
+                        )
+                    )
+                    == fact["evidence"]["source_id"]
+                    for scope, values in (
+                        ("activity", actual["periods"]),
+                        (method["id"], method["periods"]),
+                    )
+                    for p in values
+                )
+                assert fact["evidence"]["source_id"] in {
+                    s["source_id"] for s in view["originals"]
                 }
-            if periods(method["periods"]) != node["periods"]:
+            if (
+                periods(method["periods"], (actual["id"], method["id"]))
+                != node["periods"]
+            ):
                 differences.append(
                     [
                         method["id"],
                         "periods",
-                        periods(method["periods"]),
+                        periods(method["periods"], (actual["id"], method["id"])),
                         node["periods"],
                     ]
                 )
@@ -156,7 +210,9 @@ def test_all_notes_against_actual_node_player_renderer(imported, record_property
 
 
 @pytest.mark.database
-def test_note_routes_are_read_only_and_share_data(imported, settings, monkeypatch):
+def test_note_routes_are_read_only_and_share_data(
+    imported, settings, monkeypatch, record_property
+):
     connection, *_ = imported
     app = create_app(settings, clock=lambda: FIXED_NOW)
     app.dependency_overrides[search_connection] = lambda: connection
@@ -170,6 +226,7 @@ def test_note_routes_are_read_only_and_share_data(imported, settings, monkeypatc
     monkeypatch.setattr(correction_module, "overlay", forbidden)
     aid = GOLDEN["entries"][0]["id"]
     statements = []
+    duplicate_dt_count = 0
 
     def capture(conn, cursor, statement, parameters, context, executemany):
         statements.append(statement)
@@ -215,6 +272,9 @@ def test_note_routes_are_read_only_and_share_data(imported, settings, monkeypatc
             )
             assert "搜尋文字不可超過 500 字" in long.text
             for entry in GOLDEN["entries"]:
+                display = activity_note(
+                    connection, entry["id"], now=FIXED_NOW, for_display=True
+                )["display"]
                 statements.clear()
                 note = client.get("/api/activities/" + entry["id"]).json()
                 assert len(statements) == 8
@@ -231,7 +291,10 @@ def test_note_routes_are_read_only_and_share_data(imported, settings, monkeypatc
                 for section, method in zip(
                     html.select("article.note-method"), note["methods"], strict=True
                 ):
-                    view = present_note(note, [])["methods"][method["id"]]
+                    view = display["methods"][method["id"]]
+                    labels = [dt.text for dt in section.select("dt")]
+                    duplicate_dt_count += len(labels) - len(set(labels))
+                    assert len(labels) == len(set(labels))
                     displayed = {
                         f["id"]: f
                         for f in method["facts"]
@@ -268,6 +331,67 @@ def test_note_routes_are_read_only_and_share_data(imported, settings, monkeypatc
                     )
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)
+    record_property("duplicate_dt_count", duplicate_dt_count)
+
+
+@pytest.mark.database
+def test_period_prefix_fixes_preserve_data_and_reach_search_display(
+    imported, record_property
+):
+    from app.periods import database_timelines, period_text
+    from app.search import search_catalog
+    from app.search_terms import REWARD_TYPES
+
+    connection, *_ = imported
+    timelines = database_timelines(connection, require_search=True)
+    changed = {}
+    for scope, timeline in timelines.items():
+        for kind in ("participation", "opening", "claim", "effect"):
+            period = timeline[kind]
+            raw = (period.get("source") or {}).get("text", "")
+            if (
+                not any(period.get(k) for k in ("start", "end", "permanent", "phases"))
+                and raw
+            ):
+                before = raw + "（時間待確認）"
+                if before != period_text(period):
+                    changed[(*scope, kind)] = (
+                        hashed(before),
+                        hashed(period_text(period)),
+                    )
+    assert changed == {
+        (f["activity_id"], f["method_id"], f["kind"]): (f["old_hash"], f["new_hash"])
+        for f in PREFIX_FIXES
+    }
+    assert len(changed) == 12 and all(mid is not None for _, mid, _ in changed)
+    cards = [
+        r
+        for kind in REWARD_TYPES
+        for r in search_catalog(connection, reward_type=kind, now=FIXED_NOW)
+    ]
+    affected = [
+        r
+        for r in cards
+        if (r["activity_id"], r["method_id"], "participation") in changed
+    ]
+    for row in affected:
+        assert (
+            hashed(row["participation_text"])
+            == changed[(row["activity_id"], row["method_id"], "participation")][1]
+        )
+    record_property(
+        "prefix_fix_stats",
+        json.dumps(
+            {
+                "timeline_periods": len(changed),
+                "note_period_rows": sum(
+                    f["rendered_note_period"] for f in PREFIX_FIXES
+                ),
+                "reward_cards": len(affected),
+                "reward_card_methods": len({r["method_id"] for r in affected}),
+            }
+        ),
+    )
 
 
 @pytest.mark.database

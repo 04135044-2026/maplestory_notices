@@ -1,0 +1,101 @@
+{
+  "baseline_commit": "2a593d0",
+  "changes": [
+    {
+      "activity_id": "agent-720b59c87002eb9a0d7257ef",
+      "method_id": "agent-720b59c87002eb9a0d7257ef-8eaa1b40e3827b",
+      "kind": "participation",
+      "old_hash": "c04faa479c3dab4255c5319afd0215475d5b52b9e77227ec73c6d14b075c5ba5",
+      "new_hash": "a6ed8db66d6f57ab096aaf9d4f3da56d2134627aab015a874e4dde95bfb45233",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-e341882d06aa0af34230c8ba",
+      "method_id": "agent-e341882d06aa0af34230c8ba-c8517dc4466441",
+      "kind": "participation",
+      "old_hash": "c04faa479c3dab4255c5319afd0215475d5b52b9e77227ec73c6d14b075c5ba5",
+      "new_hash": "a6ed8db66d6f57ab096aaf9d4f3da56d2134627aab015a874e4dde95bfb45233",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-6f485cbb53b283c137c42ef2",
+      "method_id": "agent-6f485cbb53b283c137c42ef2-9e7e7a9ff09b73",
+      "kind": "participation",
+      "old_hash": "aeb751089a1831a29758d14209bfc617a805294fdb49c1172b88aa6077b8d4a3",
+      "new_hash": "45aca225d100e117099ae87ef2383db8528af88e015a2c38f693750e97ac9e02",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-6342a639216011de123c4eeb",
+      "method_id": "agent-6342a639216011de123c4eeb-09d12a8c897769",
+      "kind": "participation",
+      "old_hash": "c04faa479c3dab4255c5319afd0215475d5b52b9e77227ec73c6d14b075c5ba5",
+      "new_hash": "a6ed8db66d6f57ab096aaf9d4f3da56d2134627aab015a874e4dde95bfb45233",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-c1dfa679f7e1f6c1778e4faf",
+      "method_id": "agent-c1dfa679f7e1f6c1778e4faf-e1d3607383e698",
+      "kind": "participation",
+      "old_hash": "dae567e06d880d95de6274993bc4928fee968de17a41f6c1860c146815c953b7",
+      "new_hash": "515b7bc8987712ff2e7615cab0e092ae65e9d84221425f7a68f7a3cfcd37e864",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-3ced2dd2037a26f74c4dc361",
+      "method_id": "agent-3ced2dd2037a26f74c4dc361-851af46727e954",
+      "kind": "participation",
+      "old_hash": "dae567e06d880d95de6274993bc4928fee968de17a41f6c1860c146815c953b7",
+      "new_hash": "515b7bc8987712ff2e7615cab0e092ae65e9d84221425f7a68f7a3cfcd37e864",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-b035f29395eee5526c153672",
+      "method_id": "agent-b035f29395eee5526c153672-3eea74dcc8b533",
+      "kind": "participation",
+      "old_hash": "dae567e06d880d95de6274993bc4928fee968de17a41f6c1860c146815c953b7",
+      "new_hash": "515b7bc8987712ff2e7615cab0e092ae65e9d84221425f7a68f7a3cfcd37e864",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-7002d0e647dd716d573091e2",
+      "method_id": "agent-7002d0e647dd716d573091e2-c131d5b680f827",
+      "kind": "participation",
+      "old_hash": "dae567e06d880d95de6274993bc4928fee968de17a41f6c1860c146815c953b7",
+      "new_hash": "515b7bc8987712ff2e7615cab0e092ae65e9d84221425f7a68f7a3cfcd37e864",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-82be75ee09bb7467ed123a74",
+      "method_id": "agent-82be75ee09bb7467ed123a74-1676ad08a15562",
+      "kind": "participation",
+      "old_hash": "dae567e06d880d95de6274993bc4928fee968de17a41f6c1860c146815c953b7",
+      "new_hash": "515b7bc8987712ff2e7615cab0e092ae65e9d84221425f7a68f7a3cfcd37e864",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-030d22f1dc8124a0e3e3ada5",
+      "method_id": "agent-030d22f1dc8124a0e3e3ada5-da46dd558bdb63",
+      "kind": "participation",
+      "old_hash": "dae567e06d880d95de6274993bc4928fee968de17a41f6c1860c146815c953b7",
+      "new_hash": "515b7bc8987712ff2e7615cab0e092ae65e9d84221425f7a68f7a3cfcd37e864",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-3043716cf2c3b8db90aae318",
+      "method_id": "agent-3043716cf2c3b8db90aae318-85f7b63ef11bac",
+      "kind": "participation",
+      "old_hash": "0ca124885c3675ee05414e6e5af9f4a87d18b08c786dc2206d4e2db31d5d6131",
+      "new_hash": "26853d31499e54beffba3b458daaf3c28f0513f8ae3200c97ecac9b09bdda4e8",
+      "rendered_note_period": true
+    },
+    {
+      "activity_id": "agent-d4201566a628facabfb924a8",
+      "method_id": "agent-d4201566a628facabfb924a8-590fbbf13ad323",
+      "kind": "participation",
+      "old_hash": "0ca124885c3675ee05414e6e5af9f4a87d18b08c786dc2206d4e2db31d5d6131",
+      "new_hash": "26853d31499e54beffba3b458daaf3c28f0513f8ae3200c97ecac9b09bdda4e8",
+      "rendered_note_period": true
+    }
+  ]
+}

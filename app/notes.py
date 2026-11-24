@@ -224,5 +224,13 @@ def activity_note(connection, activity_id, *, now, for_display=False):
         "methods": sections,
     }
     if for_display:
-        note["display"] = present_note(note, context["source_order"])
+        # Catalog period IDs may be agent aliases; compare canonical official IDs.
+        period_sources = {
+            scope: {
+                kind: (evidence.get(source_id) or {}).get("source_id")
+                for kind, source_id in values.items()
+            }
+            for scope, values in context["period_sources"].items()
+        }
+        note["display"] = present_note(note, context["source_order"], period_sources)
     return note

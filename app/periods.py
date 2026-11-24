@@ -495,6 +495,18 @@ def period_text(period):
     points = [p for p in (period.get("start"), period.get("end")) if p]
     source = period["source"].get("text", "")
     if not points:
+        # Imported agent sources can already contain the generated date label.
+        # Clean repeated leading labels without changing evidence or parsing.
+        prefix = re.match(
+            r"^(活動日期|活動時間|參加期間|領獎期間|開領(?:時間)?|效果到期)[：:]\s*",
+            source,
+        )
+        if prefix:
+            rest = source[prefix.end() :]
+            repeated = re.compile(re.escape(prefix[1]) + r"[：:]\s*")
+            while match := repeated.match(rest):
+                rest = rest[match.end() :]
+            source = source[: prefix.end()] + rest
         return source + "（時間待確認）"
     labels = []
     for i, point in enumerate(points):

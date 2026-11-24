@@ -24,8 +24,9 @@ def ordered_originals(sources, source_order):
     )
 
 
-def present_note(note, source_order):
-    """Group labels, collapse evidence, and hide only exact period duplicates."""
+def present_note(note, source_order, period_sources=None):
+    """Group periods with facts; deduplicate only full text with shared evidence."""
+    period_sources = period_sources or {}
     rows = []
 
     def add(label, value):
@@ -49,28 +50,45 @@ def present_note(note, source_order):
     activity_periods = [r for r in rows if "kind" in r]
     views = {}
     for method in note["methods"]:
-        period_keys = {
-            (p["label"].strip(), p["text"].strip())
-            for p in [*activity_periods, *method["periods"]]
-        }
+        comparison_periods = [
+            (p, period_sources.get(scope, {}).get(p["kind"]))
+            for scope, values in (
+                ("activity", activity_periods),
+                (method["id"], method["periods"]),
+            )
+            for p in values
+        ]
         groups, missing, duplicates = {}, [], []
+        for period in method["periods"]:
+            groups.setdefault(period["label"], {"periods": [], "facts": []})[
+                "periods"
+            ].append(period)
         for fact in method["facts"]:
             if fact["label"] == "待確認":
                 missing.append(fact)
             elif (
                 not fact["manual"]
-                and (fact["label"].strip(), fact["text"].strip()) in period_keys
+                and fact["text"].strip()
+                and any(
+                    source_id is not None
+                    and source_id == (fact.get("evidence") or {}).get("source_id")
+                    and fact["label"].strip() == period["label"].strip()
+                    and fact["text"].strip() in period["text"].strip()
+                    for period, source_id in comparison_periods
+                )
             ):
                 duplicates.append(fact)
             else:
-                groups.setdefault(fact["label"], []).append(fact)
+                groups.setdefault(fact["label"], {"periods": [], "facts": []})[
+                    "facts"
+                ].append(fact)
         # Stable sorting keeps first-seen labels within each category; facts retain
         # their original relative order within a label, including unknown labels.
         labels = sorted(
             groups, key=lambda label: categories.get(label, len(FACT_CATEGORIES))
         )
         views[method["id"]] = {
-            "groups": [{"label": label, "facts": groups[label]} for label in labels],
+            "groups": [{"label": label, **groups[label]} for label in labels],
             "missing": missing,
             "duplicates": duplicates,
             "show_state": any(
