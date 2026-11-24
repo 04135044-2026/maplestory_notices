@@ -230,7 +230,14 @@ def activity_note(connection, activity_id, *, now, for_display=False):
         "periods": display_periods("activity"),
         "methods": sections,
     }
-    attach_images(note, current["image_context"], evidence, image_records)
+    attach_images(
+        note,
+        current["image_context"],
+        evidence,
+        image_records,
+        template=current["payload"]["template"],
+        links=links,
+    )
     image_owners = {}
     for link in links:
         source = evidence.get(link["source_id"])

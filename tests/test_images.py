@@ -125,6 +125,10 @@ def test_global_selection_fallback_agent_selection_and_missing_bytes():
     context["shop_images"] = [url]
     attach_images(note, context, evidence, records)
     assert len(note["methods"][0]["images"]) == 1
+    saved = records.pop(url)
+    attach_images(note, context, evidence, records)
+    assert note["methods"][0]["images"][0]["src"] == url
+    records[url] = saved
     context["announcement"] = True
     records[url]["selected_for"] = {}
     attach_images(note, context, evidence, records)
@@ -132,8 +136,82 @@ def test_global_selection_fallback_agent_selection_and_missing_bytes():
     records[url]["selected_for"] = {"activity": True}
     records[url]["asset_sha256"] = None
     attach_images(note, context, evidence, records)
-    assert not note["methods"][0]["images"]
+    assert note["methods"][0]["images"][0]["src"] == url
     assert evidence["source"]["images"][0]["src"] == url
+
+
+@pytest.mark.parametrize("scope", ["method", "shared"])
+@pytest.mark.parametrize("stored", [False, True])
+@pytest.mark.parametrize("trusted", [False, True])
+def test_selected_images_use_only_official_urls_and_prefer_local_bytes(
+    scope, stored, trusted
+):
+    note, context, evidence, records = projected()
+    previous_url = context["images"][0]
+    url = previous_url if trusted else 'https://evil.example/a.png?alt="<script>&'
+    record = records.pop(previous_url)
+    record["asset_sha256"] = "a" * 64 if stored else None
+    records[url] = record
+    context["images"] = [url]
+    context["method_images"] = (
+        {"one": [url, url], "two": [url]} if scope == "method" else {}
+    )
+    attach_images(note, context, evidence, records)
+    figures = note["methods"][0]["images"] if scope == "method" else note["images"]
+    assert len(figures) == int(trusted)
+    if not trusted:
+        assert not note["images"] and not any(m["images"] for m in note["methods"])
+        return
+    src = "/images/" + "a" * 64 if stored else url
+    assert figures[0]["src"] == src
+    assert figures[0]["method_id"] == ("one" if scope == "method" else None)
+    assert not note["methods"][1]["images"]
+    html = BeautifulSoup(
+        templates.get_template("components.html").module.image_figure(figures[0]),
+        "html.parser",
+    )
+    assert html.img["src"] == html.a["href"] == src
+    assert html.img["loading"] == "lazy" and not html.img.has_attr("data-src")
+    assert html.figcaption.text == record["appearance"]
+    assert not html.select("script, [onerror]")
+
+
+@pytest.mark.parametrize(
+    "template,title,method_title,role,expected",
+    [
+        ("beanfun-eventad-19129-hierarchy-v1", "點數商店", "參與方式", "own", True),
+        ("beanfun-eventad-19129-hierarchy-v1", "活動", "點數商店", "own", False),
+        ("beanfun-event-layout-v1", "活動", "點數商店", "own", True),
+        ("beanfun-event-layout-v1", "活動", "點數商店", "shared", False),
+        ("beanfun-event-layout-v1", "活動", "參與方式", "own", False),
+        ("agent-v1", "點數商店", "點數商店", "own", False),
+    ],
+)
+def test_missing_shop_context_is_restored_from_template_and_owned_sources(
+    template, title, method_title, role, expected
+):
+    note, context, evidence, _ = projected()
+    url = context["images"][0]
+    note["title"] = title
+    note["methods"][0]["title"] = method_title
+    note["methods"][1]["title"] = "其他方法"
+    context["method_images"] = {}
+    links = [{"method_id": "one", "role": role, "source_id": "source"}]
+    attach_images(note, context, evidence, {}, template=template, links=links)
+    assert bool(note["images"]) is expected
+    if expected:
+        assert note["images"][0]["src"] == url
+        assert note["images"][0]["sha256"] is None
+        # An explicit deselection still takes priority over the shop default.
+        attach_images(
+            note,
+            context,
+            evidence,
+            {url: {"selected": False}},
+            template=template,
+            links=links,
+        )
+        assert not note["images"]
 
 
 @pytest.mark.parametrize(
@@ -276,7 +354,7 @@ def test_all_75_activity_images_against_actual_node_player_renderer(
     fallback = hashed("官方原圖 · 物品對應待確認")
     differences = []
     verified_count = 0
-    local_assets = set(connection.scalars(sa.select(m.image_assets.c.sha256)))
+    image_count = remote_count = 0
     for expected in GOLDEN["entries"]:
         note = activity_note(
             connection, expected["id"], now=FIXED_NOW, for_display=True
@@ -288,23 +366,16 @@ def test_all_75_activity_images_against_actual_node_player_renderer(
             *zip(note["methods"], expected["methods"], strict=True),
             ({"id": None, "images": note["images"]}, {"images": expected["shared"]}),
         ]:
-            saved = [
-                image for image in golden["images"] if image["sha256"] in local_assets
-            ]
-            differences.extend(
-                {
-                    "activity_id": note["id"],
-                    "method_id": actual["id"],
-                    "url_hash": image["sha256"],
-                    "reason": "Node selected remote image without saved bytes",
-                }
-                for image in golden["images"]
-                if image["sha256"] not in local_assets
-            )
-            assert [image["sha256"] for image in actual["images"]] == [
-                image["sha256"] for image in saved
-            ]
-            for image, legacy in zip(actual["images"], saved, strict=True):
+            assert [
+                (image["sha256"], hashed(image["url"])) for image in actual["images"]
+            ] == [(image["sha256"], image["url_hash"]) for image in golden["images"]]
+            for image, legacy in zip(actual["images"], golden["images"], strict=True):
+                image_count += 1
+                remote_count += image["sha256"] is None
+                assert image["src"] == (
+                    "/images/" + image["sha256"] if image["sha256"] else image["url"]
+                )
+                assert official_image_url(image["url"])
                 if legacy["caption_hash"] == fallback:
                     assert image["caption"] == "官方原圖"
                     differences.append(
@@ -312,6 +383,7 @@ def test_all_75_activity_images_against_actual_node_player_renderer(
                             "activity_id": note["id"],
                             "method_id": actual["id"],
                             "sha256": image["sha256"],
+                            "url_hash": legacy["url_hash"],
                             "reason": "Fallback caption changed to maintainer wording",
                         }
                     )
@@ -350,4 +422,6 @@ def test_all_75_activity_images_against_actual_node_player_renderer(
                 ]
         assert all(not image.has_attr("src") for image in page.select("details img"))
     assert verified_count == 2
+    assert image_count == 35 and remote_count == 10
+    assert len(differences) == 34
     record_property("node_image_differences", json.dumps(differences))

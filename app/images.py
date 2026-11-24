@@ -40,9 +40,26 @@ def image_urls(value):
             yield from image_urls(nested)
 
 
-def attach_images(note, context, evidence, records):
+def attach_images(note, context, evidence, records, *, template=None, links=()):
     """Match Node's own-image/placed order while retaining shared activity images."""
     placed = set()
+    shop_images = set(context["shop_images"])
+    # Revision 6 stored an empty shop_images list for the parsed templates.
+    # Recover Node's default selection from already loaded ownership metadata.
+    shop_methods = set()
+    if template and template.startswith("beanfun-eventad-") and "商店" in note["title"]:
+        shop_methods = {method["id"] for method in note["methods"]}
+    elif template == "beanfun-event-layout-v1":
+        shop_methods = {
+            method["id"] for method in note["methods"] if "商店" in method["title"]
+        }
+    for mid in shop_methods:
+        shop_images.update(context["method_images"].get(mid, []))
+    for link in links:
+        if link["method_id"] in shop_methods and link["role"] == "own":
+            source = evidence.get(link["source_id"])
+            if source:
+                shop_images.update(image_urls(source["structure"]))
 
     def descriptor(url, method_id=None):
         if not official_image_url(url):
@@ -80,10 +97,10 @@ def attach_images(note, context, evidence, records):
             else (
                 record.get("selected")
                 if record.get("selected") is not None
-                else url in context["shop_images"]
+                else url in shop_images
             )
         )
-        return flag and record.get("asset_sha256")
+        return flag
 
     def take(urls, mid=None):
         result = []

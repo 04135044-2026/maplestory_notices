@@ -25,7 +25,7 @@ const entries = items.map(item => {
   const figures = scope => $(scope).find('figure').toArray().map(figure => {
     const src = $(figure).find('img').attr('src');
     const record = Object.values(images).find(r => '/images/' + imageKey(r.url) === src || r.url === src);
-    return {sha256:record?.version ?? hash(src), caption_hash:hash($(figure).find('figcaption').text())};
+    return {sha256:record?.version ?? null, url_hash:hash(record?.url ?? src), caption_hash:hash($(figure).find('figcaption').text())};
   });
   return {id:item.id, methods:item.methods.filter(m=>m.kind==='method').map(method=>({
     id:method.id, images:figures($('article').filter((_,node)=>$(node).attr('id')===method.id)),
