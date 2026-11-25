@@ -1,0 +1,499 @@
+"""Manual discovery batches, persistent jobs, concurrency and private views."""
+
+import hashlib
+import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Event
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+import sqlalchemy as sa
+from bs4 import BeautifulSoup
+from test_discovery import web as web
+from test_node_import import frozen_backup as frozen_backup
+from test_node_import import imported as imported
+from test_node_import import imported_store as imported_store
+from test_notice_list import page, row
+from test_official_http import bulletin, reply
+
+from app import models as m
+from app.config import ROOT
+from app.discovery import current_activities, related_matches
+from app.node_backup.html import OFFICIAL, fingerprint
+from app.notice_jobs import DiscoveryBusy, batch_gate, select_candidates
+from app.periods import FIXED_NOW
+
+
+class ListHTTP:
+    def __init__(self, candidates):
+        self.candidates = candidates
+        self.calls = []
+        self.before_request = lambda: None
+        self.responses = {}
+        self.list_pages = None
+        self.started = self.release = None
+
+    def request(self, method, url, **kwargs):
+        self.before_request()
+        self.calls.append((method, url, kwargs))
+        path = urlsplit(url)
+        if path.path == "/main":
+            if method == "GET":
+                return bulletin()[0]
+            if self.list_pages:
+                return self.list_pages[
+                    int(parse_qs(kwargs["data"].decode())["Page"][0])
+                ]
+            return page(self.candidates)
+        if self.started and not self.started.is_set():
+            self.started.set()
+            assert self.release.wait(10)
+        configured = self.responses.get(url)
+        if configured:
+            value = configured.pop(0)
+            if isinstance(value, Exception):
+                raise value
+            return value
+        if path.hostname == "maplestory.beanfun.com":
+            if method == "GET":
+                return bulletin()[0]
+            return bulletin("例行維護")[1]
+        return reply(
+            "<html><title>活動</title><body><p>Official source</p></body></html>"
+        )
+
+
+def event_row(index, title=None, date="2026/10/22"):
+    return {
+        **row(index, date, title or "活動 " + str(index)),
+        "urlLink": f"https://maplestory-event.beanfun.com/Event/E{index:08}/Index",
+    }
+
+
+@pytest.fixture
+def queue_web(web, monkeypatch):
+    import app.notice_jobs as jobs
+
+    client, connection, backup, old_http, app = web
+    monkeypatch.setattr(jobs, "database_tracking", lambda *args: ({}, {}))
+    http = ListHTTP([])
+    http.before_request = old_http.before_request
+    app.state.official_http = http
+    return client, connection, backup, http, app
+
+
+def action(client, path="check"):
+    return client.post(
+        "/discover/" + path, data={"action": path}, follow_redirects=False
+    )
+
+
+def jobs(connection):
+    return list(
+        connection.execute(
+            sa.select(m.notice_jobs).order_by(m.notice_jobs.c.notice_id)
+        ).mappings()
+    )
+
+
+def test_candidate_selection_new_tracked_expired_and_outside_window():
+    candidates = [
+        {
+            "url": f"https://maplestory.beanfun.com/bulletin?bid={i}",
+            "kind": "version" if i == 1 else "related",
+        }
+        for i in range(1, 5)
+    ]
+    tracking = {
+        candidates[1]["url"]: [{"track": True}],
+        candidates[2]["url"]: [{"track": False}],
+        OFFICIAL: [{"track": True}],
+    }
+    result = select_candidates(
+        candidates, tracking, [{"url": OFFICIAL, "kind": "version"}]
+    )
+    assert {c["url"] for c in result} == {candidates[i]["url"] for i in (0, 1, 3)} | {
+        OFFICIAL
+    }
+    assert result[0]["kind"] == result[1]["kind"] == "version"
+
+
+@pytest.mark.database
+def test_batch_of_five_then_continue_and_summary(queue_web):
+    client, connection, _, http, _ = queue_web
+    http.candidates = [event_row(i) for i in range(1, 8)]
+    result = action(client)
+    assert result.status_code == 303 and result.headers["location"] == "/discover"
+    states = [j["state"] for j in jobs(connection)]
+    assert states.count("done") == 5 and states.count("pending") == 2
+    assert len(http.calls) == 7
+    page_html = client.get("/discover").text
+    assert "還有 2 篇待抓取" in page_html and "繼續處理下一批" in page_html
+    assert action(client, "continue").status_code == 303
+    assert all(j["state"] == "done" for j in jobs(connection))
+    run = connection.execute(sa.select(m.discovery_runs)).mappings().one()
+    assert (
+        run["pages"] == 1
+        and run["candidate_count"] == 7
+        and run["saved_count"] == run["changed_count"] == 7
+    )
+    assert not BeautifulSoup(client.get("/discover").text, "html.parser").select(
+        ".notice-work"
+    )
+
+
+@pytest.mark.database
+def test_incomplete_list_still_processes_valid_candidates_and_displays_reason(
+    queue_web,
+):
+    client, connection, _, http, _ = queue_web
+    http.list_pages = {
+        1: page([event_row(1)], 2),
+        2: page([event_row(2, date=None)], 2),
+    }
+    assert action(client).status_code == 303
+    run = connection.execute(sa.select(m.discovery_runs)).mappings().one()
+    assert run["pages"] == 1 and run["candidate_count"] == 1 and run["saved_count"] == 1
+    assert (
+        run["error_type"] == "OfficialFormatError" and "Traceback" in run["traceback"]
+    )
+    assert "列表檢查未完成" in client.get("/discover").text
+    assert jobs(connection)[0]["state"] == "done"
+
+
+@pytest.mark.database
+def test_timeout_is_not_retried_and_failed_work_waits_for_explicit_retry(queue_web):
+    client, connection, _, http, _ = queue_web
+    candidate = event_row(1)
+    http.candidates = [candidate]
+    http.responses[candidate["urlLink"]] = [TimeoutError("raw timeout")]
+    assert action(client).status_code == 303
+    job = jobs(connection)[0]
+    assert job["state"] == "failed" and job["attempts"] == 1
+    assert job["error_type"] == "TimeoutError" and job["error_message"] == "raw timeout"
+    prior = len([c for c in http.calls if urlsplit(c[1]).path != "/main"])
+    assert action(client).status_code == 303
+    assert len([c for c in http.calls if urlsplit(c[1]).path != "/main"]) == prior
+
+
+@pytest.mark.database
+@pytest.mark.parametrize(
+    ("statuses", "state", "attempts"),
+    [
+        ([502, 200], "done", 2),
+        ([502, 502], "failed", 2),
+        ([503, 504], "failed", 2),
+        ([404], "failed", 1),
+        ([500], "failed", 1),
+    ],
+)
+def test_retry_once_only_for_gateway_statuses(queue_web, statuses, state, attempts):
+    client, connection, _, http, _ = queue_web
+    candidate = event_row(1)
+    http.candidates = [candidate]
+    http.responses[candidate["urlLink"]] = [
+        reply("<p>Official content</p>", status) for status in statuses
+    ]
+    assert action(client).status_code == 303
+    job = jobs(connection)[0]
+    assert job["state"] == state and job["attempts"] == attempts
+    assert (
+        connection.scalar(sa.select(sa.func.count()).select_from(m.notice_imports))
+        == attempts
+    )
+    if state == "failed":
+        assert (
+            job["error_type"] == "OfficialHTTPError" and "Traceback" in job["traceback"]
+        )
+        assert str(statuses[-1]) in job["error_message"]
+
+
+@pytest.mark.database
+def test_retry_remove_preserves_sources_and_suppresses_later_checks(queue_web):
+    client, connection, _, http, _ = queue_web
+    one, two = event_row(1), event_row(2)
+    http.candidates = [one, two]
+    http.responses = {
+        one["urlLink"]: [reply("gone", 404)],
+        two["urlLink"]: [reply("gone", 404)],
+    }
+    action(client)
+    rows = jobs(connection)
+    assert all(j["state"] == "failed" for j in rows)
+    first = fingerprint(one["urlLink"])[:24]
+    second = fingerprint(two["urlLink"])[:24]
+    assert action(client, "jobs/" + first + "/retry").status_code == 303
+    assert (
+        connection.scalar(
+            sa.select(m.notice_jobs.c.state).where(m.notice_jobs.c.notice_id == first)
+        )
+        == "done"
+    )
+    before = connection.scalar(
+        sa.select(sa.func.count()).select_from(m.source_snapshots)
+    )
+    assert action(client, "jobs/" + second + "/removed").status_code == 303
+    assert (
+        connection.scalar(
+            sa.select(m.notice_jobs.c.state).where(m.notice_jobs.c.notice_id == second)
+        )
+        == "removed"
+    )
+    assert (
+        connection.scalar(sa.select(sa.func.count()).select_from(m.source_snapshots))
+        == before
+    )
+    source_calls = [c for c in http.calls if urlsplit(c[1]).path != "/main"]
+    assert action(client).status_code == 303
+    assert [c for c in http.calls if urlsplit(c[1]).path != "/main"] == source_calls
+    assert action(client, "jobs/" + second + "/retry").status_code == 404
+
+
+@pytest.mark.database
+def test_done_tracked_source_requeues_outside_window_and_versions_are_first(
+    queue_web, monkeypatch
+):
+    import app.notice_jobs as module
+
+    client, connection, _, http, _ = queue_web
+    tracked = event_row(10)
+    http.candidates = [tracked]
+    action(client)
+    monkeypatch.setattr(
+        module,
+        "database_tracking",
+        lambda *args: ({}, {tracked["urlLink"]: [{"track": True}]}),
+    )
+    http.candidates = [row(123, title="例行維護")]
+    prior = len(http.calls)
+    action(client)
+    source = [call for call in http.calls[prior:] if urlsplit(call[1]).path != "/main"]
+    assert source[0][1] == tracked["urlLink"]
+    job = (
+        connection.execute(
+            sa.select(m.notice_jobs).where(
+                m.notice_jobs.c.notice_id == fingerprint(tracked["urlLink"])[:24]
+            )
+        )
+        .mappings()
+        .one()
+    )
+    assert job["attempts"] == 2 and job["state"] == "done"
+
+
+@pytest.mark.database
+def test_removed_source_retains_its_previously_saved_snapshot(queue_web, monkeypatch):
+    import app.notice_jobs as module
+
+    client, connection, _, http, _ = queue_web
+    candidate = event_row(1)
+    http.candidates = [candidate]
+    assert action(client).status_code == 303
+    nid = fingerprint(candidate["urlLink"])[:24]
+    snapshot = connection.scalar(
+        sa.select(m.notice_registry.c.snapshot_id).where(
+            m.notice_registry.c.notice_id == nid
+        )
+    )
+    assert snapshot is not None
+    activities = list(connection.execute(sa.select(m.activities)).mappings())
+    monkeypatch.setattr(
+        module,
+        "database_tracking",
+        lambda *args: ({}, {candidate["urlLink"]: [{"track": True}]}),
+    )
+    http.responses[candidate["urlLink"]] = [reply("gone", 404)]
+    assert action(client).status_code == 303
+    assert action(client, "jobs/" + nid + "/removed").status_code == 303
+    assert (
+        connection.scalar(
+            sa.select(m.source_snapshots.c.id).where(
+                m.source_snapshots.c.id == snapshot
+            )
+        )
+        == snapshot
+    )
+    assert list(connection.execute(sa.select(m.activities)).mappings()) == activities
+    prior = len(http.calls)
+    assert action(client).status_code == 303
+    assert all(urlsplit(c[1]).path == "/main" for c in http.calls[prior:])
+
+
+@pytest.mark.database
+def test_overlapping_checks_only_one_fetches_and_gate_releases(queue_web):
+    client, _, _, http, _ = queue_web
+    http.candidates = [event_row(1)]
+    http.started, http.release = Event(), Event()
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        first = executor.submit(action, client)
+        try:
+            assert http.started.wait(10)
+            count = len(http.calls)
+            other = action(client)
+            assert other.status_code == 409 and "正在處理中" in other.text
+            assert len(http.calls) == count
+        finally:
+            http.release.set()
+        assert first.result(timeout=10).status_code == 303
+    assert action(client, "continue").status_code == 303
+
+
+@pytest.mark.database
+def test_gate_does_not_hold_a_transaction_and_unwinds_on_exception(imported):
+    connection, _, _ = imported
+    with pytest.raises(RuntimeError, match="test body"):
+        with batch_gate(connection.engine) as owner:
+            assert not owner.in_transaction()
+            with pytest.raises(DiscoveryBusy):
+                with batch_gate(connection.engine):
+                    pass
+            raise RuntimeError("test body")
+    with batch_gate(connection.engine) as owner:
+        assert not owner.in_transaction()
+
+
+@pytest.mark.database
+def test_snapshot_related_comparison_matches_node_oracle(imported):
+    connection, backup, _ = imported
+    expected = json.loads(
+        (ROOT / "tests/fixtures/node_related_matches.json").read_text(encoding="utf-8")
+    )
+    entry = backup.json("discovery.json")["entries"][expected["notice_id"]]
+    matches = related_matches(
+        backup.text(entry["snapshot"]), current_activities(connection)
+    )
+    actual = [
+        {
+            "id": b["id"],
+            "text_sha256": hashlib.sha256(b["text"].encode()).hexdigest(),
+            "activities": [a["id"] for a in b["activities"]],
+        }
+        for b in matches
+    ]
+    assert actual == expected["matches"]
+
+
+@pytest.mark.database
+def test_filter_pagination_fixed_queries_private_data_and_read_only(queue_web):
+    client, connection, _, http, app = queue_web
+    http.candidates = [event_row(1)]
+    # Existing private records must remain byte-for-byte unchanged.
+    aid = connection.scalar(sa.select(m.activities.c.id))
+    mid = connection.scalar(
+        sa.select(m.methods.c.id).where(m.methods.c.activity_id == aid)
+    )
+    from app.corrections import append_version
+
+    connection.execute(
+        m.watches.insert().values(
+            id=aid, kind="activity", label="Saved", version="v", seen_version="v"
+        )
+    )
+    append_version(connection, aid, mid, "steps", "save", "Saved", {}, "Method")
+    private_before = [
+        list(connection.execute(sa.select(t)).mappings())
+        for t in (m.watches, m.correction_versions)
+    ]
+    action(client)
+    assert [
+        list(connection.execute(sa.select(t)).mappings())
+        for t in (m.watches, m.correction_versions)
+    ] == private_before
+    statements = []
+
+    def capture(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    sa.event.listen(connection, "before_cursor_execute", capture)
+    try:
+        for count in (0, 65):
+            if count:
+                for index in range(count):
+                    url = f"https://maplestory.beanfun.com/bulletin?bid={1000 + index}"
+                    nid = fingerprint(url)[:24]
+                    connection.execute(
+                        m.notices.insert().values(
+                            id=nid,
+                            url=url,
+                            title="<script>Unsafe</script>",
+                            kind="routine" if index % 2 else "version",
+                        )
+                    )
+                    connection.execute(
+                        m.notice_registry.insert().values(
+                            notice_id=nid,
+                            checked_at=FIXED_NOW,
+                            published_date=(FIXED_NOW - timedelta(days=index)).date(),
+                            attempts=1,
+                            result={"outcome": "unmatched"},
+                        )
+                    )
+                    connection.execute(
+                        m.notice_jobs.insert().values(
+                            notice_id=nid,
+                            run_id=connection.scalar(sa.select(m.discovery_runs.c.id)),
+                            state="failed",
+                            priority=1,
+                            queued_at=FIXED_NOW,
+                            updated_at=FIXED_NOW,
+                            attempts=1,
+                            saved=False,
+                            public_message="<script>Failure</script>",
+                            traceback="<script>Trace</script>",
+                        )
+                    )
+            statements.clear()
+            result = client.get("/discover")
+            assert result.status_code == 200 and len(statements) == 4
+            assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
+            soup = BeautifulSoup(result.text, "html.parser")
+            assert (
+                soup.select_one('.notice-filters [aria-current="page"]')["href"]
+                == "/discover?kind=version"
+            )
+            if count:
+                assert len(soup.select(".notice-entry")) == 30
+                assert not soup.select("script:not([src])")
+                assert "&lt;script&gt;" in result.text
+                second = client.get("/discover?kind=version&page=2")
+                assert (
+                    len(
+                        BeautifulSoup(second.text, "html.parser").select(
+                            ".notice-entry"
+                        )
+                    )
+                    == 4
+                )
+                related = client.get("/discover?kind=routine")
+                assert (
+                    len(
+                        BeautifulSoup(related.text, "html.parser").select(
+                            ".notice-entry"
+                        )
+                    )
+                    == 30
+                )
+        for path in (
+            "check",
+            "continue",
+            "jobs/" + "a" * 24 + "/retry",
+            "jobs/" + "a" * 24 + "/removed",
+        ):
+            assert (
+                client.post(
+                    "/discover/" + path,
+                    data={"action": "x"},
+                    headers={"Sec-Fetch-Site": "cross-site"},
+                ).status_code
+                == 403
+            )
+        app.state.read_only = True
+        statements.clear()
+        assert client.get("/discover").status_code == 404 and statements == []
+        assert action(client).status_code == 403
+        assert action(client, "continue").status_code == 403
+        assert action(client, "jobs/" + "a" * 24 + "/retry").status_code == 403
+        assert action(client, "jobs/" + "a" * 24 + "/removed").status_code == 403
+    finally:
+        sa.event.remove(connection, "before_cursor_execute", capture)

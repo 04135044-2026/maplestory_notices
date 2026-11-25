@@ -14,11 +14,20 @@ from app.discovery import (
     category,
     error_message,
     notice_detail,
-    recent_notices,
     run_import,
 )
 from app.images import official_image_url
 from app.node_backup.html import review_blocks
+from app.notice_jobs import (
+    DiscoveryBusy,
+    MissingJob,
+    batch_gate,
+    check_notices,
+    discovery_view,
+    process_batch,
+    remove_job,
+)
+from app.notice_list import discovery_window
 from app.official_http import announcement_url
 from app.writes import require_private_page, require_write, safe_back, watch_form
 
@@ -30,7 +39,35 @@ def discover_transactions(request: Request):
     return database.engine.begin
 
 
+def discover_gate(request: Request):
+    def gate():
+        engine = request.app.state.database.engine
+        if engine is None:
+            raise HTTPException(503, "尚未設定公告資料庫")
+        return batch_gate(engine)
+
+    return gate
+
+
 def install_discovery(app, templates, clock, connection_dependency):
+    @app.exception_handler(DiscoveryBusy)
+    async def busy_error(request: Request, error):
+        return templates.TemplateResponse(
+            request=request,
+            name="error.html",
+            status_code=409,
+            context={"error_title": "正在處理中", "message": "正在處理中"},
+        )
+
+    @app.exception_handler(MissingJob)
+    async def missing_job(request: Request, error):
+        return templates.TemplateResponse(
+            request=request,
+            name="error.html",
+            status_code=404,
+            context={"error_title": "找不到公告工作", "message": str(error)},
+        )
+
     def need_connection(connection):
         if connection is None:
             raise HTTPException(503, "尚未設定公告資料庫")
@@ -42,7 +79,12 @@ def install_discovery(app, templates, clock, connection_dependency):
             name="discover.html",
             status_code=422 if error else 200,
             context={
-                "entries": recent_notices(need_connection(connection)),
+                **discovery_view(
+                    need_connection(connection),
+                    request.query_params.get("kind", "version"),
+                    request.query_params.get("page", "1"),
+                ),
+                "window": discovery_window(clock()),
                 "error": error,
                 "value": value,
                 "category": category,
@@ -67,6 +109,7 @@ def install_discovery(app, templates, clock, connection_dependency):
         request: Request,
         form: Annotated[dict, Depends(watch_form)],
         transactions: Annotated[object, Depends(discover_transactions)],
+        gate: Annotated[object, Depends(discover_gate)],
     ):
         value = form.get("url", [""])[0]
         try:
@@ -74,7 +117,8 @@ def install_discovery(app, templates, clock, connection_dependency):
         except ValueError as error:
             with transactions() as connection:
                 return listing(request, connection, str(error), value)
-        nid = run_import(transactions, url, app.state.official_http, clock)
+        with gate():
+            nid = run_import(transactions, url, app.state.official_http, clock)
         return RedirectResponse(safe_back("/discover/" + nid), status_code=303)
 
     @app.post("/discover/{nid}/retry", dependencies=[Depends(require_write)])
@@ -82,6 +126,7 @@ def install_discovery(app, templates, clock, connection_dependency):
         nid: str,
         form: Annotated[dict, Depends(watch_form)],
         transactions: Annotated[object, Depends(discover_transactions)],
+        gate: Annotated[object, Depends(discover_gate)],
     ):
         with transactions() as connection:
             url = connection.scalar(
@@ -95,8 +140,47 @@ def install_discovery(app, templates, clock, connection_dependency):
             raise HTTPException(404, "找不到這篇公告")
         # The lookup transaction has ended before fetching anything.
         canonical = announcement_url(url)
-        run_import(transactions, canonical, app.state.official_http, clock)
+        with gate():
+            run_import(transactions, canonical, app.state.official_http, clock)
         return RedirectResponse(safe_back("/discover/" + nid), status_code=303)
+
+    @app.post("/discover/check", dependencies=[Depends(require_write)])
+    def discover_check(
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(discover_transactions)],
+        gate: Annotated[object, Depends(discover_gate)],
+    ):
+        check_notices(transactions, app.state.official_http, clock, gate)
+        return RedirectResponse(safe_back("/discover"), status_code=303)
+
+    @app.post("/discover/continue", dependencies=[Depends(require_write)])
+    def discover_continue(
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(discover_transactions)],
+        gate: Annotated[object, Depends(discover_gate)],
+    ):
+        process_batch(transactions, app.state.official_http, clock, gate)
+        return RedirectResponse(safe_back("/discover"), status_code=303)
+
+    @app.post("/discover/jobs/{nid}/retry", dependencies=[Depends(require_write)])
+    def discover_job_retry(
+        nid: str,
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(discover_transactions)],
+        gate: Annotated[object, Depends(discover_gate)],
+    ):
+        process_batch(transactions, app.state.official_http, clock, gate, retry_id=nid)
+        return RedirectResponse(safe_back("/discover"), status_code=303)
+
+    @app.post("/discover/jobs/{nid}/removed", dependencies=[Depends(require_write)])
+    def discover_removed(
+        nid: str,
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(discover_transactions)],
+        gate: Annotated[object, Depends(discover_gate)],
+    ):
+        remove_job(transactions, nid, clock, gate)
+        return RedirectResponse(safe_back("/discover"), status_code=303)
 
     @app.get(
         "/discover/{nid}",

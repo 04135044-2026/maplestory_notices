@@ -154,7 +154,12 @@ def related_matches(html, activities):
 def current_activities(connection):
     return list(
         connection.execute(
-            select(m.activities, m.activity_versions.c.payload).join(
+            select(
+                m.activities,
+                m.activity_versions.c.payload,
+                m.activity_versions.c.id.label("version_id"),
+            )
+            .join(
                 m.activity_versions,
                 (m.activities.c.id == m.activity_versions.c.activity_id)
                 & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
@@ -167,11 +172,12 @@ def current_activities(connection):
                     == m.activity_versions.c.result_fingerprint
                 ),
             )
+            .order_by(m.activities.c.catalog_order, m.activities.c.id)
         ).mappings()
     )
 
 
-def record_import(connection, url, checked_at, detail, prepared, error):
+def record_import(connection, url, checked_at, detail, prepared, error, candidate=None):
     if connection.engine.url.database not in {"maple_py", "maple_test"}:
         raise ValueError("Official imports only accept maple_py or maple_test")
     if (
@@ -273,6 +279,8 @@ def record_import(connection, url, checked_at, detail, prepared, error):
     )
     if error:
         result["message"] = error["public_message"]
+        if error.get("http_status") is not None:
+            result["http_status"] = error["http_status"]
     if not error:
         rows, _ = prepared
         activities = current_activities(connection)
@@ -337,7 +345,11 @@ def record_import(connection, url, checked_at, detail, prepared, error):
             result["outcome"] = "related" if result["matches"] else "unmatched"
         write_rows(connection, rows)
     attempts = (old["attempts"] or 0) + 1 if old else 1
-    publication = published_date(detail.get("date")) if detail else None
+    publication = (
+        published_date(detail.get("date"))
+        if detail
+        else published_date((candidate or {}).get("date"))
+    )
     values = {
         "notice_id": nid,
         "checked_at": checked_at,
@@ -387,28 +399,39 @@ def capture_failure(cause):
         "error_message": str(root),
         "traceback": traceback.format_exc(),
         "public_message": message,
+        "http_status": getattr(cause, "status", None),
     }
 
 
-def run_import(transactions, url, http, clock):
+def run_import(transactions, url, http, clock, candidate=None):
     checked_at = clock()
     detail = prepared = error = None
     try:
         detail = fetch_announcement(url, http)
+        if candidate:
+            detail = {
+                **detail,
+                "title": candidate.get("title") or detail["title"],
+                "date": candidate.get("date") or detail.get("date"),
+            }
         prepared = prepare_notice(url, detail, checked_at)
     except Exception as cause:
         logger.exception("Official notice fetch/preparation failed")
         error = capture_failure(cause)
     try:
         with transactions() as connection:
-            return record_import(connection, url, checked_at, detail, prepared, error)
+            return record_import(
+                connection, url, checked_at, detail, prepared, error, candidate
+            )
     except Exception as cause:
         logger.exception("Official notice persistence failed")
         if error:
             raise
         error = capture_failure(cause)
         with transactions() as connection:
-            return record_import(connection, url, checked_at, detail, None, error)
+            return record_import(
+                connection, url, checked_at, detail, None, error, candidate
+            )
 
 
 def recent_notices(connection):

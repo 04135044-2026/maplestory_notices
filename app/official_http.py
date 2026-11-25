@@ -22,7 +22,9 @@ class OfficialFormatError(ValueError):
 
 
 class OfficialHTTPError(RuntimeError):
-    pass
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def checked_url(value):
@@ -126,43 +128,60 @@ class OfficialHTTP:
             connection.close()
 
 
-def fetch_announcement(url, http):
-    url = announcement_url(url)
+def request_official(http, method, target, **kwargs):
+    checked_url(target)
+    reply = http.request(method, target, **kwargs)
+    if not 200 <= reply.status < 300:
+        raise OfficialHTTPError(f"官網回應 HTTP {reply.status}。", status=reply.status)
+    if len(reply.body) > MAX_BYTES:
+        raise OfficialHTTPError("官網回應超過 5 MB 上限。")
+    return reply
 
-    def request(method, target, **kwargs):
-        checked_url(target)
-        reply = http.request(method, target, **kwargs)
-        if not 200 <= reply.status < 300:
-            raise OfficialHTTPError(f"官網回應 HTTP {reply.status}。")
-        if len(reply.body) > MAX_BYTES:
-            raise OfficialHTTPError("官網回應超過 5 MB 上限。")
-        return reply
 
-    parsed = urlsplit(url)
-    if parsed.hostname == "maplestory.beanfun.com":
-        bid = dict(parse_qsl(parsed.query))["bid"]
-        session = request("GET", url)
-        soup = BeautifulSoup(session.body.decode("utf-8", errors="replace"), "html5lib")
-        token = soup.select_one('input[name="__RequestVerificationToken"]')
-        cookie = "; ".join(
-            value.split(";", 1)[0]
-            for key, value in session.headers
-            if key.lower() == "set-cookie"
-        )
-        if not token or not token.get("value") or not cookie:
-            raise OfficialFormatError("官網公告表單格式已變更。")
-        reply = request(
+def official_session(http, path):
+    session = request_official(http, "GET", ORIGIN + path)
+    soup = BeautifulSoup(session.body.decode("utf-8", errors="replace"), "html5lib")
+    token = soup.select_one('input[name="__RequestVerificationToken"]')
+    cookie = "; ".join(
+        value.split(";", 1)[0]
+        for key, value in session.headers
+        if key.lower() == "set-cookie"
+    )
+    if not token or not token.get("value") or not cookie:
+        raise OfficialFormatError("官網公告表單格式已變更。")
+
+    def post(handler, params):
+        reply = request_official(
+            http,
             "POST",
-            ORIGIN + "/bulletin?handler=BulletinDetail",
+            ORIGIN + handler,
             headers={
                 "Cookie": cookie,
                 "X-CSRF-TOKEN": token["value"],
                 "Content-Type": "application/x-www-form-urlencoded",
             },
-            data=urlencode({"Bid": bid}).encode(),
+            data=urlencode(params).encode(),
         )
         try:
-            table = json.loads(reply.body)["data"]["myDataSet"]["table"]
+            result = json.loads(reply.body)["data"]["myDataSet"]
+            if not isinstance(result, dict):
+                raise ValueError("Official dataset must be an object")
+            return result
+        except (ValueError, KeyError, TypeError) as cause:
+            raise OfficialFormatError("官網公告回應格式已變更。") from cause
+
+    return post
+
+
+def fetch_announcement(url, http):
+    url = announcement_url(url)
+    parsed = urlsplit(url)
+    if parsed.hostname == "maplestory.beanfun.com":
+        bid = dict(parse_qsl(parsed.query))["bid"]
+        post = official_session(http, "/bulletin?bid=" + bid)
+        result = post("/bulletin?handler=BulletinDetail", {"Bid": bid})
+        try:
+            table = result["table"]
             title, content = table["title"], table["content"]
             if (
                 not isinstance(title, str)
@@ -182,7 +201,7 @@ def fetch_announcement(url, http):
             "date": table.get("startDate"),
             "html": '<article class="bulletin_main">' + content + "</article>",
         }
-    reply = request("GET", url)
+    reply = request_official(http, "GET", url)
     html = reply.body.decode("utf-8", errors="replace")
     soup = BeautifulSoup(html, "html5lib")
     if not soup.body or (

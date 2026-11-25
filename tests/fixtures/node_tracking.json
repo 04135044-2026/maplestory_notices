@@ -1,0 +1,377 @@
+[
+  {
+    "id": "beanfun-19129-5784af3edacaf7a2c9f3",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-19129-88cbd9d95714232e5439",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-19129-4a6f04a4b49fda398897",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-19129-20c0d31db4c9eb42259c",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-19129-7860ae607cd928666701",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-19129-e1e1a9327f91f08ef749",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-19129-03aa51885948963ca28f",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-19129-cb1ecbc8e68fc4badde8",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-19129-100c3de3d52bb33798df",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-19129-db4c1035142a07cd914f",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-19129-76deb2c0142a49a6f358",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "manual-7c98eaf8673a9121316c",
+    "track": true,
+    "reason": "領獎期限尚未結束"
+  },
+  {
+    "id": "manual-39649a620a389e83f4d6",
+    "track": true,
+    "reason": "最後期限結束未滿 30 天"
+  },
+  {
+    "id": "manual-c2eb220d6ad72c9cdb58",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "manual-bdb89407d35fa88ba85f",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "manual-536f6ac7832a3dda7aee",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "agent-c206bf909997ea0c51d26569",
+    "track": true,
+    "reason": "常駐活動"
+  },
+  {
+    "id": "agent-203ebf2181e519b97a55b6d2",
+    "track": true,
+    "reason": "常駐活動"
+  },
+  {
+    "id": "beanfun-event-8e85a9e387f23aa9cc21",
+    "track": true,
+    "reason": "最後期限結束未滿 30 天"
+  },
+  {
+    "id": "beanfun-event-63079d60576ed86b21eb",
+    "track": true,
+    "reason": "最後期限結束未滿 30 天"
+  },
+  {
+    "id": "beanfun-event-9cbf944896b98a0db237",
+    "track": true,
+    "reason": "參加期限尚未結束"
+  },
+  {
+    "id": "beanfun-event-eab149f84d35f7f01c10",
+    "track": true,
+    "reason": "最後期限結束未滿 30 天"
+  },
+  {
+    "id": "beanfun-event-6ec6439f41a1f38796be",
+    "track": true,
+    "reason": "最後期限結束未滿 30 天"
+  },
+  {
+    "id": "beanfun-event-8d358bb06423f242337b",
+    "track": true,
+    "reason": "最後期限結束未滿 30 天"
+  },
+  {
+    "id": "agent-868f1d16cda82af98f9c7ddc",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-3a865c172210153cfed70c32",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-120109db975beaf12f08e36c",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-9fdf4bfadb0c10481bc5a5aa",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-55becdddcbd62b666c285204",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-4e9c2459d10020d118b9d619",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-720b59c87002eb9a0d7257ef",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-e341882d06aa0af34230c8ba",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-6f485cbb53b283c137c42ef2",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-6342a639216011de123c4eeb",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-8256bc80bc29beb2bf9a901f",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-6e6281f58dc81eadc70fc854",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-c1dfa679f7e1f6c1778e4faf",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-3ced2dd2037a26f74c4dc361",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-b035f29395eee5526c153672",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-7002d0e647dd716d573091e2",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-82be75ee09bb7467ed123a74",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-030d22f1dc8124a0e3e3ada5",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-67f3741ce487f38e65a47ff0",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-8d7ce099d2a04b7baa0c2d49",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-659c6e2f2f531b0c705d45ed",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-aa69da34247e230575c4d3dc",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-6b124ae267d71979c0ddf6d5",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-3043716cf2c3b8db90aae318",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-d4201566a628facabfb924a8",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-aee5618999ecf576f82469c7",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-b61d6b8ee6b54005699fcdbc",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-3eff4203f786fccf025414a8",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-c665503b04de8d9d5d3261cc",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-67798d37bb0b992b444477de",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-7b0444d5467667e5fee98973",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-08d0dee94b5ede5ec4e5e3c5",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-c58d6e534ec1b95ea6deb92d",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-e41e6d8a73d8be72cee52285",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-f2ebfca918373ea69e66a172",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-2ae4e83ca1c9959e2f966024",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-12a82dfc136fa3acb5e56013",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "beanfun-event-c1d76032d18ca381e0fe",
+    "track": false,
+    "reason": "最後期限已滿 30 天"
+  },
+  {
+    "id": "beanfun-event-92ba6e04bbcb2e5d205c",
+    "track": false,
+    "reason": "最後期限已滿 30 天"
+  },
+  {
+    "id": "beanfun-event-355739415e43daa0e767",
+    "track": false,
+    "reason": "最後期限已滿 30 天"
+  },
+  {
+    "id": "beanfun-event-16592b247d167bdfb929",
+    "track": false,
+    "reason": "最後期限已滿 30 天"
+  },
+  {
+    "id": "beanfun-event-ae4e15d80b41620077ed",
+    "track": false,
+    "reason": "最後期限已滿 30 天"
+  },
+  {
+    "id": "beanfun-event-7a11ff4a0ebe1745ba39",
+    "track": false,
+    "reason": "最後期限已滿 30 天"
+  },
+  {
+    "id": "beanfun-event-cb1bbdbe617ad634b6bd",
+    "track": false,
+    "reason": "最後期限已滿 30 天"
+  },
+  {
+    "id": "beanfun-event-621527f945355968ca2b",
+    "track": false,
+    "reason": "最後期限已滿 30 天"
+  },
+  {
+    "id": "beanfun-event-0af3dcb9b7fce17a6498",
+    "track": false,
+    "reason": "最後期限已滿 30 天"
+  },
+  {
+    "id": "agent-bf0801049a086a62cf6a4122",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-ca637c5386c81a2c06419dd1",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-c6243ba945c4124ab2da6e35",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-09164c8004d799927af068cb",
+    "track": true,
+    "reason": "期限待確認"
+  },
+  {
+    "id": "agent-a51becd7329971ef90911c6f",
+    "track": true,
+    "reason": "期限待確認"
+  }
+]

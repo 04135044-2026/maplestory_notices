@@ -2,13 +2,24 @@
 {% block title %}公告 · 新楓之谷公告懶人包{% endblock %}
 {% block content %}
 <h1>公告</h1>
+<section><h2>檢查官方公告</h2><p>最近 90 天（{{ window.start }} – {{ window.end }}，台北時間）</p>
+<form method="post" action="/discover/check"><input type="hidden" name="action" value="check"><button>檢查官方公告</button></form>
+{% if run %}<p>上次檢查：{{ run.checked_at }} · 讀取 {{ run.pages }} 頁 · 範圍內 {{ run.candidate_count }} 篇 · 新增或更新 {{ run.changed_count }} 篇 · 保存 {{ run.saved_count }} 篇</p>
+{% if run.error_type %}<p role="alert">列表檢查未完成：{{ run.public_message }}</p><details><summary>技術細節</summary><p>{{ run.error_type }}</p><pre>{{ run.error_message }}</pre><pre>{{ run.traceback }}</pre></details>{% endif %}{% endif %}</section>
 <section><h2>匯入單篇公告</h2>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="/discover"><label class="search-field">官方網址<input type="url" name="url" value="{{ value }}" required maxlength="4096"></label><button>匯入</button></form>
 <p>支援 HTTPS 官方公告（maplestory.beanfun.com/bulletin?bid=數字）、maplestory-event.beanfun.com 與 beanfun-event.beanfun.com 的 EventAD 活動專頁（eventAdId=數字），以及 maplestory-event.beanfun.com/Event/E########/Index。</p>
 </section>
-<!-- Reserve this position for candidate discovery controls and the candidate list. -->
-<section><h2>最近匯入的公告</h2>
+{% if pending_count or failures %}<section class="notice-work"><h2>待處理</h2>
+{% if pending_count %}<p>還有 {{ pending_count }} 篇待抓取</p><form method="post" action="/discover/continue"><input type="hidden" name="action" value="continue"><button>繼續處理下一批</button></form>{% endif %}
+{% for job in failures %}<article class="notice-failure"><h3>{{ job.title }}</h3><p>{{ job.public_message }} · 嘗試 {{ job.attempts }} 次</p><p><a href="/discover/{{ job.notice_id }}">詳情頁</a></p>
+<form method="post" action="/discover/jobs/{{ job.notice_id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form>
+<form method="post" action="/discover/jobs/{{ job.notice_id }}/removed"><input type="hidden" name="action" value="removed"><button>標記已下架</button></form>
+<details><summary>技術細節</summary><p>{{ job.error_type }}</p><pre>{{ job.error_message }}</pre><pre>{{ job.traceback }}</pre></details></article>{% endfor %}</section>{% endif %}
+<section><h2>已保存的公告</h2>
+<nav class="notice-filters" aria-label="公告分類">{% for key, label in [('version', '版本公告'), ('related', '相關異動'), ('routine', '例行維護'), ('all', '全部')] %}<a href="/discover?kind={{ key }}"{% if kind == key %} aria-current="page"{% endif %}>{{ label }}{% if key != 'all' %} {{ counts.get(key, 0) }}{% endif %}</a> {% endfor %}</nav>
 {% for entry in entries %}<article class="notice-entry"><p>{{ entry.published_date or entry.checked_at.date() }} · <span class="badge">{{ category(entry.url, entry.kind) }}</span></p><h3><a href="/discover/{{ entry.id }}">{{ entry.title }}</a></h3><p>{% if entry.result.outcome == 'split' %}拆出 {{ entry.result.activities|length }} 個活動{% else %}{{ outcomes[entry.result.outcome] }}{% endif %}</p><p>最後檢查：{{ entry.checked_at }}</p></article>
-{% else %}<p>尚未匯入公告。</p>{% endfor %}</section>
+{% else %}<p>這個分類尚無公告。</p>{% endfor %}
+<nav aria-label="公告分頁">{% if page > 1 %}<a href="/discover?kind={{ kind }}&amp;page={{ page - 1 }}">上一頁</a> · {% endif %}第 {{ page }} / {{ pages }} 頁{% if page < pages %} · <a href="/discover?kind={{ kind }}&amp;page={{ page + 1 }}">下一頁</a>{% endif %}</nav></section>
 {% endblock %}

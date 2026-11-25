@@ -79,6 +79,52 @@ notice_imports = sa.Table(
     sa.CheckConstraint("attempt > 0", name="positive_attempt"),
 )
 
+discovery_runs = sa.Table(
+    "discovery_runs",
+    metadata,
+    sa.Column("id", sa.BigInteger, sa.Identity(), primary_key=True),
+    sa.Column("checked_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("start_date", sa.Date, nullable=False),
+    sa.Column("end_date", sa.Date, nullable=False),
+    *[
+        sa.Column(name, sa.Integer, nullable=False)
+        for name in (
+            "pages",
+            "candidate_count",
+            "selected_count",
+            "saved_count",
+            "changed_count",
+        )
+    ],
+    *[
+        sa.Column(name, sa.Text)
+        for name in ("error_type", "error_message", "traceback", "public_message")
+    ],
+)
+
+notice_jobs = sa.Table(
+    "notice_jobs",
+    metadata,
+    identifier("notice_id", primary_key=True),
+    sa.Column("run_id", sa.BigInteger, nullable=False),
+    sa.Column("published_date", sa.Date),
+    sa.Column("state", sa.Text, nullable=False),
+    sa.Column("priority", sa.Integer, nullable=False),
+    sa.Column("queued_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("attempts", sa.Integer, nullable=False),
+    sa.Column("saved", sa.Boolean, nullable=False),
+    *[
+        sa.Column(name, sa.Text)
+        for name in ("error_type", "error_message", "traceback", "public_message")
+    ],
+    sa.ForeignKeyConstraint(["notice_id"], ["notices.id"]),
+    sa.ForeignKeyConstraint(["run_id"], ["discovery_runs.id"]),
+    sa.CheckConstraint("state IN ('pending','done','failed','removed')", name="state"),
+    sa.CheckConstraint("attempts >= 0", name="attempts"),
+    sa.Index("ix_notice_jobs_work", "state", "priority", "queued_at", "notice_id"),
+)
+
 activities = sa.Table(
     "activities",
     metadata,

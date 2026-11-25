@@ -18,12 +18,13 @@ from test_official_http import FakeHTTP, bulletin, reply
 from app import models as m
 from app.corrections import append_version
 from app.db import Database
-from app.discover_routes import discover_transactions
+from app.discover_routes import discover_gate, discover_transactions
 from app.discovery import prepare_notice
 from app.import_node import import_backup
 from app.main import create_app, search_connection
 from app.node_backup.catalog import load_catalog
 from app.node_backup.html import OFFICIAL, fingerprint
+from app.notice_jobs import batch_gate
 from app.periods import FIXED_NOW
 from app.watch import current_targets, saved_watches, watch_view
 
@@ -62,6 +63,9 @@ def web(imported, settings):
     )
     app.dependency_overrides[search_connection] = lambda: connection
     app.dependency_overrides[discover_transactions] = lambda: transaction
+    app.dependency_overrides[discover_gate] = lambda: (
+        lambda: batch_gate(connection.engine)
+    )
     with TestClient(app) as client:
         yield client, connection, backup, fake, app
 
@@ -531,7 +535,7 @@ def test_fixed_select_counts_and_recent_limit(web):
                         )
                     )
             for path, expected in (
-                ("/discover", 1),
+                ("/discover?kind=all", 4),
                 (response.headers["location"], 3),
                 (response.headers["location"] + "/original", 1),
             ):
@@ -541,7 +545,7 @@ def test_fixed_select_counts_and_recent_limit(web):
                 assert len(statements) == expected and all(
                     s.lstrip().upper().startswith("SELECT") for s in statements
                 )
-                if path == "/discover":
+                if path == "/discover?kind=all":
                     entries = BeautifulSoup(page.text, "html.parser").select(
                         ".notice-entry"
                     )
