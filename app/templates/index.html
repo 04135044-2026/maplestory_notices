@@ -18,10 +18,11 @@
 {% else %}<p role="status">共 {{ results|length }} 筆結果，包含已結束的活動。</p>
 <div class="results">
 {% for row in results %}
-  <div class="result-with-watch">
+  {% set card_controls = row.reward and row.watch is defined and (not read_only or row.watch.changed) %}
+  <div class="result-with-watch{% if card_controls %} has-watch-controls{% endif %}">
   <a class="result-card" href="{{ row.url }}" aria-labelledby="result-title-{{ loop.index }}">
   <article{% if row.state == '已結束' %} class="ended"{% endif %}>
-    <div class="card-slot"><span class="badge">{{ row.kind|replace('reward', '獎勵')|replace('method', '獎勵取得方法')|replace('activity', '活動') }}</span>{% if row.needs_reanalysis %} <span class="needs-review" title="需重新整理">需重新整理</span>{% endif %}</div>
+    <div class="card-slot card-kind"><span class="badge">{{ row.kind|replace('reward', '獎勵')|replace('method', '獎勵取得方法')|replace('activity', '活動') }}</span>{% if row.needs_reanalysis %} <span class="needs-review" title="需重新整理">需重新整理</span>{% endif %}</div>
     {% set title_text %}{% if row.reward %}{{ row.reward.name }}{% if row.reward.quantity %} ×{{ row.reward.quantity }}{% endif %}{% else %}{{ row.method_title or row.activity_title }}{% endif %}{% endset %}
     <h2 class="card-slot card-title" id="result-title-{{ loop.index }}" title="{{ title_text }}">{{ title_text }}</h2>
     {% set context_text = reward_context(row) if row.reward else '' %}
@@ -34,7 +35,7 @@
     <p class="source card-slot" title="來源 · {{ row.source_title }}">來源 · {{ row.source_title }}</p>
   </article>
   </a>
-  {% if row.reward and row.watch is defined %}{{ watch_controls(row.watch, request.url.path ~ ("?" ~ request.url.query if request.url.query else ""), read_only) }}{% endif %}
+  {% if card_controls %}<div class="card-watch-controls">{{ watch_controls(row.watch, request.url.path ~ ("?" ~ request.url.query if request.url.query else ""), read_only, compact=true) }}</div>{% endif %}
   </div>
 {% endfor %}
 </div>

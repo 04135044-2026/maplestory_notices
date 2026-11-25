@@ -25,8 +25,8 @@
 {% if source %}<details class="evidence" data-source-id="{{ source.source_id }}"><summary>核對原文</summary>{{ original(source) }}</details>{% endif %}
 {%- endmacro %}
 
-{% macro watch_controls(watch, back, read_only) -%}
-{% if watch.changed %}<p role="status">關注項目的來源已更新</p>{% endif %}
+{% macro watch_controls(watch, back, read_only, compact=false) -%}
+{% if watch.changed %}<p role="status"{% if compact %} title="關注項目的來源已更新" aria-label="關注項目的來源已更新"{% endif %}>{{ '來源已更新' if compact else '關注項目的來源已更新' }}</p>{% endif %}
 {% if not read_only %}
 <form method="post" action="/watch" class="watch-form"><input type="hidden" name="id" value="{{ watch.id }}"><input type="hidden" name="back" value="{{ back }}"><button>{{ '取消關注' if watch.saved else '關注獎勵' if watch.kind == 'reward' else '關注活動' }}</button></form>
 {% if watch.changed %}<form method="post" action="/watch/seen"><input type="hidden" name="id" value="{{ watch.id }}"><input type="hidden" name="back" value="{{ back }}"><button>已看過</button></form>{% endif %}
