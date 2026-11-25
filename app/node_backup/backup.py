@@ -87,6 +87,11 @@ class Backup:
                     "pending-codex-batch.json",
                 } and not isinstance(value, dict):
                     raise ValueError(f"Saved JSON must be an object: {name}")
+        for record in self._json.get("watches.json", {}).values():
+            if not isinstance(record, dict) or not all(
+                isinstance(record.get(key), str) for key in ("label", "version")
+            ):
+                raise ValueError("Invalid watches.json record")
         self._check_references(self._json)
 
     def _check_references(self, value):

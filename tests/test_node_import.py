@@ -491,7 +491,7 @@ def test_migration_and_replay_restore_legacy_periods_without_duplicate_rows(impo
     with pytest.raises(ValueError, match="Replay the Node backup"):
         database_state(connection, method["activity_id"], FIXED_NOW, method["id"])
     replayed = import_backup(connection, backup)
-    assert replayed["import_revision"] == 6
+    assert replayed["import_revision"] == 7
     assert {
         t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
         for t in m.metadata.sorted_tables
@@ -809,9 +809,9 @@ def test_images_and_omitted_second_layer_are_accounted_for(imported):
         assert omitted[name]["unit"] == "object"
         assert omitted[name]["fields"] == fields
     assert omitted["pending-codex-batch.json"]["records"] == 0
-    assert omitted["watches.json"] == {"present": False, "records": 0}
+    assert "watches.json" not in omitted
+    assert report["watches"] == {"added": 0, "skipped": 0}
     assert report["theme"]["present"] is False
     assert (
-        "watches" not in m.metadata.tables
-        and "calendar_exports" not in m.metadata.tables
+        "watches" in m.metadata.tables and "calendar_exports" not in m.metadata.tables
     )

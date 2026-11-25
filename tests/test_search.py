@@ -279,6 +279,8 @@ def test_oversized_query_does_not_access_database(settings, monkeypatch):
 
 
 def seed_search_case(connection, suffix, title, method_title, periods, rewards):
+    from app.watch import watch_key
+
     aid, mid, sid, vid = (
         "search-case-" + suffix + ending
         for ending in ("", "-method", "-snapshot", "-version")
@@ -319,6 +321,25 @@ def seed_search_case(connection, suffix, title, method_title, periods, rewards):
             source_fingerprint=source_fp,
             result_fingerprint=result_fp,
             payload={"method_ids": [mid], "page_title": "驗收公告"},
+            watch_context=[
+                {
+                    "id": aid,
+                    "kind": "activity",
+                    "label": title,
+                    "version": source_fp,
+                    "url": "/activities/" + aid,
+                },
+                *[
+                    {
+                        "id": watch_key(aid, mid, r["name"], r.get("group")),
+                        "kind": "reward",
+                        "label": r["name"],
+                        "version": source_fp,
+                        "url": "/activities/" + aid + "#" + mid,
+                    }
+                    for r in rewards
+                ],
+            ],
         )
     )
     connection.execute(

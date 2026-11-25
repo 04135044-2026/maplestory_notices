@@ -4,12 +4,13 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import parse_qs
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -22,6 +23,8 @@ from app.notes import activity_note
 from app.overview import present_overview, reward_context
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
+from app.watch import current_targets, saved_watches, watch_view
+from app.writes import require_write, safe_back
 
 logger = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -38,6 +41,9 @@ def valid_span(value):
 
 
 templates.env.tests["valid_span"] = valid_span
+templates.context_processors.append(
+    lambda request: {"read_only": request.app.state.read_only}
+)
 
 
 def search_connection(request: Request, q: Annotated[str, Query(max_length=500)] = ""):
@@ -84,6 +90,8 @@ def create_app(
 
     app = FastAPI(title="Maple Python", lifespan=lifespan)
     app.state.database = database
+    app.state.read_only = settings.maple_py_read_only
+
     clock = clock or (lambda: datetime.now(UTC))
 
     def error_response(request, status_code, detail, headers=None):
@@ -131,6 +139,74 @@ def create_app(
         if note is None:
             raise HTTPException(404, "找不到這個活動")
         return note
+
+    def watch_data(connection):
+        if connection is None:
+            raise HTTPException(503, "尚未設定活動資料庫")
+        try:
+            return current_targets(connection), saved_watches(connection)
+        except ValueError:
+            raise HTTPException(503, "請重新匯入備份以準備關注資料") from None
+
+    @app.get("/watch", response_class=HTMLResponse)
+    def watch_page(
+        request: Request,
+        connection: Annotated[Connection | None, Depends(search_connection)],
+    ):
+        targets, saved = watch_data(connection)
+        rows = [
+            watch_view(targets[key], saved)
+            if key in targets
+            else {**record, "saved": True, "changed": False, "url": None}
+            for key, record in saved.items()
+        ]
+        return templates.TemplateResponse(
+            request=request, name="watch.html", context={"watches": rows}
+        )
+
+    @app.post("/watch", dependencies=[Depends(require_write)])
+    @app.post("/watch/seen", dependencies=[Depends(require_write)])
+    async def watch_write(
+        request: Request,
+        connection: Annotated[Connection | None, Depends(search_connection)],
+    ):
+        if connection is None:
+            raise HTTPException(503, "尚未設定活動資料庫")
+        if (
+            request.headers.get("content-type", "").split(";")[0]
+            != "application/x-www-form-urlencoded"
+        ):
+            raise HTTPException(415, "請使用 POST 表單")
+        body = await request.body()
+        if len(body) > 16384:
+            raise HTTPException(413, "表單過大")
+        form = parse_qs(body.decode("utf-8", errors="replace"))
+        key = form.get("id", [""])[0]
+        # The same lock serializes imports and user writes until commit.
+        connection.execute(text("SELECT pg_advisory_xact_lock(160012)"))
+        targets, saved = watch_data(connection)
+        if request.url.path.endswith("/seen"):
+            if key not in saved or key not in targets:
+                raise HTTPException(404, "找不到可關注的項目")
+            connection.execute(
+                m.watches.update()
+                .where(m.watches.c.id == key)
+                .values(seen_version=targets[key]["version"])
+            )
+        elif key in saved:
+            connection.execute(m.watches.delete().where(m.watches.c.id == key))
+        elif key in targets:
+            target = targets[key]
+            connection.execute(
+                m.watches.insert().values(
+                    **{k: target[k] for k in ("id", "kind", "label", "version")},
+                    seen_version=target["version"],
+                )
+            )
+        else:
+            raise HTTPException(404, "找不到可關注的項目")
+        connection.commit()
+        return RedirectResponse(safe_back(form.get("back", [""])[0]), status_code=303)
 
     @app.get("/api/activities/{activity_id}")
     def note_api(
@@ -181,13 +257,24 @@ def create_app(
         activity_id: str,
         connection: Annotated[Connection | None, Depends(search_connection)],
     ):
+        note = note_result(connection, activity_id, for_display=True)
+        targets, saved = watch_data(connection)
         return templates.TemplateResponse(
             request=request,
             name="activity.html",
-            context={"note": note_result(connection, activity_id, for_display=True)},
+            context={"note": note, "watch": watch_view(targets[activity_id], saved)},
         )
 
-    def results(connection, q, status, reward_type, *, for_display=False, now=None):
+    def results(
+        connection,
+        q,
+        status,
+        reward_type,
+        *,
+        for_display=False,
+        now=None,
+        watched=False,
+    ):
         if connection is None:
             raise HTTPException(503, "尚未設定搜尋資料庫")
         try:
@@ -198,6 +285,7 @@ def create_app(
                 reward_type,
                 now=now if now is not None else clock(),
                 for_display=for_display,
+                watched=watched,
             )
         except ValueError:
             logger.exception("Search data is not ready")
@@ -209,8 +297,9 @@ def create_app(
         q: Annotated[str, Query(max_length=500)] = "",
         status: str = "",
         type: str = "",
+        watched: str = "",
     ):
-        rows = results(connection, q, status, type)
+        rows = results(connection, q, status, type, watched=watched == "1")
         return {
             "query": trim_query(q),
             "status": status if status in STATUSES else "",
@@ -239,10 +328,19 @@ def create_app(
         q: Annotated[str, Query(max_length=500)] = "",
         status: str = "",
         type: str = "",
+        watched: str = "",
     ):
         now = clock()
         rows = (
-            results(connection, q, status, type, for_display=True, now=now)
+            results(
+                connection,
+                q,
+                status,
+                type,
+                for_display=True,
+                now=now,
+                watched=watched == "1",
+            )
             if connection is not None
             else []
         )
@@ -258,7 +356,10 @@ def create_app(
                 "reward_types": REWARD_TYPES,
                 "configured": connection is not None,
                 "reward_context": reward_context,
-                "overview": present_overview(rows, q, type, status=status, now=now),
+                "overview": None
+                if watched == "1"
+                else present_overview(rows, q, type, status=status, now=now),
+                "watched": watched == "1",
             },
         )
 

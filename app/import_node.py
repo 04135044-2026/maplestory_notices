@@ -15,6 +15,35 @@ from app.node_backup.backup import Backup
 from app.node_backup.prepare import IMPORT_REVISION, prepare
 
 
+def import_watches(connection, backup):
+    """Replay user records independently of the source-import fast path."""
+    from app.watch import current_targets
+
+    incoming = backup.json("watches.json", {})
+    targets = current_targets(connection) if incoming else {}
+    added = 0
+    for key, record in incoming.items():
+        kind = (
+            targets[key]["kind"]
+            if key in targets
+            else ("reward" if len(key) == 64 else "activity")
+        )
+        inserted = connection.execute(
+            insert(m.watches)
+            .values(
+                id=key,
+                kind=kind,
+                label=record["label"],
+                version=record["version"],
+                seen_version=record["version"],
+            )
+            .on_conflict_do_nothing()
+            .returning(m.watches.c.id)
+        ).scalar_one_or_none()
+        added += int(inserted is not None)
+    return {"added": added, "skipped": len(incoming) - added}
+
+
 def import_backup(connection, backup):
     """Import or replay a backup, selecting its activity versions as current.
 
@@ -37,7 +66,10 @@ def import_backup(connection, backup):
         )
     ).scalar_one_or_none()
     if previous is not None and previous.get("import_revision", 1) >= IMPORT_REVISION:
-        return previous
+        return {
+            **previous,
+            "watches": import_watches(connection, backup),
+        }
     rows, report = prepare(backup)
     mutable = {"notices", "activities", "methods", "import_batches"}
     for table in m.metadata.sorted_tables:
@@ -69,6 +101,9 @@ def import_backup(connection, backup):
                     set_={
                         "note_context": func.coalesce(
                             table.c.note_context, statement.excluded.note_context
+                        ),
+                        "watch_context": func.coalesce(
+                            table.c.watch_context, statement.excluded.watch_context
                         ),
                         "image_context": func.coalesce(
                             table.c.image_context, statement.excluded.image_context
@@ -113,6 +148,12 @@ def import_backup(connection, backup):
             activity["source_fingerprint"],
             activity["result_fingerprint"],
         )
+    report["watches"] = import_watches(connection, backup)
+    connection.execute(
+        m.import_batches.update()
+        .where(m.import_batches.c.sha256 == backup.sha256)
+        .values(report=report)
+    )
     return report
 
 

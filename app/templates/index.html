@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components.html" import state_badge %}
+{% from "components.html" import state_badge, watch_controls %}
 {% block title %}活動與獎勵 · 新楓之谷公告懶人包{% endblock %}
 {% block content %}
 <h1>活動與獎勵</h1>
@@ -7,7 +7,8 @@
   <label class="search-field">搜尋獎勵或活動<input name="q" value="{{ query }}" maxlength="500" placeholder="例如：椅子、加速器、商店"></label>
   <label>活動狀態<select name="status"><option value="">全部狀態</option>{% for value in statuses %}<option{% if status == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
   <label>獎勵類型<select name="type"><option value="">全部類型</option>{% for value in reward_types %}<option{% if type == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
-  <button>搜尋名稱</button>{% if query or status or type %}<a href="/">清除篩選</a>{% endif %}
+  {% if not read_only %}<label><input type="checkbox" name="watched" value="1"{% if watched %} checked{% endif %}>只看關注</label>{% endif %}
+  <button>搜尋名稱</button>{% if query or status or type or watched %}<a href="/">清除篩選</a>{% endif %}
 </form>
 {% if not configured %}<p role="status">尚未設定搜尋資料庫。</p>
 {% elif not results %}<p role="status">找不到符合的活動、獎勵取得方法或獎勵。</p>
@@ -17,6 +18,7 @@
 {% else %}<p role="status">共 {{ results|length }} 筆結果，包含已結束的活動。</p>
 <div class="results">
 {% for row in results %}
+  <div class="result-with-watch">
   <a class="result-card" href="{{ row.url }}" aria-labelledby="result-title-{{ loop.index }}">
   <article{% if row.state == '已結束' %} class="ended"{% endif %}>
     <div class="card-slot"><span class="badge">{{ row.kind|replace('reward', '獎勵')|replace('method', '獎勵取得方法')|replace('activity', '活動') }}</span>{% if row.needs_reanalysis %} <span class="needs-review" title="需重新整理">需重新整理</span>{% endif %}</div>
@@ -32,6 +34,8 @@
     <p class="source card-slot" title="來源 · {{ row.source_title }}">來源 · {{ row.source_title }}</p>
   </article>
   </a>
+  {% if row.reward and row.watch is defined %}{{ watch_controls(row.watch, request.url.path ~ ("?" ~ request.url.query if request.url.query else ""), read_only) }}{% endif %}
+  </div>
 {% endfor %}
 </div>
 {% endif %}

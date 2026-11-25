@@ -8,7 +8,7 @@ Node 版本保留於 `legacy/`，Python 改寫使用根目錄；改寫前的純 
 
 ## Python 版（開發中）
 
-使用 Python 3.12、uv、FastAPI、Jinja2、同步 SQLAlchemy 2.x 與 Alembic。目前提供活動總覽、名稱搜尋、唯讀活動筆記、備份匯入與健康檢查；其他功能仍使用下方的 Node 網站。以下指令從專案根目錄執行；`eval/` 保持自己的 pyproject、lockfile 與虛擬環境。
+使用 Python 3.12、uv、FastAPI、Jinja2、同步 SQLAlchemy 2.x 與 Alembic。目前提供活動總覽、名稱搜尋、活動筆記、活動與獎勵關注、備份匯入與健康檢查；其他功能仍使用下方的 Node 網站。以下指令從專案根目錄執行；`eval/` 保持自己的 pyproject、lockfile 與虛擬環境。
 
 ```powershell
 uv sync --locked
@@ -61,9 +61,9 @@ uv run python -m app.import_node data/eval/node-expanded-2026-11-23T09-44-41-593
 
 `agent-` 活動從備份的官方 HTML 重新取出原文，不能恢復的活動會標成需重新整理，`answer_evidence` 不提供其回答依據。整理事實必須引用同一活動、同一整理版本的原文區塊；缺少供應商、實際模型、時間或輸入版本的歷史整理不會被當成有效事實。拒收原因、資料筆數與需重新整理的活動都會列入 JSON 報告；不會猜測缺失資料。
 
-圖片 URL 與區塊／方法的引用關係會保存；備份已含的圖片位元組依 SHA-256 存在 PostgreSQL `image_assets`，不額外下載或寫入舊站目錄。日曆、關注、排程與外觀設定不套用到 Python 功能，報告會列出備份中可供後續處理的項目及筆數。
+圖片 URL 與區塊／方法的引用關係會保存；備份已含的圖片位元組依 SHA-256 存在 PostgreSQL `image_assets`，不額外下載或寫入舊站目錄。日曆、排程與外觀設定不套用到 Python 功能，報告會列出備份中可供後續處理的項目及筆數。`watches.json` 每筆必須有字串 `label` 與 `version`；只新增尚未存在的關注，`watches.added`／`watches.skipped` 記錄本次新增／略過筆數，不覆蓋或刪除已有的關注。
 
-第二層報告的 `records` 對日曆匯出、關注與工作計算紀錄數；對排程、模型偏好、來源更新摘要與待處理批次計算設定／摘要物件數，另以 `fields` 記錄物件欄位數。`present` 區分備份缺少檔案與存在但沒有紀錄。
+第二層報告的 `records` 對日曆匯出與工作計算紀錄數；對排程、模型偏好、來源更新摘要與待處理批次計算設定／摘要物件數，另以 `fields` 記錄物件欄位數。`present` 區分備份缺少檔案與存在但沒有紀錄。
 
 ```powershell
 uv run pytest
@@ -83,7 +83,24 @@ Python 首頁提供活動、獎勵取得方法與獎勵名稱搜尋，支援狀�
 
 升級 `0004_name_search_context` 後，須用相同備份重新匯入；`IMPORT_REVISION=3` 會補齊排序、期間顯示文字、延後發獎與獎勵分類／可能獎勵資訊，不增加重複資料。搜尋只讀資料庫的目前版本，以 4 次 SELECT 讀取所需資料，不讀備份、不寫入手動修正、不呼叫模型或建立向量。歷史整理因缺模型而拒收的兩筆獎勵仍不提供搜尋。
 
-搜尋卡片暫不顯示外觀圖片與關注按鈕。結果連到 `/activities/{活動ID}#{方法ID}` 的活動筆記。Node 唯讀基準可用 `node tests/generate_node_name_search.mjs` 重新產生；pytest 與正式程式不依賴 Node。
+搜尋卡片暫不顯示外觀圖片；獎勵卡片提供關注按鈕。結果連到 `/activities/{活動ID}#{方法ID}` 的活動筆記。Node 唯讀基準可用 `node tests/generate_node_name_search.mjs` 重新產生；pytest 與正式程式不依賴 Node。
+
+### 關注與唯讀模式
+
+活動頁可關注活動，搜尋結果可關注獎勵；首頁活動總覽維持簡潔，不加關注按鈕。導覽的「我的關注」列出所有關注，來源消失時保留名稱並顯示「來源待確認」，仍可取消。來源版本改變時會提示，按「已看過」保存目前版本並保留關注。首頁與 `/api/search` 都接受 `watched=1`，可和文字、狀態、獎勵類型一起篩選。
+
+升級 `0008_watches` 後，請用原備份重新匯入；`IMPORT_REVISION=7` 補齊 Node 相容的關注編號與來源版本。關注獨立存在 `watches`，不連帶刪除、不被來源匯入覆蓋。頁面只讀取資料庫，HTML 首頁／搜尋固定 6 次 SELECT，活動頁 11 次；搜尋 API 未帶關注篩選仍為 4 次。
+
+依 ADR-0003，網站維持單人、本機、不登入。`.env` 設定 `MAPLE_PY_READ_ONLY=true` 可隱藏關注、「已看過」按鈕及「只看關注」選項；所有網站寫入回傳 403，預設為 `false`。寫入只接受 POST 表單，檢查 `Sec-Fetch-Site`／`Origin`，成功後以 303 返回白名單內的站內路徑。唯讀設定控制網站，不阻止維護者執行遷移與 CLI 匯入。
+
+Python 網頁備份尚未提供。可用 PostgreSQL 工具備份與還原整個 `maple_py`（包含關注），指令會提示輸入密碼，不把密碼放進指令；請先停止 Python 網站，還原會取代目標資料庫內容：
+
+```powershell
+pg_dump -h 127.0.0.1 -p 5433 -U maple_app -W -d maple_py -Fc -f maple_py.dump
+pg_restore -h 127.0.0.1 -p 5433 -U maple_app -W -d maple_py --clean --if-exists --no-owner maple_py.dump
+```
+
+唯讀 Node 關注基準以固定時間與工單 08 快照產生：`node tests/generate_node_watches.mjs`。pytest 只讀取 `tests/fixtures/node_watches.json` 的 ID、名稱與雜湊，不執行 Node。
 
 ### 活動總覽
 

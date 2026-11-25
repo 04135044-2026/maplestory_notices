@@ -19,10 +19,18 @@ from app.search_terms import (
     reward_matches,
     trim_query,
 )
+from app.watch import current_targets, saved_watches, watch_key, watch_view
 
 
 def search_catalog(
-    connection, query="", status="", reward_type="", *, now, for_display=False
+    connection,
+    query="",
+    status="",
+    reward_type="",
+    *,
+    now,
+    for_display=False,
+    watched=False,
 ):
     """Return matching activities, methods and verified rewards; execute SELECTs only.
 
@@ -92,6 +100,8 @@ def search_catalog(
         for activity in activities
     }
     candidates, reward_activities, reward_methods = [], set(), set()
+    saved = saved_watches(connection) if watched or for_display else {}
+    targets = current_targets(connection) if for_display else {}
 
     def entry(activity, method=None, reward=None):
         mid = method["id"] if method else None
@@ -135,6 +145,14 @@ def search_catalog(
             "url": "/activities/" + activity["id"] + ("#" + mid if mid else ""),
         }
         if for_display:
+            key = watch_key(
+                activity["id"],
+                mid,
+                reward["name"] if reward else None,
+                reward["group_name"] if reward else None,
+            )
+            if method is None or reward:
+                result["watch"] = watch_view(targets[key], saved)
             result.update(
                 notice_id=activity["notice_id"], catalog_order=activity["catalog_order"]
             )
@@ -151,7 +169,7 @@ def search_catalog(
             candidate = entry(activity)
             if not status or candidate["state"] == status:
                 candidates.append(candidate)
-        if not query and not reward_type:
+        if not query and not reward_type and not watched:
             continue
         for method in current_methods[activity["id"]]:
             mid = method["id"]
@@ -187,6 +205,19 @@ def search_catalog(
             else row["activity_id"] not in reward_activities
         )
     ]
+    if watched:
+        candidates = [
+            row
+            for row in candidates
+            if row["kind"] != "method"
+            and watch_key(
+                row["activity_id"],
+                row["method_id"],
+                row["reward"]["name"] if row["reward"] else None,
+                row["reward"]["group"] if row["reward"] else None,
+            )
+            in saved
+        ]
     return sorted(
         candidates,
         key=lambda row: (

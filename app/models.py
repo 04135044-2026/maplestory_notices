@@ -67,6 +67,7 @@ activity_versions = sa.Table(
     sa.Column("payload", JSONB, nullable=False),
     sa.Column("note_context", JSONB),
     sa.Column("image_context", JSONB(none_as_null=True)),
+    sa.Column("watch_context", JSONB),
     sa.Column("source_fingerprint", sa.String(64), nullable=False),
     sa.Column("result_fingerprint", sa.String(64), nullable=False),
     sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
@@ -310,4 +311,22 @@ import_batches = sa.Table(
     metadata,
     identifier("sha256", primary_key=True),
     sa.Column("report", JSONB, nullable=False),
+)
+
+# User-owned watches have no foreign keys to imported data.
+watches = sa.Table(
+    "watches",
+    metadata,
+    identifier(primary_key=True),
+    sa.Column("kind", sa.Text, nullable=False),
+    sa.Column("label", sa.Text, nullable=False),
+    sa.Column("version", sa.Text, nullable=False),
+    sa.Column("seen_version", sa.Text, nullable=False),
+    sa.Column(
+        "created_at",
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    ),
+    sa.CheckConstraint("kind IN ('activity', 'reward')", name="kind"),
 )

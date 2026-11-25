@@ -1,0 +1,1522 @@
+[
+  {
+    "id": "beanfun-19129-5784af3edacaf7a2c9f3",
+    "label": "搖滾樂園粉絲俱樂部招募",
+    "version": "8d417ac84aaf7afd7ffcc684dd5013bf130d35a56f0126287b7bbae7f991b152"
+  },
+  {
+    "id": "c38358074b9bb3a9acc49323033dad22440407b9f96130ab49254d3fabb944f1",
+    "label": "特殊名譽勳章",
+    "version": "b285f34d3417f33db18f77a08dae27b12cf78403f363ac186ce6f49906bc792e"
+  },
+  {
+    "id": "f4194aee8832700660e52d280b5e5627652b8b472b1bb112700161da5dd7465f",
+    "label": "微弱的靈魂艾爾達氣息(10)",
+    "version": "b285f34d3417f33db18f77a08dae27b12cf78403f363ac186ce6f49906bc792e"
+  },
+  {
+    "id": "87f1fc759cdd8d87135005b14e89ddcc1087f37563d61dbb0073fde123b3440c",
+    "label": "核心寶石(1個)交換券",
+    "version": "b285f34d3417f33db18f77a08dae27b12cf78403f363ac186ce6f49906bc792e"
+  },
+  {
+    "id": "9e86b6fa814c15946e63265f3e8cb39f41b285fac5acdbe20065c5c3b087751e",
+    "label": "靈魂艾爾達碎片(1個)交換券",
+    "version": "b285f34d3417f33db18f77a08dae27b12cf78403f363ac186ce6f49906bc792e"
+  },
+  {
+    "id": "68f4e8a2b134d0bdcf4f001d6f89955599bcf65f5749fddc37bb26c23ae09362",
+    "label": "選擇符文交換券(ARC 5 / AUT 2)",
+    "version": "b285f34d3417f33db18f77a08dae27b12cf78403f363ac186ce6f49906bc792e"
+  },
+  {
+    "id": "56b777e0199b3c76877bb2956bb3e7558c2fa67cb01bfdeb670f5121311aecfa",
+    "label": "選擇符文交換券(ARC 5 / AUT 2)",
+    "version": "b285f34d3417f33db18f77a08dae27b12cf78403f363ac186ce6f49906bc792e"
+  },
+  {
+    "id": "a3cd941503ab40b7f79fa3d2d5c259b6bfdfb8844e2e5b537661d59be177728a",
+    "label": "墮落雷霆旋律",
+    "version": "5681355442407e51e51396f44f8369b191b9e4d31fbe40949d6b6b5cbc23f417"
+  },
+  {
+    "id": "beanfun-19129-88cbd9d95714232e5439",
+    "label": "墮落城市搖滾慶典",
+    "version": "4519dd56bd0883bf1fc68f5987a494b50ed11e6441dabf44b529a62dd830f0bf"
+  },
+  {
+    "id": "890b56e80a2370565203c70e9048f99f8d125250cf93247d922d6e057bd49fb4",
+    "label": "墮落城市馬戲團",
+    "version": "ef3eaf3741774ccb8e8d95d47b54dc2f7841f0e0f9f172babd5d436622cb192a"
+  },
+  {
+    "id": "beanfun-19129-4a6f04a4b49fda398897",
+    "label": "搖滾音樂節演出！",
+    "version": "a4d72777600158ffedd173905d0e0bd5df1231074516b57ea1e5c38796bb7162"
+  },
+  {
+    "id": "481473a9db992e6488827a39787bdbf06f85714ba2cff35e699451b5974784f9",
+    "label": "搖滾慶典演出：墮落雷霆",
+    "version": "a4d72777600158ffedd173905d0e0bd5df1231074516b57ea1e5c38796bb7162"
+  },
+  {
+    "id": "7bc7308e3dbcd2eea1871132f6295037dbe93cd0af5684fc6ee77f7e44d74267",
+    "label": "搖滾慶典演出：燃燒之城",
+    "version": "a4d72777600158ffedd173905d0e0bd5df1231074516b57ea1e5c38796bb7162"
+  },
+  {
+    "id": "31afd5d8c29b18b1da056a4d464170095a6088ceeb4abaccad08e4523c6a0343",
+    "label": "搖滾慶典演出：聯合演出",
+    "version": "a4d72777600158ffedd173905d0e0bd5df1231074516b57ea1e5c38796bb7162"
+  },
+  {
+    "id": "76a0fe4abbcd9285cdb64b514e82ba6cf2ee94ff401c301dc4fdd8dcc1cb86ea",
+    "label": "榮譽的主人",
+    "version": "a4d72777600158ffedd173905d0e0bd5df1231074516b57ea1e5c38796bb7162"
+  },
+  {
+    "id": "beanfun-19129-20c0d31db4c9eb42259c",
+    "label": "享受墮落城市搖滾音樂節",
+    "version": "7e58cc24a7a22fb83676efeaac338dde646357e5056c4e942de001bd18fff5e8"
+  },
+  {
+    "id": "832e0e2aeca77566927602dc3744c4024a90958d331a0e0d300524d90ea35ddc",
+    "label": "盡情享受搖滾節",
+    "version": "7e58cc24a7a22fb83676efeaac338dde646357e5056c4e942de001bd18fff5e8"
+  },
+  {
+    "id": "beanfun-19129-7860ae607cd928666701",
+    "label": "極限RUSH",
+    "version": "7f11d0138005ba3efff72adf4df0bad5ea3ce58aa6adbb329393a3de78b7e699"
+  },
+  {
+    "id": "af66154fc292270cb10fa6ebf170aabe61be79a9c419ea071e392da3822d8560",
+    "label": "搖滾節腎上腺素噴發",
+    "version": "7f11d0138005ba3efff72adf4df0bad5ea3ce58aa6adbb329393a3de78b7e699"
+  },
+  {
+    "id": "beanfun-19129-e1e1a9327f91f08ef749",
+    "label": "三眼章魚直火燒烤",
+    "version": "50a04d124aead816d3fe7c2956a9629576dee7c4066ba16e5dc2e571bbc8b290"
+  },
+  {
+    "id": "6c7707a39e4e06417328e08ab7a8657bd8f61c9ecfbd8681abfe396d2bb85e51",
+    "label": "三眼章魚直火燒烤",
+    "version": "50a04d124aead816d3fe7c2956a9629576dee7c4066ba16e5dc2e571bbc8b290"
+  },
+  {
+    "id": "beanfun-19129-03aa51885948963ca28f",
+    "label": "甩頭冠軍",
+    "version": "565eff31e8425921f5a88b9c1bb97ba53ac2c4da9bc097dd23107c420f9e61f2"
+  },
+  {
+    "id": "3c9c5edc80e3025af6dad7a62a71f0e371d62347ed2b8d4bfa0e2343017f8eed",
+    "label": "一點都不暈",
+    "version": "565eff31e8425921f5a88b9c1bb97ba53ac2c4da9bc097dd23107c420f9e61f2"
+  },
+  {
+    "id": "a04d6e70a53641ef0300a13b751fbe1bc5de22dafa0cacf8042030f41c28133c",
+    "label": "墮落城市搖滾樂團",
+    "version": "565eff31e8425921f5a88b9c1bb97ba53ac2c4da9bc097dd23107c420f9e61f2"
+  },
+  {
+    "id": "beanfun-19129-cb1ecbc8e68fc4badde8",
+    "label": "消除壓力！",
+    "version": "7b9d12c6e27c71b1df8661976ca202b5f304468b7a5be7a8c9fa4cf4eac92108"
+  },
+  {
+    "id": "beanfun-19129-100c3de3d52bb33798df",
+    "label": "墮落城市贓物商店",
+    "version": "7be3dbbce52b5049a36aece7dfbf65f5332bf7a4bc0ea2d343dcb0f57a710141"
+  },
+  {
+    "id": "beanfun-19129-db4c1035142a07cd914f",
+    "label": "搖滾音樂節幸運箱",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "b242953895019f0fd083fd5a5fdfa774761124e61fb83d641812cb249a5e3af3",
+    "label": "卡勒馬250級星力100%25星強化券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "205b365466abe440a738d512bd016a9f73ced8807fccc586a12f1c691fad0549",
+    "label": "寶玉保證加工石交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "69ec7e8ac21da453cef208058be6d27efcd1455c0d1b9a3367585c59e1793cf4",
+    "label": "特殊真實符文箱 (6種 11等級)",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "c3c7b510aa4ed0530aee4668aa3e5e8c34f6d6b12cb0ee8a45ea6006b9818dea",
+    "label": "特殊祕法符文箱 (6種 20等級)",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "fa5d3f4c2c619d0ea790d614115c4d2b92aaa5585db0049f183749522a136e6e",
+    "label": "卡勒馬星力20星強化券(250級)",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "9b8717ab8395d9ac782ebcaaeb76717e36aab55599b5bf65e95e99acba605f7c",
+    "label": "高級EXP交換券(9999個)",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "a401be9ab0456d33d6efdc5739380ae0657471d05ab8cf7315b3931656607e8a",
+    "label": "休菲凱曼的追加屬性萃取券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "471efe9caa05037b2999601404ac4619c79f057121e30d205043c3d0558ba62b",
+    "label": "星夜馬戲團慶典服裝套組交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "71d1a2b4c1ea64a83ced64ef5164d36668f5a133cb5d15f916b34d28d4c71085",
+    "label": "星夜馬戲團床鋪家具交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "a825311ffb13774563875a622f650111a287ba3ac57ca8b55ee27dd3016170de",
+    "label": "搖滾慶典爵士鼓家具交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "cc58eb847020bafd050150ac10ffb56b43136d98f8c0f332edeaa9bdc91acaf9",
+    "label": "搖滾慶典海報L交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "399481a1e0ddf83caa4d0193268166c370e8e87e9ef1475a6d2b81c830420a87",
+    "label": "墮落城市搖滾節旗幟交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "3032c44da73622d28c6591de4101252a9584234ebb5882ead8b031ba2e7d5ce1",
+    "label": "搖滾慶典椅子選擇券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "e7637b250d966fc2ae96835b17a7404f401b07f8c3e99770b8756400da359869",
+    "label": "卡勒馬恢復方塊(7日) 1個交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "f8e528b0445fd349a96ec8e1fdcb23ea9a8c73791bc700f7afe96b80a7162af6",
+    "label": "超越成長秘藥(200~269)",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "ff30e021e16870dce5268dff1ed6cac8f289e5146df841c27143be6b8c629d6f",
+    "label": "卡勒馬傳說潛在能力賦予卷軸100%",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "892573e8d6de4b51640a6b3616c85faeb2a076cacb4549b339dcf8951d86dc80",
+    "label": "卡勒馬暗黑輪迴糖果",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "469f8c9195358cf1ef94c0d89b58105b31e2806b48a1ecdcd5843bb3d90febc1",
+    "label": "卡勒馬名匠方塊",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "4e334ff3dcb29be7af363b4fbc0b334e6c08f17195455becdc083afa37672f17",
+    "label": "選擇符文交換券 (秘法符文4/真實符文1)",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "a9cde279833fdaef8532e8b53b8535bfd93d344790dbb35f5cc883ef860271aa",
+    "label": "亞克回真卷軸100%",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "b45b03b39f0a8bcae2901d86feee96e449ae89eaf89345fa1da5aefc518553ea",
+    "label": "卡勒馬罕見潛在能力賦予卷軸100%",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "e61f43dd834c07fe825760fc51803e1a9613f3846b68fa6ced6686579c8e2025",
+    "label": "卡勒馬工匠方塊",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "8d2eedec3504375c9bbc7575faefe21741a93390aa5eaed9c98df51834308d18",
+    "label": "極限成長密藥1個交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "c68f0b9d1152360615d03c19e82c2caea5819cae61d2172cb8ba937a73617e60",
+    "label": "卡勒馬燃燒的輪迴星火",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "d23587c5dad080b248cf37ab831c9ea9c97875db64d05019b20c5ceedc6ce6a0",
+    "label": "經驗值4倍券（30分）",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "0e3e25b9142fa9b99322c0b41765898476f1ab08ed71a1ce4e61ef3bdb4ed796",
+    "label": "經驗的核心寶石",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "d5d6461c206330d1f1fb84dea7ae7886b52b23bf5d39b0f06d29ac89c20f39c4",
+    "label": "上級EXP交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "6fc0ba8f316ae0f01879bc2abfa5d457b38c0e8b6a8313f8f97c419efc4e5b38",
+    "label": "卡勒馬青銅附加方塊",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "3e6207b6fd5abd43c3b5cc8506913e2197585f9c36cb8b7999b57e2dd889f971",
+    "label": "特殊名譽勳章",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "2127145ce0346acc658932158df3405e4b97e9b3111971a505acc04b6ec483f2",
+    "label": "純白的咒文書100%",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "f7bb94fac61dc83477a1a4421ec9609a1ed71d661364100f88a50b7788588400",
+    "label": "核心寶石",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "848b48c5e2521c38133b125d929310ee47e022858082db75f6e82f04c565c884",
+    "label": "咒文的痕跡",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "540e17ef86954bf9274f331757a850c04d25cc66f235935a0b0ae01c13662712",
+    "label": "經驗值3倍券(30分)",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "741452085c958f66a7b3db32659776cc0759158af190b8763c8dd08a7dbaf629",
+    "label": "靈魂艾爾達碎片 (1個) 交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "83a2c25446f730fbc6df8bb683ee934f16716ffa5c15912ae84dfb6ee359184b",
+    "label": "稀有潛在能力卷軸100%",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "fa3c2189772399a127d05d0b602f083e50f394875351febcbcd438ac1e9583b2",
+    "label": "VIP加速器",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "7f8fdb93a3de509c5212121c411aefc806e75a2bbf34ab361646761e9d01cf94",
+    "label": "特別附加潛在能力賦予卷軸",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "18fee831ea6bc18c555c876d6a9d248df0ea8599058a40921d35c9e40186c1d0",
+    "label": "驚奇的怪物收藏蛋 (3個) 交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "9add13302874b2c6b5756b199027b6549bcaa19e23d07f4fc3dd4042d73cede1",
+    "label": "可疑的楓幣袋子 (1個) 交換券",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "6f5a6610e72355fc48a37f75d26987078271822672e5a0098b68b7e05330a064",
+    "label": "經驗累積的秘藥(小型)",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "562b6ced9c01f72277964eead83810779de3c9693c62a101446ec47114f24f6d",
+    "label": "綠水靈/三眼章魚五子棋",
+    "version": "ed2e8c9ba4f9308e39415f0acefb4d843be62f11ddd6e35c9b8be57f6e763ce2"
+  },
+  {
+    "id": "beanfun-19129-76deb2c0142a49a6f358",
+    "label": "墮落城市官方周邊商店",
+    "version": "038ecbd0aa0ca66eaff69b41fca830c4e105acad2b046ac9d9facf33731beff5"
+  },
+  {
+    "id": "8a03b9a84514974de465db15bee6d8936996ebef03205fd588aacf9fae9f22f2",
+    "label": "楓之谷學院小屋主題設計圖",
+    "version": "9814511cf18d77bf0720614f1b62a1daf0f4978336d0cce504945027db183e72"
+  },
+  {
+    "id": "manual-c2eb220d6ad72c9cdb58",
+    "label": "變身燃燒：露希妲",
+    "version": "d0f7458a3f9d091f52607f4cfb087d75933eedc922070ac2a131d3642650001a"
+  },
+  {
+    "id": "9d204f001e807e64d5af0f6918df9afaa2541bcc88c514bb69cfc71d9cc2406b",
+    "label": "敵對者的恢復方塊",
+    "version": "b7986753c3dfab71b053710b916d5cf13faef8f090387888f49aaa1f2e2a35d4"
+  },
+  {
+    "id": "906c2d3b902bad992898542dbd17df893f5b235d9c8291af2580312cfd01b3e7",
+    "label": "敵對者的珍貴附加方塊",
+    "version": "b7986753c3dfab71b053710b916d5cf13faef8f090387888f49aaa1f2e2a35d4"
+  },
+  {
+    "id": "aef7193fa1d2bd4510a647cf5d8e1d572007411ca50eaf09df81563975452511",
+    "label": "敵對者的深淵輪迴星火",
+    "version": "b7986753c3dfab71b053710b916d5cf13faef8f090387888f49aaa1f2e2a35d4"
+  },
+  {
+    "id": "2fc7526ffb8602409e1c187b6c782a0ae11f95cafd3aec664d908204e03f39cb",
+    "label": "靈魂艾爾達碎片",
+    "version": "b7986753c3dfab71b053710b916d5cf13faef8f090387888f49aaa1f2e2a35d4"
+  },
+  {
+    "id": "ea2d8377ad76bce72ebeb058bc2699be9dd832a9167b50abf985552bfb5d8fff",
+    "label": "靈魂艾爾達",
+    "version": "b7986753c3dfab71b053710b916d5cf13faef8f090387888f49aaa1f2e2a35d4"
+  },
+  {
+    "id": "manual-bdb89407d35fa88ba85f",
+    "label": "露希妲的神祕庭園",
+    "version": "558add595b95ce998922d597cb4c72119af92073ef9285365970a23384f33a47"
+  },
+  {
+    "id": "00857640ee788d583132ce081f1ff6ca598685976e58573369b9484b5cab5b84",
+    "label": "高級EXP交換券",
+    "version": "dff7a097cfbbf3eb240dc776a6cec303c903ed29e22648341406cbb5ae99102c"
+  },
+  {
+    "id": "1c80b28d789b5ec10523664bd28870ec750c52c730d2ca3862fa9361490ac6dd",
+    "label": "與露希妲一同綻放的花",
+    "version": "dff7a097cfbbf3eb240dc776a6cec303c903ed29e22648341406cbb5ae99102c"
+  },
+  {
+    "id": "c03d3b447d6ea1b88b10b5147ee0c49cf99a2875d07997ef8c65cfe2492dc75a",
+    "label": "噴毒的哈摩斯庫拉騎寵（永久）交換券",
+    "version": "dff7a097cfbbf3eb240dc776a6cec303c903ed29e22648341406cbb5ae99102c"
+  },
+  {
+    "id": "f9bdb394f7e6e013010080d454961d457883c7000e5197751833b95996cc668e",
+    "label": "真終極成長秘藥(200~259)",
+    "version": "dff7a097cfbbf3eb240dc776a6cec303c903ed29e22648341406cbb5ae99102c"
+  },
+  {
+    "id": "77354adec5a2309a69beda28fead3eb6a1cab273eb382125e5c0548a9de52be1",
+    "label": "神祕庭園稱號交換券",
+    "version": "dff7a097cfbbf3eb240dc776a6cec303c903ed29e22648341406cbb5ae99102c"
+  },
+  {
+    "id": "6997bea8351110a364330f79e78649145c35547967929c0f3e5125243ded747a",
+    "label": "與露希妲的回憶交換券",
+    "version": "dff7a097cfbbf3eb240dc776a6cec303c903ed29e22648341406cbb5ae99102c"
+  },
+  {
+    "id": "1e4ef6cd45950e3235e565cdef27d0fb29b30d38bda0972c6a95677be485bbe5",
+    "label": "園藝師露希妲機器人交換券",
+    "version": "dff7a097cfbbf3eb240dc776a6cec303c903ed29e22648341406cbb5ae99102c"
+  },
+  {
+    "id": "b0e8a7a76dc61c7d2588f497bbad4d839cc6b0cf2c0ac7cfbc9a17e5b613f70b",
+    "label": "神祕庭園的回憶服裝套裝交換券",
+    "version": "dff7a097cfbbf3eb240dc776a6cec303c903ed29e22648341406cbb5ae99102c"
+  },
+  {
+    "id": "manual-536f6ac7832a3dda7aee",
+    "label": "OVERDRIVE倒數",
+    "version": "96ad40e544273dd3ff0ef0512c8b82fa2f384521da13b8ad64365b7180655fd4"
+  },
+  {
+    "id": "84f971a4eb89b03c94c6173017efb432dc49d87c368c1353acb9e9ca1c23dc83",
+    "label": "經驗值4倍券(30分)",
+    "version": "755ff75aee4e11d415b61d936d74683031732fedae7c9262e045121abddd4379"
+  },
+  {
+    "id": "aec05cb60e7264ebb71c2d9aefa3dcd5de37d27d89e2b8aad2de1983b3cca445",
+    "label": "VIP桑那使用券",
+    "version": "755ff75aee4e11d415b61d936d74683031732fedae7c9262e045121abddd4379"
+  },
+  {
+    "id": "7f9d2213f908ab342093dff17f9aa55719acadb0584d78f3e6b87db9b853317c",
+    "label": "VIP加速器",
+    "version": "755ff75aee4e11d415b61d936d74683031732fedae7c9262e045121abddd4379"
+  },
+  {
+    "id": "c3988c4a1773288dfab580387aaa75789727320819c2ab2796440b88d2b86be9",
+    "label": "高級EXP交換券",
+    "version": "755ff75aee4e11d415b61d936d74683031732fedae7c9262e045121abddd4379"
+  },
+  {
+    "id": "2cc7cf9bf8b2b8f9dd5d47f15bfad266f68b2a82e8d2ae49b6896f2e6b0c3a68",
+    "label": "極限成長祕藥(200~249)",
+    "version": "755ff75aee4e11d415b61d936d74683031732fedae7c9262e045121abddd4379"
+  },
+  {
+    "id": "898313c5831b5a948c91c22cc35aa28a2d459d97e123f8aa1eabef22917a7249",
+    "label": "超越成長祕藥(200~269)",
+    "version": "755ff75aee4e11d415b61d936d74683031732fedae7c9262e045121abddd4379"
+  },
+  {
+    "id": "ec82c43b744709601590b47524a016175e111f3c09d01c28fc0e15b50d65bec8",
+    "label": "煙火動態傷害字型(Unit)",
+    "version": "759542df8164217a17fa7010d625473bd398f3fee9cf41b42b21dac186f4882a"
+  },
+  {
+    "id": "f22e3463c3a60cebe755749bea7b9bc243e606af6ea583aa443d291bfb25ba2a",
+    "label": "靈魂艾爾達",
+    "version": "759542df8164217a17fa7010d625473bd398f3fee9cf41b42b21dac186f4882a"
+  },
+  {
+    "id": "b6bd8c379e1d0b7b17d5717522d3f41eb503b09c0fee0925fc0b6b781f73ee65",
+    "label": "靈魂艾爾達碎片交換券",
+    "version": "759542df8164217a17fa7010d625473bd398f3fee9cf41b42b21dac186f4882a"
+  },
+  {
+    "id": "ee5fb071a9ccace8fea68ef30a8d2fcce48d08870aa6988323a98536748fbbfb",
+    "label": "HEXA強化核心5等級強化卷軸",
+    "version": "759542df8164217a17fa7010d625473bd398f3fee9cf41b42b21dac186f4882a"
+  },
+  {
+    "id": "ddfd1d2c3f24f62b8c91077be0e0148bf72e85464cc5c353beff35db8f680aa8",
+    "label": "HEXA 強化核心 5等級強化券",
+    "version": "759542df8164217a17fa7010d625473bd398f3fee9cf41b42b21dac186f4882a"
+  },
+  {
+    "id": "3c81d83a0a0c9bff1f6fae2b02a42c9eb1a77de0314924b09657b95a4910418b",
+    "label": "江湖‧曉之陣方塊椅桌面擺飾",
+    "version": "d6671ab003d843412684ab20b18411c0dc379022d27b56950d95e29dd9e2ce87"
+  },
+  {
+    "id": "beanfun-event-9cbf944896b98a0db237",
+    "label": "挑戰者伺服器轉移",
+    "version": "03091408105c1c64b4190bbacdfaa84c484ecddfa8700ef4f5392c0ce5f31181"
+  },
+  {
+    "id": "agent-c206bf909997ea0c51d26569",
+    "label": "《夢幻共演Ten》中獎名單公佈",
+    "version": "d5eeed00e98dda6b697f73191c9e7c8f3a6218a0ed210c365811268a760ead75"
+  },
+  {
+    "id": "a67903f84065e6abc16c99ebd74277230e2cd634818d9be5cf4b15bc4ffd2534",
+    "label": "樂豆點",
+    "version": "0a650b8b2eb3eb39c1e08f82de2be9fe65989cf57f5b6391d4fba20129ac2c24"
+  },
+  {
+    "id": "agent-203ebf2181e519b97a55b6d2",
+    "label": "派對樂園",
+    "version": "6c1bf8374d9b3ac6fc5d2a2b927fdf64d19599e38300c2f43360fbdb2f32ba15"
+  },
+  {
+    "id": "d53e6f821473c56ee842fc138cb0eadf7e7f7b3b1d1766fc8ee3b0ddfd0582f5",
+    "label": "活躍點數",
+    "version": "5a0fa50000dc574bb807ad70a4088c73256bc9c61040b4d2b830ea028fca2590"
+  },
+  {
+    "id": "faec01ed9d3d4175d47e8d989dca838812e1ade49e69f5c5dd0ae753243cc0c8",
+    "label": "活躍點數",
+    "version": "fdf0d6f9020e7c95a140612132033f12870c99074124a0263c6667fcb6c91cd1"
+  },
+  {
+    "id": "211152a715a99e41df18ec99679ddb2dd359ab9f3b8ded3bb99d7be8633e9b9e",
+    "label": "活躍點數",
+    "version": "c74d62b70f32fd8b4a7c59c488d1cd86c5f53663bcb0c6f472244c725677b611"
+  },
+  {
+    "id": "768d7543f886023d4c74ce67e04e86f51051f06c59a4fa241c75118dba77c861",
+    "label": "兔兔硬幣",
+    "version": "c74d62b70f32fd8b4a7c59c488d1cd86c5f53663bcb0c6f472244c725677b611"
+  },
+  {
+    "id": "242fc01e922231bbfbe1799fb7be0ed57bb78ccb1583997982c690daca1f6e75",
+    "label": "兔兔裝",
+    "version": "6383a216e2307ae05b4983f42ec9aec2eea2eddc01cec3bbc4ccb31b7c1c9092"
+  },
+  {
+    "id": "188cb3d96c2578109daf4e66523f9e99b360caa0fe24f95b63740542c53e6c60",
+    "label": "樂園稱號",
+    "version": "6383a216e2307ae05b4983f42ec9aec2eea2eddc01cec3bbc4ccb31b7c1c9092"
+  },
+  {
+    "id": "0933c9d278898834e517c20c8fc03b65eef4d4d166657559b8276c6ba2cc0b45",
+    "label": "兔兔硬幣",
+    "version": "6383a216e2307ae05b4983f42ec9aec2eea2eddc01cec3bbc4ccb31b7c1c9092"
+  },
+  {
+    "id": "0bf687da61f5eeb5c290bdbcd562d8e3cd4b44cb47bdac6e8196f20454ff452d",
+    "label": "兔兔硬幣",
+    "version": "eebfc6fd77498c15ceec683753dc371225590d50a42f982257a5c5ec083831aa"
+  },
+  {
+    "id": "7e57556065d6d7f4258bde2b8792d4ad599bc73861c1f2d4acf1d795aebca086",
+    "label": "奇蹟票券",
+    "version": "73524d41d64094a19279a9c53ead0d3f4bf8d50ff7a3d5c61845ed88336e1eb1"
+  },
+  {
+    "id": "0f778bf6ea249864cd8a726433907a243949f2891b1e0e7290e7648fddb5e99f",
+    "label": "奇蹟票券",
+    "version": "6463073a69fef63950df29cb8a2fccb58b37db64b3994157614bf556d47871ae"
+  },
+  {
+    "id": "ceaec4c0b2bcfb6ed0b6d4d92980b340a2247395734302a4072d22eab538a3e2",
+    "label": "黃金票券",
+    "version": "6463073a69fef63950df29cb8a2fccb58b37db64b3994157614bf556d47871ae"
+  },
+  {
+    "id": "57421e7000cfb2d232db9f0830e60f3044545fb086394400e970c27cb9627bc8",
+    "label": "兔子箱子",
+    "version": "a7eacfbadaced8ac5e5795fd8fc2309564f4eb6a75e8fae85e79b9331d85cb68"
+  },
+  {
+    "id": "eb5978ecbbaa51d433df0c92f2cb8d59f2af060e8b39d3dd83d67bdd44896e55",
+    "label": "楓幣",
+    "version": "241e94dcc88b94301a8f8c232d3a0b729734ffc6b26bf680cb6b5669d4ee5c53"
+  },
+  {
+    "id": "agent-868f1d16cda82af98f9c7ddc",
+    "label": "幻影降臨之夜：共同期間與資格",
+    "version": "0921dd7d3040fae04a896f070824aa013f8d9a07ea902ad1c432f8bc375a451c"
+  },
+  {
+    "id": "agent-3a865c172210153cfed70c32",
+    "label": "塔拉哈特幻想曲",
+    "version": "06570c57fa323e2ffc154eccb535d123076152f3c329eea2038446a003781bbe"
+  },
+  {
+    "id": "3b5d7c75bbdb65bb13ac8a3a96079431096b6f9100d71d7174e9399a75b39572",
+    "label": "經驗三倍券(30分)",
+    "version": "31e0db80acbf19d49cd89ff7471773324d1771fc3a1315d236b20d93ece44002"
+  },
+  {
+    "id": "63137d6614d05df3db0f84061485d5b158d18f13e33511ff735c8e41204da507",
+    "label": "記憶之光痕跡",
+    "version": "31e0db80acbf19d49cd89ff7471773324d1771fc3a1315d236b20d93ece44002"
+  },
+  {
+    "id": "98223314dde4fa24412aa85cc1df200588ab98e10f0fb864df5d1ab51a2a53d4",
+    "label": "回憶之光痕跡",
+    "version": "31e0db80acbf19d49cd89ff7471773324d1771fc3a1315d236b20d93ece44002"
+  },
+  {
+    "id": "1f5ef6c4867bc4e415bc6a5e41f9a84475628ebf1f06e4ea51724fddca0e8ca5",
+    "label": "經驗四倍券(30分)",
+    "version": "27389f50fc551f000a66d88429ed30b106f13d6b73c60e8894a180c54b6f2111"
+  },
+  {
+    "id": "767e7aa58ca557f57a7fb70d6c00b55fdba346d03680267346c96eba772bf0fb",
+    "label": "記憶之光痕跡",
+    "version": "47452f1d1f07c1001ae2c1c569293a6002847c632afe65744a715ce4082c4dae"
+  },
+  {
+    "id": "1b255b97d985a44c291bf8e04bcd6bc2b4ebe75b4c6795dce9a7cd3dc156591f",
+    "label": "回憶之光痕跡",
+    "version": "47452f1d1f07c1001ae2c1c569293a6002847c632afe65744a715ce4082c4dae"
+  },
+  {
+    "id": "6ab796463ed0831257c0df76349881cabbd80c052058f4f32260682b7b3dc7a2",
+    "label": "記憶之光痕跡",
+    "version": "302be1b5a8c5ca819b1bd7a486dfc8e01e4f4974bce2c28048a152b3b468f665"
+  },
+  {
+    "id": "a94b9f0e3323015339704ed695b4e96c046ce42172bd760c6b9207028f86a706",
+    "label": "回憶之光痕跡",
+    "version": "302be1b5a8c5ca819b1bd7a486dfc8e01e4f4974bce2c28048a152b3b468f665"
+  },
+  {
+    "id": "agent-120109db975beaf12f08e36c",
+    "label": "艾拉諾斯編年史",
+    "version": "20e5d055eae15f890c9fc589ca2494dea2e2adb84a06693ae18236472aacbd07"
+  },
+  {
+    "id": "1fa170f79a18dae02882fb922a4eaf92c7b66ae7741a08b590a317e9fd8bf34b",
+    "label": "幻影硬幣",
+    "version": "b10702b9b87a74dc67c7840daeef49d9ee73f6557e7c93e93c6074347081beba"
+  },
+  {
+    "id": "1a20a35ef650f16732fcead7b6129aa6ee7b49d2fa8a96217236e2675dc9ecd7",
+    "label": "古代力量的BUFF效果",
+    "version": "950a101e8123f5a35d90ffff1fae46cf0a8841cc4950f95ae599abe1fc6955ad"
+  },
+  {
+    "id": "c7824a6ca365da54e0c864bc3faf876bfcc1f75caf0f76f91d26a5088343e2ec",
+    "label": "散步的艾拉諾斯",
+    "version": "ec45c15fea35835e38cc6f497cfe4b829e5c336d9a3ec5fb0fb8308ec40f42f1"
+  },
+  {
+    "id": "e24e76632dc4dece2aaa9ae8d62f610fff62d8e0f7a68959c5e16a8b17b547a0",
+    "label": "艾拉諾斯技能",
+    "version": "ec45c15fea35835e38cc6f497cfe4b829e5c336d9a3ec5fb0fb8308ec40f42f1"
+  },
+  {
+    "id": "agent-9fdf4bfadb0c10481bc5a5aa",
+    "label": "幻影的記憶",
+    "version": "3b7e9c17224601ea63aa31f72d17f711dff0b13ac2ee0628b61ed865545d5f15"
+  },
+  {
+    "id": "0b5f6208f95f0878da9e61bb494a4116b9285c0efd5cf8a54f1f0b6b9889d9af",
+    "label": "模糊的幻影記憶",
+    "version": "3b7e9c17224601ea63aa31f72d17f711dff0b13ac2ee0628b61ed865545d5f15"
+  },
+  {
+    "id": "acb26531090fddf474f5f69835ac227f5d1ae95cd0b8736ae3cd1348b00b9aff",
+    "label": "鮮明的幻影記憶",
+    "version": "3b7e9c17224601ea63aa31f72d17f711dff0b13ac2ee0628b61ed865545d5f15"
+  },
+  {
+    "id": "f3e25b74e2b82fee897be0f74e6cad3c18054950f8a12cf6afa5c335c57924ab",
+    "label": "完整的幻影記憶",
+    "version": "3b7e9c17224601ea63aa31f72d17f711dff0b13ac2ee0628b61ed865545d5f15"
+  },
+  {
+    "id": "agent-55becdddcbd62b666c285204",
+    "label": "幻影降臨之夜活動商店",
+    "version": "a1e284c7a4edae6e07f89f0a80781362a9af3470a381ae9c2614d83682fa2925"
+  },
+  {
+    "id": "agent-4e9c2459d10020d118b9d619",
+    "label": "卡爾西溫章魚慶典",
+    "version": "deffbf3cad49793ccb5c233a8b1e61de6d95653f7d0afb16ee6682de00b9b44d"
+  },
+  {
+    "id": "a99fec5a94cb79d81de25298a2b0ce9248b49ee313f9794d3ec98acf39d665a4",
+    "label": "經驗三倍券(30分)",
+    "version": "5bc13097db04c92c49b850d3d929847e17a186737bc5fbe95cd984ffee65a040"
+  },
+  {
+    "id": "146e2e525eaa1c54784a0b4e2f142a4277b2cd35cb120eb05d248d5a59afa77f",
+    "label": "胖胖的章魚",
+    "version": "5bc13097db04c92c49b850d3d929847e17a186737bc5fbe95cd984ffee65a040"
+  },
+  {
+    "id": "4c9515fbd5be51aec9cf15ff6394f94dcb6361f86b4227b965da6fc5a1b8e68c",
+    "label": "酥脆的章魚",
+    "version": "5bc13097db04c92c49b850d3d929847e17a186737bc5fbe95cd984ffee65a040"
+  },
+  {
+    "id": "5f023be09fdea58fc0dffc41ce80c9cf5d95609397bd0fe6cde1a1db7d14da0a",
+    "label": "珊瑚硬幣",
+    "version": "944d3593bc4c8250ffaa39d295df56c893ae9157f46fac1f2da0a1a437fc605d"
+  },
+  {
+    "id": "4a7f818a97adaf9faed99618a2b35a27b336aecf16706211b46baf7d79bc69d2",
+    "label": "珊瑚硬幣",
+    "version": "9f7ee4b4cec7301936b24f2e763bd5f30b2669ef88a071e790ebdeeb00668c72"
+  },
+  {
+    "id": "agent-720b59c87002eb9a0d7257ef",
+    "label": "特製章魚料理吃到飽",
+    "version": "ca8a65a1bb4e1a7f8c75f0868987cd038c397d55ad04fef0db8a973eac24e931"
+  },
+  {
+    "id": "d72e72b6d5c3ac91860b4039045b7850eed1eb4a734777cb0ae6055c3ea5af31",
+    "label": "胖胖的章魚",
+    "version": "f6b61b6f6e5b955c40a9957652dc73d9fe4d5ad3cbf530da14979d605b86ca23"
+  },
+  {
+    "id": "9cb5335d6d5ea859935a2bc641597f24f5f9466e049216839455e357df44db6b",
+    "label": "酥脆的章魚",
+    "version": "f6b61b6f6e5b955c40a9957652dc73d9fe4d5ad3cbf530da14979d605b86ca23"
+  },
+  {
+    "id": "9ce9d4bda3755393d337bbbdbf0ec7bb8d074b5f4f3b84918b8a7b9ee4478721",
+    "label": "胖胖的章魚",
+    "version": "a430c556677f048d2711553f5c402fcf03f86ca730e2c2792ec863e911a18128"
+  },
+  {
+    "id": "d62b760483c01fdc8ab4f7c6751450030663ac19d5d7bd92fbcfe422abfd74a4",
+    "label": "酥脆的章魚",
+    "version": "a430c556677f048d2711553f5c402fcf03f86ca730e2c2792ec863e911a18128"
+  },
+  {
+    "id": "d4ddbbf22f8b70b293de943793b6869354c659612330882f169b912f0f611507",
+    "label": "胖胖的章魚",
+    "version": "d3c5ee7432ab438e22f6de342e52a68c2baee66579adba75d1881273d3510242"
+  },
+  {
+    "id": "fa48e2ec006b8057352b7e30bca8956269e0e4364f0d9cbe9f4ca96321b9220e",
+    "label": "酥脆的章魚",
+    "version": "d3c5ee7432ab438e22f6de342e52a68c2baee66579adba75d1881273d3510242"
+  },
+  {
+    "id": "agent-e341882d06aa0af34230c8ba",
+    "label": "解開章魚皮的詛咒",
+    "version": "59e3af3d9fb802e9490673a4a02f7d132d1c04cdbf51e6f69fceb5e18f0039da"
+  },
+  {
+    "id": "agent-6f485cbb53b283c137c42ef2",
+    "label": "航海師的慶典",
+    "version": "96639582a3e74172628ff3ff670896c7bb197de9294b94d819cd24bff5c6ff2a"
+  },
+  {
+    "id": "5ed1126836ac9ad96c47a9d105965a7b373638355b4876194586f0da6f1f42c9",
+    "label": "上級EXP交換券",
+    "version": "6dfb443e85ba5d15f89a4e54c493581ee4acc25a01f49d3ae788d71e4b714fa9"
+  },
+  {
+    "id": "d2ebaf9e69a6874a50d025c695709a6af4ea53414e0b12bd38e95c662dbf5f51",
+    "label": "航海師硬幣",
+    "version": "6dfb443e85ba5d15f89a4e54c493581ee4acc25a01f49d3ae788d71e4b714fa9"
+  },
+  {
+    "id": "aa33b2d40012e37eb0dfad3b85d713f4b20649181a1b2ce5bb9df6fd6c31f6c7",
+    "label": "靈魂艾爾達碎片交換券",
+    "version": "ee9cdc70b52ebb8d388966b3ed5b92bc6cb85d3fd2ad3fe8394402ecafcaa4f4"
+  },
+  {
+    "id": "dac90d0035badc27b53d035d2d1fb4096c43995d85b8772b4e5cba8858d47d59",
+    "label": "航海師硬幣",
+    "version": "ee9cdc70b52ebb8d388966b3ed5b92bc6cb85d3fd2ad3fe8394402ecafcaa4f4"
+  },
+  {
+    "id": "0cb4730b45e46af3294a0ed4e42d04c70aae23230004cfe30b8cfc9bb433d8fd",
+    "label": "燦爛的航海師套組服裝選擇券",
+    "version": "2e3a6cfc201a3f6e680d0b464d20e40a0136c2328d1544e82cf5be12b49e05d1"
+  },
+  {
+    "id": "05c4f6d3337423dd675e232626bc8f767d4d50b1c12374e1b2614a054d3312cc",
+    "label": "航海師硬幣",
+    "version": "2e3a6cfc201a3f6e680d0b464d20e40a0136c2328d1544e82cf5be12b49e05d1"
+  },
+  {
+    "id": "56ede5f8c2377c7c24f1a3588da6011911d2c244c6fb2ad7fc4bb4a21ea83082",
+    "label": "米特拉的憤怒徽章",
+    "version": "3b55706bf1b7730f3a58b7defa685e9ba48490b6c29b5b0f7cd7b47fa473432b"
+  },
+  {
+    "id": "1eb94db3aa9e9446309034dc1bbef9191dfb54394bbe11cbfc630c5d33e6f68b",
+    "label": "恢復光芒之人",
+    "version": "3b55706bf1b7730f3a58b7defa685e9ba48490b6c29b5b0f7cd7b47fa473432b"
+  },
+  {
+    "id": "agent-6342a639216011de123c4eeb",
+    "label": "活動商店",
+    "version": "7b07e9482f19c4c52a1223b4992ad2aeae4e7ffc7ce291fe21d6097ac7b13214"
+  },
+  {
+    "id": "agent-8256bc80bc29beb2bf9a901f",
+    "label": "公告共同注意事項與範圍不明項目",
+    "version": "2a9b5df029fa28ff7039d26ae3bc38da664df6a458715d769f1bbf3f516ecac3"
+  },
+  {
+    "id": "agent-6e6281f58dc81eadc70fc854",
+    "label": "新楓之谷×動畫《一拳超人》共同期間與注意事項",
+    "version": "02f3af52b5079da44f8d79adb6d88d8f899c7f196e7996eba292afbdb867e4af"
+  },
+  {
+    "id": "agent-c1dfa679f7e1f6c1778e4faf",
+    "label": "一拳超人限定角色",
+    "version": "4043567966383e8189e23ce79c0c8b303077da51bb861361fb587e62176f6454"
+  },
+  {
+    "id": "0be05062feb6d8c6727a1e8147631542be281c0b92654358c8e4f37a617dcb4c",
+    "label": "正義執行加速器",
+    "version": "e37d7436f878bd955b80c49976c632f229f2d0767f92cc6b1701f22ac719daaa"
+  },
+  {
+    "id": "3ef60db4404cea1dffe27ccc2beaf9bb05bfe1d0edffc9048485e71c55e375b6",
+    "label": "1等符文",
+    "version": "b081c6884b2ec01cc659b98898155a7b908cc9c29d56543a7d554221845dd04b"
+  },
+  {
+    "id": "agent-3ced2dd2037a26f74c4dc361",
+    "label": "英雄的冒險日記",
+    "version": "b52de596f3eeef8d702f996b75d4eca3458ef32714a643cff149ad21f892e7a7"
+  },
+  {
+    "id": "agent-b035f29395eee5526c153672",
+    "label": "怪物公園大騷動",
+    "version": "7400c8d98ced3244d0d8ef96d6634be840221eefa6ffd0ed33d63deef71c222a"
+  },
+  {
+    "id": "911f17ee680f77d05e84ca421e7af41c9450e0bd43d2804468bbdcfad7b61a52",
+    "label": "英雄硬幣",
+    "version": "33db8a51a39d0fe4bece3a044ed32e552a100f2ccf3bb12c178a4e1bdedc33e9"
+  },
+  {
+    "id": "agent-7002d0e647dd716d573091e2",
+    "label": "虛擬戰鬥系統",
+    "version": "7c335597f5460abced32dec6c7f39ab3d1388e1bde3d25dff51a64945ee53140"
+  },
+  {
+    "id": "c6654457dfec394b3ac8a72b1160eba48929dcdc5ecd84f110bbd6b13f8ffe6b",
+    "label": "升級點數",
+    "version": "d696296e77c1f420b07a510cc0325502e33dbb7b1dbb7d1f065c70c13a930d64"
+  },
+  {
+    "id": "agent-82be75ee09bb7467ed123a74",
+    "label": "大怪蟲蜈蚣長老拳擊王",
+    "version": "39925b87a4ce8225df29c1c2b66b31be64f6d8f96e3ce5ca4113c294ef5600f7"
+  },
+  {
+    "id": "90cd24ffcc8b19da43327dc3567d30f770c3c85c3fe45da33f6a0c2f423d17b6",
+    "label": "重拳硬幣",
+    "version": "5c8ee4e70b502dbdc79ee2d272fa2cdcebd96eb8f5f5529e9dfa91605331bd6c"
+  },
+  {
+    "id": "80c4fba4a62366801fa91a4c9cf131d7c00db1c650b3311b26c64a7d8f2df209",
+    "label": "舉起槓鈴！",
+    "version": "53b5fa60442eb67f37714022da29f8ae574b6ea7916d437e6d03ab24ba950ed4"
+  },
+  {
+    "id": "agent-030d22f1dc8124a0e3e3ada5",
+    "label": "英雄登場",
+    "version": "4cae0aedc6ac139dfe70fd5e1def1fa0ea005b4e3c344e67dc9f6349281450e7"
+  },
+  {
+    "id": "7002437caf3b784bbb4abbde8373bfdd752378c3ea993c8d9b27e965f4b0eac3",
+    "label": "英雄登場準備",
+    "version": "4cae0aedc6ac139dfe70fd5e1def1fa0ea005b4e3c344e67dc9f6349281450e7"
+  },
+  {
+    "id": "648c2563767e9161bf7c512407fd44ef2519313f5bfff1a0943c30e74331cdb7",
+    "label": "經驗值",
+    "version": "4cae0aedc6ac139dfe70fd5e1def1fa0ea005b4e3c344e67dc9f6349281450e7"
+  },
+  {
+    "id": "agent-67f3741ce487f38e65a47ff0",
+    "label": "綠水靈楓幣商店",
+    "version": "90a99d1a5a2a3cdf1c1a138ca58f79dd20dcb9c5c77e6010ed802d23872ed7c9"
+  },
+  {
+    "id": "agent-8d7ce099d2a04b7baa0c2d49",
+    "label": "活動商店",
+    "version": "3cd3cda237122c6998585b5645228ef4e8b8fc04ca693a486563651f874f544b"
+  },
+  {
+    "id": "agent-659c6e2f2f531b0c705d45ed",
+    "label": "深淵遠征隊5－納希沙漠",
+    "version": "3f04a7f335f710e8e9664eb53e8991192435cf30cd0d7adf0baee5a78fd36c89"
+  },
+  {
+    "id": "a0a597a73e3bb72afb821879ab6ab4d4d40d570d371aba540f4906aac78bd341",
+    "label": "經驗值",
+    "version": "e253f833230ad2104577bbdedd448795ba1b532fd6241d14d23b5d0744aeeed1"
+  },
+  {
+    "id": "6ea02fba77007a19f4646ce91cd10a6d80b2c8f699a54a33674dbd7e41a059d1",
+    "label": "深淵補給品箱子",
+    "version": "a40c954d44d34c0d7a334b475f01a5e7ce6e75adc8548109d8e64836f26d0df5"
+  },
+  {
+    "id": "945f060df150d01bdb6230241938a8d562d66a834093086ea0c8f4a767068205",
+    "label": "升級點數",
+    "version": "a40c954d44d34c0d7a334b475f01a5e7ce6e75adc8548109d8e64836f26d0df5"
+  },
+  {
+    "id": "efb029ac023448e4a002fdb6a1e90aab2728c3a39f2c491cbe6bc59604776c38",
+    "label": "升級點數",
+    "version": "06c5b409a3c4821be6b012f8a532c46d89be5fe6cdc33f59045b60740332b02b"
+  },
+  {
+    "id": "24ec1f37c85d0c8a0a5829c9225d0757836a9338cfe438bef8280d98d77d11ac",
+    "label": "深淵傭兵機器人交換券",
+    "version": "40ed9e94f61503db95edeb69a33b1e4e04c0cff02afd1803f05ed6456b647306"
+  },
+  {
+    "id": "393f21aad099ebd199eb89e81dd818d37454f6ad832f26dc3a31e6d153d0d627",
+    "label": "納希沙漠探險隊長勳章交換券",
+    "version": "527d7142cf42e08cd90cc02e991d0e9f7539ef75ff877f114ee6a732c6c20c25"
+  },
+  {
+    "id": "dc6e941212df1b05ff492e38c46576c8aa8b51bbf406ade45bdb0e001c91dbf1",
+    "label": "深淵遠征隊納希沙漠聯盟方塊",
+    "version": "527d7142cf42e08cd90cc02e991d0e9f7539ef75ff877f114ee6a732c6c20c25"
+  },
+  {
+    "id": "549dbeef3f0c3edbce28efa045dca19b34d5afa194b08a49e98499efc1472faf",
+    "label": "古代石板複製品交換券",
+    "version": "527d7142cf42e08cd90cc02e991d0e9f7539ef75ff877f114ee6a732c6c20c25"
+  },
+  {
+    "id": "6b27226d199ff0da8226fd8d8ec8ae7b69b5e8a44434f0894d0f32b6759fc44a",
+    "label": "裝備",
+    "version": "1c26f8beb91d47a46028cd664a8ac044a6c88ce2219103ccffe57d6cb8e9ad9c"
+  },
+  {
+    "id": "8af45d7b22cfce8a8173df419a0227e3244f15dcde2127b63675615f2e4b6b82",
+    "label": "技能",
+    "version": "1c26f8beb91d47a46028cd664a8ac044a6c88ce2219103ccffe57d6cb8e9ad9c"
+  },
+  {
+    "id": "c1171a2a6b042b0257f267c83e6ebced9178f94a0074e2390d24e11f1fcc9a32",
+    "label": "名聲點數",
+    "version": "1c26f8beb91d47a46028cd664a8ac044a6c88ce2219103ccffe57d6cb8e9ad9c"
+  },
+  {
+    "id": "5a4ade9ab1a9addcfe222239bc7494edd13714495d3044f90d8c4493ee7c431c",
+    "label": "技能",
+    "version": "ca298e9e707e27354283ceca420d76975925306526384cc117142bb146f4c686"
+  },
+  {
+    "id": "572452028c2868751b6c57e31481892ac368ad4b3e82fd3a53aadde67524cd21",
+    "label": "裝備",
+    "version": "ca298e9e707e27354283ceca420d76975925306526384cc117142bb146f4c686"
+  },
+  {
+    "id": "87f9a9b760243f4437509e9f5336b433e209beea4670a1965112deeadb6bbe30",
+    "label": "補給品箱子",
+    "version": "ca298e9e707e27354283ceca420d76975925306526384cc117142bb146f4c686"
+  },
+  {
+    "id": "8b272c89b77e6e71d371ec73e7d8665df50d5109775668deb803de2fa959b2ff",
+    "label": "楓之谷探險隊輪迴星火選擇券",
+    "version": "88542ba64e8c1338591d03dd61d9bfaee2aa4ba3ea24510eb084f8a4aa52a9b7"
+  },
+  {
+    "id": "agent-aa69da34247e230575c4d3dc",
+    "label": "1－20自由選怪",
+    "version": "1d912a367fad6e2f4b9038d595d717bbef3fd3b3b932d81a6ea9ebcf210f0fb6"
+  },
+  {
+    "id": "c4e6f78803a3cbc6f52aeccd824b45ca9c5434896e13e3b1ab48dd3b026ef217",
+    "label": "高級彩色稜鏡",
+    "version": "a90b31de54807b036a4492128239cde7ab6543e012f810cede69d689dc735040"
+  },
+  {
+    "id": "a85289c486c990cbfb8471da6e7c88f71e781bcb5cdd52163ca6472fbbecfa05",
+    "label": "高級皮膚稜鏡",
+    "version": "a90b31de54807b036a4492128239cde7ab6543e012f810cede69d689dc735040"
+  },
+  {
+    "id": "e5132b5565cd3930297837aaed38b35907ee87a9e26f44460a6143ae89e4459c",
+    "label": "高級自訂義皮膚變更券",
+    "version": "a90b31de54807b036a4492128239cde7ab6543e012f810cede69d689dc735040"
+  },
+  {
+    "id": "231c2be61b539fe24744b74a5b1def75ec42fc672d552e1aacb52e3c18dfceba",
+    "label": "高級彩色稜鏡",
+    "version": "9bcdd4951b5572c887774b47883ddc216fb5768bbbbad43a432e8569955f4320"
+  },
+  {
+    "id": "d96b6925df69ae751b92e8fb3eb4df1d1bee3773d4c868ad76937d561bf8eebe",
+    "label": "ASSEMBLE角色限定(劍豪、陰陽師、蓮)滑鼠墊",
+    "version": "426727af5ad24b528fc1e230b5eb4644aa67dd4c4a185a8565df01bea6252576"
+  },
+  {
+    "id": "agent-6b124ae267d71979c0ddf6d5",
+    "label": "曉之陣改編",
+    "version": "c878257a5631f63edda99a20d15c327e978b094f50d1cd2d04bbac8577a6bc13"
+  },
+  {
+    "id": "agent-3043716cf2c3b8db90aae318",
+    "label": "紋櫻公主的應援",
+    "version": "ec90d3a05ffe99b5bbb138242ac8a288d62f379226351e66723c8d319ad39551"
+  },
+  {
+    "id": "agent-d4201566a628facabfb924a8",
+    "label": "改編照顧",
+    "version": "9d4eaaabcce5a8b00546590bccc142045ad22fbbb0f71a2d54f191c013dbb27e"
+  },
+  {
+    "id": "f30faace00fc4c26a3dd12d2ae6f280129f8fbad085a74cc17b0d96670fb9661",
+    "label": "靈符",
+    "version": "70bfaaf481dd16d0b866fefbdf8ee0064fc78453e47b6e3ff2c407b31db44cfa"
+  },
+  {
+    "id": "d082461cdc6c689a346634a121a3aa9059d994ecef74e8ac9aad04c2f38ab5ca",
+    "label": "HEXA矩陣初始化卷軸",
+    "version": "076fc0f165cbf6963f309787a89476699da29deaa8c5649fabbd08081e170a37"
+  },
+  {
+    "id": "d3add7eebc558070498c9878a32997f6462ad088f1a3ef64587806059d8118c9",
+    "label": "碎片",
+    "version": "6b95062a06ffe957f02724c797acb52172eba708634d58b24feeeb89147eea9b"
+  },
+  {
+    "id": "agent-aee5618999ecf576f82469c7",
+    "label": "新年運勢抽籤",
+    "version": "1acf282177c0b7f086d99c67acce7ad5db20ccdbbc2fabd373a1ec81ac655473"
+  },
+  {
+    "id": "agent-b61d6b8ee6b54005699fcdbc",
+    "label": "最強a蓮爭霸戰",
+    "version": "7e0191388bb06c106697e571bc06cc49abc722bf91003425bb3d028f0d88c981"
+  },
+  {
+    "id": "57e752475e65642e5eb940756017087192ab7d1f2c4041ea2af08d355a1ed07e",
+    "label": "比太陽更閃耀的梅花",
+    "version": "7e0191388bb06c106697e571bc06cc49abc722bf91003425bb3d028f0d88c981"
+  },
+  {
+    "id": "agent-3eff4203f786fccf025414a8",
+    "label": "黃昏之光前夜祭",
+    "version": "d2a13d331f24248e58feae51466cdce9a5fcf5274cb7a0dcaf76c14c3a501103"
+  },
+  {
+    "id": "agent-c665503b04de8d9d5d3261cc",
+    "label": "耶芙尼亞的禮物",
+    "version": "bed21a30783c83abc84b76f07d64475ccf8014b9207025df3709cc5519de6a5f"
+  },
+  {
+    "id": "baee7c02d2c2b7e0a985851b9976dc24376e5d970495a72380973a50f8b36b89",
+    "label": "經驗三倍券(30分)",
+    "version": "b65669e8cb8dc57856b2556912e5a1c9812027543cabf633b18c7ed3f85ea1ee"
+  },
+  {
+    "id": "d9535f26a2bff4b7d214437e33f165dcffd604a6a8ed16abdb30d23093bb74d2",
+    "label": "山蔘",
+    "version": "b65669e8cb8dc57856b2556912e5a1c9812027543cabf633b18c7ed3f85ea1ee"
+  },
+  {
+    "id": "9165fba97de11951bb7cfa6b3d506b5cf7430e7633fc61f475786b5ae90e8060",
+    "label": "甘草",
+    "version": "b65669e8cb8dc57856b2556912e5a1c9812027543cabf633b18c7ed3f85ea1ee"
+  },
+  {
+    "id": "agent-67798d37bb0b992b444477de",
+    "label": "皮歐娜的藥草籃",
+    "version": "d8159394fba78e2940f65a77d05bea64e30981ee775ee407e0f9579858ddd6c1"
+  },
+  {
+    "id": "32062bee3989091bbdfc98c5585bf275273967d4b4f81bacf28ec425b2fb9cad",
+    "label": "山蔘",
+    "version": "230b6aec425c549c17d7ed4e1e2edd71dc457946fc8e4a274b5bd22c00834573"
+  },
+  {
+    "id": "03c5716ea2a2b00d52f5bd9a5aca0506000d4e0cdff9d8fce658ef3a43976544",
+    "label": "甘草",
+    "version": "230b6aec425c549c17d7ed4e1e2edd71dc457946fc8e4a274b5bd22c00834573"
+  },
+  {
+    "id": "1660760cc5cc8a4e058786521ad2c2766e66fbfa52a12f7df94525eee2597d9c",
+    "label": "山蔘",
+    "version": "88e804865259238712707d0ac78d259321af4cf5c4a1181d5c3fbbe7c0e7872a"
+  },
+  {
+    "id": "84cef5ed8072ab5802562de917cb5ba737e13b13f4805b8e8e8185cf394feb61",
+    "label": "甘草",
+    "version": "88e804865259238712707d0ac78d259321af4cf5c4a1181d5c3fbbe7c0e7872a"
+  },
+  {
+    "id": "agent-7b0444d5467667e5fee98973",
+    "label": "覺醒的時間之力",
+    "version": "72e8d0dd222196c102fe936e0fcc29dedff3fddb33fd80083d8ffadb06fc3e14"
+  },
+  {
+    "id": "3cc4236c2a8deb8e3b067b2a73bb85dcd587c54ee91e4d7f7dd0e775b4e7c19b",
+    "label": "時間之沙",
+    "version": "528a0acb9246eeda47199e3857872645d1ea1418076f14b0713b456190955b5b"
+  },
+  {
+    "id": "8c39c4ec21caa6359f30c9bc693330b9df1026340ffe0fb195bc2e6d7fbbb99c",
+    "label": "時間之沙",
+    "version": "8eb5bd755495f4487f88b545337f3a0b24bb64b0039f896aa47beadb9e9eec3b"
+  },
+  {
+    "id": "3bcae68029b9cc64ed9427f1dfb1d870d410dc537ab99d8633f01e54208f149d",
+    "label": "時間的痕跡",
+    "version": "8eb5bd755495f4487f88b545337f3a0b24bb64b0039f896aa47beadb9e9eec3b"
+  },
+  {
+    "id": "9c9662a449acc1b4638162dcfa0ef535b54d80d34774784c11ab5a18b4cc31ae",
+    "label": "深邃的時間痕跡",
+    "version": "8eb5bd755495f4487f88b545337f3a0b24bb64b0039f896aa47beadb9e9eec3b"
+  },
+  {
+    "id": "8c44882394478715a78dedb6bb1df2178f3622475ad2797e8c60c1c1f4a94ebd",
+    "label": "艾貝尼姆",
+    "version": "8d507280c5ea584f4f107c60e91549b0e4ce37a593e239d05f8d8a854aeb45fd"
+  },
+  {
+    "id": "8c31279e9922fa7c358888abfd7a20ec7c431eb744e46fc7bdfe06a8e8963285",
+    "label": "前夜祭參加禮物",
+    "version": "398edc7b80d70ab96d3514846cc6cce0aa9670b0cce9bf5bad72d143825f5ea8"
+  },
+  {
+    "id": "agent-08d0dee94b5ede5ec4e5e3c5",
+    "label": "勒帕的疾馳馬車",
+    "version": "d4d00461aebe854abe6792fbdbfc7d1d528c1e2a7c3fb70054bee0e5790f8eca"
+  },
+  {
+    "id": "agent-c58d6e534ec1b95ea6deb92d",
+    "label": "愉快的綠洲",
+    "version": "58db837ab1d6097e3593c0a24755b5d21a246065a017ee14f68c85e844f965a4"
+  },
+  {
+    "id": "agent-e41e6d8a73d8be72cee52285",
+    "label": "永恆的黃金發條",
+    "version": "bdf60771fbf0aea465a0e968c75cc82a1948aa1b41d2fae8045823e5d06227f4"
+  },
+  {
+    "id": "agent-f2ebfca918373ea69e66a172",
+    "label": "前夜祭的熱情",
+    "version": "cf36ea83b4793dd33eee6d2804b81b5cadf2545c6a5d2cd91a31fa17553389d6"
+  },
+  {
+    "id": "agent-2ae4e83ca1c9959e2f966024",
+    "label": "黃昏之光活動商店",
+    "version": "fd9446bbc47785c5349b459dbc734f6e63777ea9b438fe8b390b1574294c1997"
+  },
+  {
+    "id": "83e4888a8c5e8f3e2bfc948b635ca8f45d3925b3ee308b7052d661c84ea9e027",
+    "label": "卡勒馬恢復方塊交換券",
+    "version": "fd9446bbc47785c5349b459dbc734f6e63777ea9b438fe8b390b1574294c1997"
+  },
+  {
+    "id": "2d14b819ce097ecdaf4d9cf1a9d2b92441fbff55347e2577dc5b931b0c1e9d86",
+    "label": "卡勒馬珍貴的附加方塊(1日)1個交換券",
+    "version": "fd9446bbc47785c5349b459dbc734f6e63777ea9b438fe8b390b1574294c1997"
+  },
+  {
+    "id": "agent-12a82dfc136fa3acb5e56013",
+    "label": "流浪者的遊記",
+    "version": "c1b043e42b3ec7b9b32e90e61baead2cad41ee65e1d13b7aa3ae8648f40021b4"
+  },
+  {
+    "id": "276fdd4f7bf2f3b361edd15f2662907ebbd6986eb1d98d9ed46b63179f6063d8",
+    "label": "經驗值3倍券(30分)",
+    "version": "211034a6f282ebb7992392e2db38276e17e678b4bd9cb219a6da173567019d30"
+  },
+  {
+    "id": "35e64a1e34366f636eb5c0c6df0b65f10c71d2f7a0ecbea5f4e34c0a8e21ab36",
+    "label": "VIP加速器",
+    "version": "211034a6f282ebb7992392e2db38276e17e678b4bd9cb219a6da173567019d30"
+  },
+  {
+    "id": "742f8246c2350fe3271b6b4c7024c44923cd88cbbd65a1e839fcad04e4e8e116",
+    "label": "VIP桑那使用券",
+    "version": "211034a6f282ebb7992392e2db38276e17e678b4bd9cb219a6da173567019d30"
+  },
+  {
+    "id": "agent-bf0801049a086a62cf6a4122",
+    "label": "潛水員戴夫",
+    "version": "95845cf24624307987acf39a89314a14679834aca1a72ea76b6d46d9a904daf6"
+  },
+  {
+    "id": "agent-ca637c5386c81a2c06419dd1",
+    "label": "次元大騷動",
+    "version": "e82b9ccc09910b26d613453f94215218999ad9036452e7a0ecfa19944f4c6cc0"
+  },
+  {
+    "id": "ec11562a2681a183d3fece9567591fdd77971b59bcb33842cfa7efac786f9f78",
+    "label": "次元穩定化XP",
+    "version": "8741bd452269758e711affbe628d9b64df79d230cde994e48dc9d9586f030c12"
+  },
+  {
+    "id": "22cf66f35a8c4bf08f250b74c25d0ddad7d269be93f64aa6045d10c35c7f2f2f",
+    "label": "次元標誌",
+    "version": "8741bd452269758e711affbe628d9b64df79d230cde994e48dc9d9586f030c12"
+  },
+  {
+    "id": "e403c06c959844adc06145f2ea005a9aa7b504eb3b120d2cca66a7757497256d",
+    "label": "超越次元之力技能點數",
+    "version": "8741bd452269758e711affbe628d9b64df79d230cde994e48dc9d9586f030c12"
+  },
+  {
+    "id": "bc96b209ba9e3373a844986788900c02255936c698958f5b7624bcc3cc64c2ac",
+    "label": "次元穩定化XP",
+    "version": "3e4864866c83ef5692519d69f1f49ba4d4b257e7d42ce408fee7d112c66fe4e7"
+  },
+  {
+    "id": "a24912f3967dcb010e5ad9bbf719b21c6db23c9d3629d2765e49111546ec568b",
+    "label": "EXP經驗券",
+    "version": "3e4864866c83ef5692519d69f1f49ba4d4b257e7d42ce408fee7d112c66fe4e7"
+  },
+  {
+    "id": "cd05a0d761574d12b7090bfe95f269c4cbe8d3af5e0f97af83244fbb7b0d16fc",
+    "label": "次元標誌",
+    "version": "3e4864866c83ef5692519d69f1f49ba4d4b257e7d42ce408fee7d112c66fe4e7"
+  },
+  {
+    "id": "473f50af44c8b36eaaf8524db86c0450e81c5dd23420b994a30af04c5d29170c",
+    "label": "超越次元之力技能點數",
+    "version": "3e4864866c83ef5692519d69f1f49ba4d4b257e7d42ce408fee7d112c66fe4e7"
+  },
+  {
+    "id": "agent-c6243ba945c4124ab2da6e35",
+    "label": "全新BOSS－瑪麗西亞",
+    "version": "808f2ac83ba1c15284abb22bec804383f5de589d8b876411cdfb6a93eadfc314"
+  },
+  {
+    "id": "266a7242dbb3dc6e5774d7f5ffc80af769c12a17d6664e89f0ae667ebde4e453",
+    "label": "月亮的意志",
+    "version": "303431550d21a203418b048c496e413de8f9c72a16f12cacdd2487fff46916b3"
+  },
+  {
+    "id": "8bee06931f0c25fb39d40af636fad1d73e9b4c169428ac4addb1cb845973dbc8",
+    "label": "瑪麗西亞靈魂寶珠",
+    "version": "303431550d21a203418b048c496e413de8f9c72a16f12cacdd2487fff46916b3"
+  },
+  {
+    "id": "3e06f0530fcc1fe036d25692580bb7f39879ad20431ffbd6a85d0c7b59aa1835",
+    "label": "惡意永恆防具箱",
+    "version": "303431550d21a203418b048c496e413de8f9c72a16f12cacdd2487fff46916b3"
+  },
+  {
+    "id": "f203369cd5c32f93f43044b6f3b1375c83ba2a360f9458b1fe152d32a8e0b949",
+    "label": "永恆鞋子",
+    "version": "303431550d21a203418b048c496e413de8f9c72a16f12cacdd2487fff46916b3"
+  },
+  {
+    "id": "4bb707f391a43970045d8b212bcc3048b8ee5767f2aa1fa16bffc057a2356734",
+    "label": "手套",
+    "version": "303431550d21a203418b048c496e413de8f9c72a16f12cacdd2487fff46916b3"
+  },
+  {
+    "id": "ddfe5177efa27afb514b043e8fb53412cf0ef153a6da1b2c5493741e3b8c9046",
+    "label": "披風",
+    "version": "303431550d21a203418b048c496e413de8f9c72a16f12cacdd2487fff46916b3"
+  },
+  {
+    "id": "agent-09164c8004d799927af068cb",
+    "label": "邁向紅月",
+    "version": "8139e95a7f24a7f89fff161940a495dd4bc7a4dd5b2566a2f32de37bf47223f0"
+  },
+  {
+    "id": "17a9bae4158525dbed127cdb1533e012e64259fe99c490a616036d3e889a4897",
+    "label": "踩踏紅月成長意志(勳章)交換券",
+    "version": "72182b00cc3279233d2411b3ca7076a55fea61ba3f11a7fdcedb3d0db638bbce"
+  },
+  {
+    "id": "9a204b29f6f0d6dd39bfa12e099945237d732a12febe54461f18ce0bf02ef9ad",
+    "label": "暴走瑪麗西亞騎寵交換券",
+    "version": "72182b00cc3279233d2411b3ca7076a55fea61ba3f11a7fdcedb3d0db638bbce"
+  },
+  {
+    "id": "agent-a51becd7329971ef90911c6f",
+    "label": "公告共同注意事項與資料缺漏",
+    "version": "53fbe662e27d472a6224cbf9da953ce08623de0b5b5f9483105aafd5eb42cc08"
+  },
+  {
+    "id": "manual-7c98eaf8673a9121316c",
+    "label": "楓之谷學院",
+    "version": "a6131c66bd2d30fc14da98873cc49feef5099ee368880b02853648820ce4e42f"
+  },
+  {
+    "id": "0be7607215fae3f6bbd61dc7d150f859f0e47117390f8b801301936bbf9356fe",
+    "label": "楓之谷學院新生歡迎箱子",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "bedb2b6af32b0b78f676b05cf29a812627fe8f4516cf9dd1b0bd4e5765d882fa",
+    "label": "VIP加速器",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "4f069bfbb30127c0f8aee1bd8dc58a8424ab3885d3652bcf46a5df989edaedc5",
+    "label": "經驗的核心寶石",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "ae2baa409af6a7dde5cb60502ed28ed9f07cd400b411f03ca2358fb73be894e2",
+    "label": "活動戒指選擇券",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "00072f58dfbda5f4b71c69da63ec5c71237497e80ef8041ea77681a653e6e124",
+    "label": "楓之谷學院生活支援箱子1",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "2536b866485d6ce108f00fc043d07ccfe9f0dd213e697da8e5ae361d8a79e657",
+    "label": "休菲凱拉的黃金番茄拳擊王一次入場券",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "6e5175b6dcc170e196343488d049faf1b5c8d34090fcb30184198c3bd6c4acf4",
+    "label": "VIP桑那使用券",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "bbb5914c173772c46a7a139b3a0abd35fc3a17874a66681b2ccb50a99f5daf1d",
+    "label": "選擇符文交換券(5/2)",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "b9fb8e983060ed539030d05430029fae76caf4f50d3bb8594f653970b7708a89",
+    "label": "活動戒指專用傳說潛在能力賦予卷軸100%",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "9723d672db85bbd563590e7fcdf98e02897e3b2ff7fd90bbe2f1695a343e7631",
+    "label": "楓之谷學院生活支援箱子2",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "90145579fe1ae21abc86d7bbc09ff9ac83e4bbd02205669402cf774b44ec2bbf",
+    "label": "活動戒指專用黃金方塊",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "868806870564d5eb9d947e8af1afeb51a827ce43b04007f79aec8bf016a0cf77",
+    "label": "楓之谷學院學長姐感謝箱子",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "3f8cac32d942bd1e79a5f60875ccf1add101e8433da2b33ea125c80923d8b3e0",
+    "label": "靈魂艾爾達/靈魂艾爾達碎片選擇券(1/30)",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "208ad3a4db983afa65027b3c03d1406aa9a2a7ec6d23a6f2fc3032d80ca3757a",
+    "label": "高級EXP交換券",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "1ad1d662cc925047133e130c61c0142da42a610e2d09be4ce48b65ae9e0000f8",
+    "label": "楓之谷學院畢業生感謝箱子",
+    "version": "e8116e59d18f5b994a59b85f44e88a193e80257580b198464c8208b31a35ee9a"
+  },
+  {
+    "id": "manual-39649a620a389e83f4d6",
+    "label": "新楓之谷x動畫《葬送的芙莉蓮》",
+    "version": "179413430fe1b4cd1a26651e99c70a7be3de9619c8f1c04be540ab85baee8185"
+  },
+  {
+    "id": "beanfun-event-8e85a9e387f23aa9cc21",
+    "label": "挑戰者幸運箱 第三季",
+    "version": "1e8d8e2727555dd8aa1c68886cc4727de3e21bfa51deaf89f1d660a2238e8f84"
+  },
+  {
+    "id": "beanfun-event-63079d60576ed86b21eb",
+    "label": "可疑的結界",
+    "version": "b713bab13fcac10f1ba69ead0b42b2242a983ce139761fe829c253dcb6a91f3b"
+  },
+  {
+    "id": "beanfun-event-eab149f84d35f7f01c10",
+    "label": "凱伊擊破任務",
+    "version": "ffd1e3f9e6146be52aeda43a176915c53f94e1128ecf74ffa688073f4f850280"
+  },
+  {
+    "id": "beanfun-event-6ec6439f41a1f38796be",
+    "label": "命運的祕笈挑戰者",
+    "version": "4accd740aed1897389659f85b6449076baa8c5e6dba7ccbf9adf7e03002552ee"
+  },
+  {
+    "id": "beanfun-event-8d358bb06423f242337b",
+    "label": "暴風修煉",
+    "version": "ffcf3ec02775bbfc94916c1629c6d75c7fb2be6748466ba67d54cff835ca1319"
+  },
+  {
+    "id": "fc2972488bcb8898f2cf55e0370b581e55e8ca0f1fc22d9c7113c93b5677044b",
+    "label": "永恆混沌的漆黑飾品箱",
+    "version": "2be75a47e91f16ecb183db300586f350e508c222030d039444e9419337be34c9"
+  },
+  {
+    "id": "3dcf98a68c5a02fab225219a809081a720022720f7395b74cfa231bfcedf230e",
+    "label": "永恆傳說潛在能力賦予卷軸100% (僅可使用在漆黑飾品)",
+    "version": "2be75a47e91f16ecb183db300586f350e508c222030d039444e9419337be34c9"
+  },
+  {
+    "id": "e091f4b35e14fba3aa0a6b330c2053bbd0745dcfc113194d36a1ce93c7e3e8d8",
+    "label": "卡勒馬恢復方塊 (僅可使用在漆黑飾品)",
+    "version": "2be75a47e91f16ecb183db300586f350e508c222030d039444e9419337be34c9"
+  },
+  {
+    "id": "6e9d5f990a7a452df66f3dfc1e99b6b9e8e32b9660e865635846708e2f4278a8",
+    "label": "永恆附加罕見潛在能力賦予卷軸100% (僅可使用在漆黑飾品)",
+    "version": "2be75a47e91f16ecb183db300586f350e508c222030d039444e9419337be34c9"
+  },
+  {
+    "id": "a045741b1478fd16228663a1e8621e6af3a7461db991d77eb76824912da7539c",
+    "label": "卡勒馬珍貴附加方塊 (僅可使用在漆黑飾品)",
+    "version": "2be75a47e91f16ecb183db300586f350e508c222030d039444e9419337be34c9"
+  },
+  {
+    "id": "01c42bdd745bf455f2271886910dbb7eba7115c851abd6ae0b4903444e5d2b09",
+    "label": "永恆星力20星強化券(200級) (僅可使用在漆黑飾品)",
+    "version": "2be75a47e91f16ecb183db300586f350e508c222030d039444e9419337be34c9"
+  },
+  {
+    "id": "6767aa52e2cf54b4e076ba50d015db63767f5103ef3da5d31763e4f4ea163258",
+    "label": "勒帕零食準備",
+    "version": "d4d00461aebe854abe6792fbdbfc7d1d528c1e2a7c3fb70054bee0e5790f8eca"
+  },
+  {
+    "id": "5e95b4c5ce1b2191c7946aedd44157bbca9c25b7aad7b4ff10a17a6b7384779d",
+    "label": "經驗值",
+    "version": "d4d00461aebe854abe6792fbdbfc7d1d528c1e2a7c3fb70054bee0e5790f8eca"
+  },
+  {
+    "id": "affedaf031b0e78f11eb5654766e3b36ebf64ee2385497e96c0098bb692de749",
+    "label": "發現綠洲",
+    "version": "58db837ab1d6097e3593c0a24755b5d21a246065a017ee14f68c85e844f965a4"
+  },
+  {
+    "id": "8c0e76ece86a40c66dadcd3c60d9f11f96bf49ea2e01962003c5803a2cbd7a67",
+    "label": "經驗值",
+    "version": "58db837ab1d6097e3593c0a24755b5d21a246065a017ee14f68c85e844f965a4"
+  },
+  {
+    "id": "482d0a21287d3a8cad36300aec2ba79e56db5c9fdc89e4342fc6b6781a6e0eeb",
+    "label": "黃金發條",
+    "version": "bdf60771fbf0aea465a0e968c75cc82a1948aa1b41d2fae8045823e5d06227f4"
+  },
+  {
+    "id": "823cf57f0807f1b99cf3d11f8a7037a0511554408cc0e2381135ec29726a9dd7",
+    "label": "永恆的黃金發條",
+    "version": "bdf60771fbf0aea465a0e968c75cc82a1948aa1b41d2fae8045823e5d06227f4"
+  },
+  {
+    "id": "914fac32b9a1d5f39284493e0dc4b1b863a9df187f54421c7251a31f9ae8fc2c",
+    "label": "經驗值",
+    "version": "cf36ea83b4793dd33eee6d2804b81b5cadf2545c6a5d2cd91a31fa17553389d6"
+  },
+  {
+    "id": "beanfun-event-c1d76032d18ca381e0fe",
+    "label": "展開助攻！",
+    "version": "542b5db9f3253838606a78897ddc7a81502fc299a7f269db9cbc7590e78d7b69"
+  },
+  {
+    "id": "beanfun-event-92ba6e04bbcb2e5d205c",
+    "label": "楓葉戰士金鋼S計畫",
+    "version": "087cf47025bf24cd2d8667ed624ed5251492773b07bef6551e472c0645622f41"
+  },
+  {
+    "id": "beanfun-event-355739415e43daa0e767",
+    "label": "小琳的粉絲見面會",
+    "version": "b8678af49ddb17ae2e1fcd5da7db27b9ddd87e9d00663c33e63a4174629a2d66"
+  },
+  {
+    "id": "beanfun-event-16592b247d167bdfb929",
+    "label": "啟動虛擬訓練系統",
+    "version": "2f099163d37fdf5fb1bb47eb4092631706b0fa723ca5ddbecfbde8cc3e957cb5"
+  },
+  {
+    "id": "beanfun-event-ae4e15d80b41620077ed",
+    "label": "監視者小建",
+    "version": "55591b56401413f6a90d81e1162e9ba7e531e7448390a42aab0af134f81c483a"
+  },
+  {
+    "id": "beanfun-event-7a11ff4a0ebe1745ba39",
+    "label": "楓葉戰士金鋼S超頻",
+    "version": "a9b2b11c77434681fbf3b784f9e058e0ce2dae4df0e3e60e19bf05a55df68d12"
+  },
+  {
+    "id": "794a870d607c4686bdcc6ea982617180357fde5d8e66539979eac91d397a9f92",
+    "label": "凝聚的能量",
+    "version": "a9b2b11c77434681fbf3b784f9e058e0ce2dae4df0e3e60e19bf05a55df68d12"
+  },
+  {
+    "id": "beanfun-event-cb1bbdbe617ad634b6bd",
+    "label": "守護慶典",
+    "version": "287a0dc42df3a204de437f117081b16970a5734fecde2e2d3062d1dbcf7d11ac"
+  },
+  {
+    "id": "beanfun-event-621527f945355968ca2b",
+    "label": "練習勝利姿勢",
+    "version": "bfb3a540855012b29ac651794ce2be5754974a846e65336b446792a1d0aed12f"
+  },
+  {
+    "id": "beanfun-event-0af3dcb9b7fce17a6498",
+    "label": "介紹機器人朋友",
+    "version": "1eed28d89260c2786f80a942cd8bc950a0e16c606c7df16214047733f741dc10"
+  },
+  {
+    "id": "4269e78a7deb9bd3c4739807793536c45ddda699a7d13f18ed6d3475dcd5ec86",
+    "label": "神聖月亮精華",
+    "version": "673cfa8fa0d2903b054d585a5a31cb658e4bb4b7bb3175f35e6b465fe6ae7113"
+  },
+  {
+    "id": "7afee7409b859fc46c4b04826b527c488dba354c8c238bf24afdfac454f0461d",
+    "label": "月之淚",
+    "version": "673cfa8fa0d2903b054d585a5a31cb658e4bb4b7bb3175f35e6b465fe6ae7113"
+  },
+  {
+    "id": "6221699a6de6037023b7e80d40dd9d162be3c758b83fa1958996dffa27a806e4",
+    "label": "閃耀的龍鱗片",
+    "version": "673cfa8fa0d2903b054d585a5a31cb658e4bb4b7bb3175f35e6b465fe6ae7113"
+  }
+]

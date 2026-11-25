@@ -237,7 +237,7 @@ def test_note_routes_are_read_only_and_share_data(
             data = client.get("/api/activities/" + aid).json()
             count = len(statements)
             page = client.get("/activities/" + aid)
-            assert len(statements) == count * 2
+            assert len(statements) == count * 2 + 2
             assert count == 9 and all(
                 s.lstrip().upper().startswith("SELECT") for s in statements
             )
@@ -250,10 +250,13 @@ def test_note_routes_are_read_only_and_share_data(
                 m["id"] for m in data["methods"]
             ]
             assert "#:~:text=" in page.text
-            assert not soup.select("form, script:not([src='/note-images.js'])")
+            assert not soup.select(
+                "form:not([action='/watch']), script:not([src='/note-images.js'])"
+            )
+            assert soup.select_one("form[action='/watch'] button").text == "關注活動"
             assert soup.select_one("script[src='/note-images.js']").has_attr("defer")
             assert not soup.select(
-                'a[href*="manage"], a[href*="issues"], a[href*="ask"], a[href*="watch"]'
+                'a[href*="manage"], a[href*="issues"], a[href*="ask"]'
             )
             assert all(not d.has_attr("open") for d in soup.select("details"))
             assert "核對原文" not in page.text
@@ -284,7 +287,7 @@ def test_note_routes_are_read_only_and_share_data(
                     entry["id"] in GOLDEN["related"]
                 )
                 page = client.get("/activities/" + entry["id"])
-                assert page.status_code == 200 and len(statements) == 18
+                assert page.status_code == 200 and len(statements) == 20
                 html = BeautifulSoup(page.text, "html.parser")
                 assert [v["id"] for v in html.select("article.note-method")] == [
                     v["id"] for v in note["methods"]
@@ -415,7 +418,7 @@ def test_revision_three_replay_adds_note_context_without_duplicates(imported):
     with pytest.raises(ValueError, match="needs reimport"):
         activity_note(connection, GOLDEN["entries"][0]["id"], now=FIXED_NOW)
     replay = import_backup(connection, backup)
-    assert replay["import_revision"] == 6
+    assert replay["import_revision"] == 7
     assert {
         t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
         for t in m.metadata.sorted_tables
@@ -458,7 +461,7 @@ def test_replay_preserves_existing_note_metadata_and_only_fills_null(imported):
     connection.execute(
         m.import_batches.update().values(report={**report, "import_revision": 4})
     )
-    assert import_backup(connection, backup)["import_revision"] == 6
+    assert import_backup(connection, backup)["import_revision"] == 7
     for version, expected in zip(
         versions, (retained, versions[1]["note_context"]), strict=True
     ):

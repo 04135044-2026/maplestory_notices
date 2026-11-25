@@ -16,8 +16,9 @@ from app.node_backup.html import (
 from app.node_backup.notes import note_context
 from app.node_backup.rewards import activity_rewards
 from app.periods import FIXED_NOW, activity_state, timeline
+from app.watch import watch_context
 
-IMPORT_REVISION = 6
+IMPORT_REVISION = 7
 
 
 def timestamp(value):
@@ -442,6 +443,7 @@ def prepare(backup):
                 "source_fingerprint": source_fp,
                 "result_fingerprint": result_fp,
                 "note_context": context,
+                "watch_context": watch_context(item, images),
                 "image_context": {
                     "images": unique(item.get("images", [])),
                     "announcement": item["template"] == "agent-v1",
@@ -712,7 +714,6 @@ def prepare(backup):
                 )
     omitted_names = [
         "calendar-exports.json",
-        "watches.json",
         "schedule.json",
         "source-update.json",
         "jobs.json",

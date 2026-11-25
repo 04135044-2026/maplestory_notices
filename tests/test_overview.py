@@ -552,7 +552,13 @@ def test_html_metadata_does_not_change_api_results_or_select_count(
                     {
                         k: v
                         for k, v in r.items()
-                        if k not in ("notice_id", "catalog_order", "overview_methods")
+                        if k
+                        not in (
+                            "notice_id",
+                            "catalog_order",
+                            "overview_methods",
+                            "watch",
+                        )
                     }
                     for r in display
                 ] == plain
@@ -567,7 +573,7 @@ def test_html_metadata_does_not_change_api_results_or_select_count(
                 html = client.get(
                     "/", params={"q": query, "status": status, "type": kind}
                 )
-                assert html.status_code == 200 and len(statements) == 4
+                assert html.status_code == 200 and len(statements) == 6
                 assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)

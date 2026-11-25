@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components.html" import state_badge, original, image_figure %}
+{% from "components.html" import state_badge, original, image_figure, watch_controls %}
 {% macro fact_item(fact) -%}
 <li class="note-fact" data-label="{{ fact.label }}"{% if fact.id is defined %} data-fact-id="{{ fact.id }}"{% endif %}><span class="fact-text">{{ fact.text }}</span>{% if fact.manual %} <span class="badge">個人修正</span>{% if fact.needs_review %}<p role="status">來源或自動摘要已變更，請核對個人修正</p>{% endif %}{% endif %}</li>
 {%- endmacro %}
@@ -10,6 +10,7 @@
 {% block content %}
 <nav class="activity-nav"><a href="/">← 返回</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a></nav>
 {{ state_badge(note) }}<h1>{{ note.title }}</h1>
+{% if watch is defined %}<div class="note-toolbar">{{ watch_controls(watch, request.url.path, read_only) }}</div>{% endif %}
 {% if note.needs_reanalysis %}<p role="status">這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據</p>{% endif %}
 {% if note.incomplete %}<p role="status">整理未完成，請核對原文</p>{% endif %}
 {% if note.display.summary_rows or note.display.summary_originals %}<section class="note-summary"><h2>活動懶人包</h2><dl>

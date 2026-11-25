@@ -23,6 +23,7 @@
       .card-slot { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
       .card-title, .card-condition, .card-extra { -webkit-line-clamp: 2; line-clamp: 2; }
       .result-card:focus-visible, .activity-row:focus-visible { outline: 3px solid #165d40; outline-offset: 3px; border-radius: .5rem; }
+      .result-with-watch { min-width: 0; }
       .result-card:hover article { border-color: #165d40; }
       .activity-overview { display: grid; gap: .5rem; min-width: 0; }
       .overview-group, .overview-single { min-width: 0; background: white; border: 1px solid #d3dfd6; border-radius: .5rem; overflow-wrap: anywhere; }
@@ -60,6 +61,6 @@
   </head>
   <body>
     <header>新楓之谷公告懶人包</header>
-    <main>{% block content %}{% endblock %}</main>
+    <main><nav aria-label="主要分頁"><a href="/">活動與獎勵</a> · <a href="/watch">我的關注</a></nav>{% block content %}{% endblock %}</main>
   </body>
 </html>
