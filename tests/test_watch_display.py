@@ -1,5 +1,6 @@
 """Search-card watch controls stay outside links and preserve keyboard order."""
 
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -86,6 +87,30 @@ def test_read_only_search_cards_have_no_forms():
     )
     assert not page.select("input[name=watched]")
     assert page.select_one('.card-watch-controls [role="status"]')
+
+
+def test_card_controls_use_original_font_padding_and_reserve_text_space():
+    page = BeautifulSoup(card_page(), "html.parser")
+    rules = {
+        selector.strip(): declarations
+        for selector, declarations in re.findall(
+            r"([^{}]+)\{([^{}]*)\}", page.style.text
+        )
+    }
+    assert "font: inherit" in rules["input, select, button"]
+    assert "padding: .6rem" in rules["input, select, button"]
+    assert "padding: .15rem .5rem" in rules[".badge"]
+    assert ".has-watch-controls .card-kind" not in rules
+    assert ".has-watch-controls .card-kind .badge" not in rules
+    for property_name in ("font-size", "line-height", "padding"):
+        assert property_name not in rules[".card-watch-controls button"]
+    assert "flex-direction: column" in rules[".card-watch-controls"]
+    assert "margin-inline-end" in rules[".has-watch-controls .card-title"]
+    assert (
+        "margin-inline-end"
+        in rules[".has-watch-updates .reward-context, .has-watch-updates .result-state"]
+    )
+    assert page.select_one(".has-watch-updates .card-title")["title"] == "測試獎勵"
 
 
 @pytest.mark.parametrize("read_only", [False, True])

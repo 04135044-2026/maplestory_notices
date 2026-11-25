@@ -153,15 +153,30 @@ def create_app(
         request: Request,
         connection: Annotated[Connection | None, Depends(search_connection)],
     ):
-        targets, saved = watch_data(connection)
-        rows = [
-            watch_view(targets[key], saved)
-            if key in targets
-            else {**record, "saved": True, "changed": False, "url": None}
+        rows = results(connection, "", "", "", for_display=True, watched=True)
+        saved = saved_watches(connection)
+        matched = {row["watch"]["id"] for row in rows}
+        rows.extend(
+            {
+                "kind": record["kind"],
+                "missing": True,
+                "url": None,
+                "reward": None,
+                "watch": {**record, "saved": True, "changed": False},
+            }
             for key, record in saved.items()
-        ]
+            if key not in matched
+        )
         return templates.TemplateResponse(
-            request=request, name="watch.html", context={"watches": rows}
+            request=request,
+            name="watch.html",
+            context={
+                "results": rows,
+                "watch_count": len(saved),
+                "watch_list": True,
+                "back": "/watch",
+                "reward_context": reward_context,
+            },
         )
 
     @app.post("/watch", dependencies=[Depends(require_write)])

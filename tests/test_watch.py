@@ -17,6 +17,7 @@ from app.import_node import import_backup
 from app.main import create_app, search_connection
 from app.node_backup.prepare import prepare
 from app.periods import FIXED_NOW
+from app.search import search_catalog
 from app.watch import current_targets, saved_watches, watch_key
 from app.writes import safe_back
 
@@ -300,7 +301,14 @@ def test_reimport_changed_sources_then_acknowledge(client, imported):
     import_backup(connection, changed)
     assert saved_watches(connection) == before
     html = web.get("/watch").text
-    assert html.count("關注項目的來源已更新") == 2
+    assert (
+        len(
+            BeautifulSoup(html, "html.parser").select(
+                '.card-watch-controls [aria-label="關注項目的來源已更新"]'
+            )
+        )
+        == 2
+    )
     for key in keys:
         assert (
             web.post(
@@ -347,9 +355,139 @@ def test_select_counts_fixed_with_many_watches(client):
                 "/watch",
             ):
                 statements.clear()
-                assert web.get(path).status_code == 200
+                response = web.get(path)
+                assert response.status_code == 200
+                if path == "/watch":
+                    assert len(
+                        BeautifulSoup(response.text, "html.parser").select(
+                            ".result-with-watch"
+                        )
+                    ) == (len(targets) if populated else 0)
                 current.append(len(statements))
             counts.append(current)
-        assert counts[0] == counts[1] == [6, 6, 11, 4, 5, 2]
+        assert counts[0] == counts[1] == [6, 6, 11, 4, 5, 7]
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)
+
+
+@pytest.mark.database
+def test_watch_grid_uses_search_rows_order_and_appends_missing_cards(client):
+    from test_search import case_periods, seed_search_case
+
+    web, connection, app = client
+    claim_id, _ = seed_search_case(
+        connection,
+        "watch-claim",
+        "Claim period activity",
+        "Claim method",
+        case_periods(
+            start="2026-09-01",
+            end="2026-10-20",
+            claim={
+                "source": {"id": "claim-date", "text": "Claim until 2026/10/30"},
+                "start": {"date": "2026-10-21", "exact": None},
+                "end": {"date": "2026-10-30", "exact": None},
+            },
+        ),
+        [],
+    )
+    # Put claimable first in catalog order so state priority must reorder it.
+    connection.execute(
+        m.activities.update()
+        .where(m.activities.c.id == claim_id)
+        .values(catalog_order=-1)
+    )
+    targets = current_targets(connection)
+    activities = search_catalog(connection, now=FIXED_NOW)
+    chosen = [
+        next(row for row in activities if row["state"] == state)
+        for state in ("已結束", "仍可領獎", "進行中")
+    ]
+    reward = next(
+        row
+        for row in search_catalog(connection, "椅子", now=FIXED_NOW)
+        if row["kind"] == "reward"
+    )
+    keys = [row["activity_id"] for row in chosen] + [
+        watch_key(
+            reward["activity_id"],
+            reward["method_id"],
+            reward["reward"]["name"],
+            reward["reward"]["group"],
+        )
+    ]
+    for key in keys:
+        target = targets[key]
+        connection.execute(
+            m.watches.insert().values(
+                **{k: target[k] for k in ("id", "kind", "label", "version")},
+                seen_version="old",
+            )
+        )
+    connection.execute(
+        m.watches.insert().values(
+            id="missing-card",
+            kind="reward",
+            label='<script>失去來源&"</script>',
+            version="old",
+            seen_version="old",
+        )
+    )
+    expected = search_catalog(connection, now=FIXED_NOW, watched=True, for_display=True)
+    ranks = {
+        state: i
+        for i, state in enumerate(
+            ("進行中", "仍可領獎", "尚未開領", "尚未開始", "時間待確認", "已結束")
+        )
+    }
+    assert [ranks[row["state"]] for row in expected] == sorted(
+        ranks[row["state"]] for row in expected
+    )
+    page = BeautifulSoup(web.get("/watch").text, "html.parser")
+    cards = page.select(".results > .result-with-watch")
+    assert "共 5 個關注項目" in page.text
+    assert len(cards) == 5
+    assert [
+        card.select_one('form[action="/watch"] input[name=id]')["value"]
+        for card in cards
+    ] == [row["watch"]["id"] for row in expected] + ["missing-card"]
+    for card, row in zip(cards, expected, strict=False):
+        assert card.select_one("a.result-card")["href"] == row["url"]
+        assert (
+            card.select_one(".result-state")
+            .text.strip()
+            .endswith(row["participation_text"])
+        )
+        assert (
+            card.select_one(".source").text.strip() == "來源 · " + row["source_title"]
+        )
+        assert card.select_one("input[name=back]")["value"] == "/watch"
+        assert len(card.select('form[action="/watch"]')) == 1
+        assert not card.select("a form")
+        assert card.select_one('form[action="/watch/seen"]')
+    missing = cards[-1]
+    assert missing.select_one(".badge").text == "獎勵"
+    assert missing.select_one("h2").text == '<script>失去來源&"</script>'
+    assert missing.select_one(".result-state").text == "來源待確認"
+    assert not missing.select("a, script")
+    assert missing.select_one('form[action="/watch"] button').text == "取消關注"
+    assert not missing.select('form[action="/watch/seen"]')
+    search_page = BeautifulSoup(web.get("/?watched=1").text, "html.parser")
+    assert [
+        card.select_one("input[name=id]")["value"]
+        for card in search_page.select(".result-with-watch:has(.watch-form)")
+    ] == [row["watch"]["id"] for row in expected if row["kind"] == "reward"]
+    app.state.read_only = True
+    read_only = BeautifulSoup(web.get("/watch").text, "html.parser")
+    assert len(read_only.select(".result-with-watch")) == 5
+    assert not read_only.select("form")
+    assert read_only.select('.card-watch-controls [role="status"]')
+
+
+@pytest.mark.database
+def test_empty_watch_page_keeps_empty_message_and_count(client):
+    web, _, _ = client
+    page = BeautifulSoup(web.get("/watch").text, "html.parser")
+    assert "共 0 個關注項目" in page.text
+    assert "目前沒有關注項目。" in page.text
+    assert not page.select(".result-with-watch, form")

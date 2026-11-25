@@ -1,0 +1,30 @@
+{% from "components.html" import state_badge, watch_controls %}
+<div class="results">
+{% for row in results %}
+  {% set missing = row.missing|default(false) %}
+  {% set card_controls = row.watch is defined and (row.reward or watch_list|default(false)) and (not read_only or row.watch.changed) %}
+  <div class="result-with-watch{% if card_controls %} has-watch-controls{% if row.watch.changed and not read_only %} has-watch-updates{% endif %}{% endif %}{% if missing %} missing-card{% endif %}">
+  {% if missing %}<div class="result-card">{% else %}<a class="result-card" href="{{ row.url }}" aria-labelledby="result-title-{{ loop.index }}">{% endif %}
+  <article{% if row.state == '已結束' %} class="ended"{% endif %}>
+    <div class="card-slot card-kind"><span class="badge">{{ row.kind|replace('reward', '獎勵')|replace('method', '獎勵取得方法')|replace('activity', '活動') }}</span>{% if row.needs_reanalysis %} <span class="needs-review" title="需重新整理">需重新整理</span>{% endif %}</div>
+    {% set title_text %}{% if missing %}{{ row.watch.label }}{% elif row.reward %}{{ row.reward.name }}{% if row.reward.quantity %} ×{{ row.reward.quantity }}{% endif %}{% else %}{{ row.method_title or row.activity_title }}{% endif %}{% endset %}
+    <h2 class="card-slot card-title" id="result-title-{{ loop.index }}" title="{{ title_text }}">{{ title_text }}</h2>
+    {% if missing %}
+    <p class="reward-context card-slot"></p>
+    <p class="result-state card-slot">來源待確認</p>
+    {% else %}
+    {% set context_text = reward_context(row) if row.reward else '' %}
+    <p class="reward-context card-slot" title="{{ context_text }}">{{ context_text }}</p>
+    <p class="result-state card-slot" title="{% if row.expiring_soon %}即將到期 · {% endif %}{{ row.state }} · {{ row.participation_text }}">{{ state_badge(row) }} · {{ row.participation_text }}</p>
+    {% set condition_text %}{% if row.reward and row.reward.condition %}取得條件 · {{ row.reward.condition }}{% endif %}{% endset %}
+    <p class="card-slot card-condition" title="{{ condition_text }}">{{ condition_text }}</p>
+    {% set extra_text %}{% if row.state == '已結束' and row.end_date %}結束日期 · {{ row.end_date }}{% endif %}{% if row.availability != 'participation' and (row.state == '仍可領獎' or (row.reward and row.claim.source)) %} 領獎期限 · {{ row.claim_text }}{% endif %}{% endset %}
+    <p class="card-slot card-extra" title="{{ extra_text|trim }}">{{ extra_text|trim }}</p>
+    <p class="source card-slot" title="來源 · {{ row.source_title }}">來源 · {{ row.source_title }}</p>
+    {% endif %}
+  </article>
+  {% if missing %}</div>{% else %}</a>{% endif %}
+  {% if card_controls %}<div class="card-watch-controls">{{ watch_controls(row.watch, back|default('/'), read_only, compact=true) }}</div>{% endif %}
+  </div>
+{% endfor %}
+</div>

@@ -1,10 +1,7 @@
 {% extends "base.html" %}
-{% from "components.html" import watch_controls %}
 {% block title %}我的關注 · 新楓之谷公告懶人包{% endblock %}
 {% block content %}
 <h1>我的關注</h1>
-{% for watch in watches %}<article class="watched-item">
-{% if watch.url %}<h2><a href="{{ watch.url }}">{{ watch.label }}</a></h2>{% else %}<h2>{{ watch.label }}</h2><p>來源待確認</p>{% endif %}
-{{ watch_controls(watch, '/watch', read_only) }}
-</article>{% else %}<p>目前沒有關注項目。</p>{% endfor %}
+<p role="status">共 {{ watch_count }} 個關注項目</p>
+{% if results %}{% include "result_cards.html" %}{% else %}<p>目前沒有關注項目。</p>{% endif %}
 {% endblock %}

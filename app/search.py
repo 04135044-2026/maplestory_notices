@@ -5,6 +5,7 @@ from collections import defaultdict
 from sqlalchemy import select
 
 from app import models as m
+from app.overview import STATE_PRIORITY
 from app.periods import (
     activity_state,
     database_timelines,
@@ -221,7 +222,15 @@ def search_catalog(
     return sorted(
         candidates,
         key=lambda row: (
-            2 if row["state"] == "已結束" else 1 if row["state"] == "時間待確認" else 0,
+            STATE_PRIORITY.index(row["state"])
+            if watched
+            else (
+                2
+                if row["state"] == "已結束"
+                else 1
+                if row["state"] == "時間待確認"
+                else 0
+            ),
             int(row["kind"] != "reward") if query else 0,
         ),
     )
