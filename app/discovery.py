@@ -353,7 +353,7 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
     values = {
         "notice_id": nid,
         "checked_at": checked_at,
-        "published_date": publication or (old["published_date"] if old else None),
+        "published_date": (old["published_date"] if old else None) or publication,
         "snapshot_id": sid or (old["snapshot_id"] if old else None),
         "attempts": attempts,
         "result": result,

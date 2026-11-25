@@ -1,9 +1,10 @@
 """Private discovery pages; network work runs before opening a transaction."""
 
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.engine import Connection
 
@@ -29,6 +30,7 @@ from app.notice_jobs import (
 )
 from app.notice_list import discovery_window
 from app.official_http import announcement_url
+from app.periods import TAIPEI
 from app.writes import require_private_page, require_write, safe_back, watch_form
 
 
@@ -50,6 +52,17 @@ def discover_gate(request: Request):
 
 
 def install_discovery(app, templates, clock, connection_dependency):
+    templates.env.filters["taipei_time"] = lambda value: value.astimezone(
+        TAIPEI
+    ).strftime("%Y/%m/%d %H:%M")
+
+    @app.get("/discover.js")
+    def discovery_script():
+        return Response(
+            (Path(__file__).parent / "static/discover.js").read_text(encoding="utf-8"),
+            media_type="text/javascript",
+        )
+
     @app.exception_handler(DiscoveryBusy)
     async def busy_error(request: Request, error):
         return templates.TemplateResponse(
@@ -161,6 +174,14 @@ def install_discovery(app, templates, clock, connection_dependency):
     ):
         process_batch(transactions, app.state.official_http, clock, gate)
         return RedirectResponse(safe_back("/discover"), status_code=303)
+
+    @app.post("/discover/continue.json", dependencies=[Depends(require_write)])
+    def discover_continue_json(
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(discover_transactions)],
+        gate: Annotated[object, Depends(discover_gate)],
+    ):
+        return process_batch(transactions, app.state.official_http, clock, gate)
 
     @app.post("/discover/jobs/{nid}/retry", dependencies=[Depends(require_write)])
     def discover_job_retry(

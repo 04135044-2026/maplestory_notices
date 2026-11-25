@@ -3,7 +3,7 @@
 import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import date, timedelta
 from threading import Event
 from urllib.parse import parse_qs, urlsplit
 
@@ -497,3 +497,129 @@ def test_filter_pagination_fixed_queries_private_data_and_read_only(queue_web):
         assert action(client, "jobs/" + "a" * 24 + "/removed").status_code == 403
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)
+
+
+@pytest.mark.database
+def test_json_batches_return_only_current_results_and_remaining(queue_web):
+    client, connection, _, http, app = queue_web
+    http.candidates = [event_row(i) for i in range(1, 13)]
+    assert action(client).status_code == 303
+    pending = connection.execute(
+        sa.select(m.notice_jobs.c.notice_id, m.notices.c.url)
+        .join(m.notices, m.notices.c.id == m.notice_jobs.c.notice_id)
+        .where(m.notice_jobs.c.state == "pending")
+        .order_by(m.notice_jobs.c.notice_id)
+    ).all()
+    failed_id, failed_url = pending[0]
+    http.responses[failed_url] = [reply("gone", 404)]
+    response = action(client, "continue.json")
+    assert response.status_code == 200
+    report = response.json()
+    assert set(report) == {"items", "remaining"}
+    assert report["remaining"] == 2 and len(report["items"]) == 5
+    assert [i["id"] for i in report["items"]] == [r[0] for r in pending[:5]]
+    assert all(set(i) == {"id", "title", "result"} for i in report["items"])
+    assert all(isinstance(i["result"], str) for i in report["items"])
+    assert "404" in report["items"][0]["result"]
+    assert (
+        connection.scalar(
+            sa.select(m.notice_jobs.c.state).where(
+                m.notice_jobs.c.notice_id == failed_id
+            )
+        )
+        == "failed"
+    )
+    assert action(client, "continue.json").json()["remaining"] == 0
+    assert action(client, "continue.json").json() == {"items": [], "remaining": 0}
+    for headers in (
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Origin": "https://evil.example"},
+    ):
+        assert (
+            client.post(
+                "/discover/continue.json", data={"action": "continue"}, headers=headers
+            ).status_code
+            == 403
+        )
+    assert client.post("/discover/continue.json", json={}).status_code == 415
+    assert client.get("/discover/continue.json").status_code == 404
+    calls = len(http.calls)
+    with batch_gate(connection.engine):
+        busy = action(client, "continue.json")
+        assert busy.status_code == 409 and "正在處理中" in busy.text
+    assert len(http.calls) == calls
+    app.state.read_only = True
+    assert action(client, "continue.json").status_code == 403
+
+
+@pytest.mark.database
+def test_unknown_publication_taipei_times_and_fill_without_overwriting(queue_web):
+    client, connection, _, http, _ = queue_web
+    candidate = event_row(1)
+    nid = fingerprint(candidate["urlLink"])[:24]
+    # A prior single import has no list-provided publication date.
+    assert (
+        client.post(
+            "/discover", data={"url": candidate["urlLink"]}, follow_redirects=False
+        ).status_code
+        == 303
+    )
+    assert (
+        connection.scalar(
+            sa.select(m.notice_registry.c.published_date).where(
+                m.notice_registry.c.notice_id == nid
+            )
+        )
+        is None
+    )
+    html = client.get("/discover").text
+    assert "發布日未載明" in html and "2026/10/22 12:00" in html
+    detail = client.get("/discover/" + nid).text
+    assert "2026/10/22 12:00" in detail and "+00:00" not in detail
+    http.candidates = [candidate, event_row(2, date="2026/10/21")]
+    assert action(client).status_code == 303
+    assert connection.scalar(
+        sa.select(m.notice_registry.c.published_date).where(
+            m.notice_registry.c.notice_id == nid
+        )
+    ) == date(2026, 10, 22)
+    # Rechecking with a different list date must preserve the known date.
+    connection.execute(m.notice_jobs.delete().where(m.notice_jobs.c.notice_id == nid))
+    http.candidates = [event_row(1, date="2026/10/20")]
+    assert action(client).status_code == 303
+    assert connection.scalar(
+        sa.select(m.notice_registry.c.published_date).where(
+            m.notice_registry.c.notice_id == nid
+        )
+    ) == date(2026, 10, 22)
+    connection.execute(
+        m.notice_registry.update()
+        .where(m.notice_registry.c.notice_id == nid)
+        .values(published_date=None)
+    )
+    soup = BeautifulSoup(client.get("/discover").text, "html.parser")
+    entries = soup.select(".notice-entry")
+    assert "2026-10-21" in entries[0].get_text()
+    assert "發布日未載明" in entries[-1].get_text()
+    assert "上次檢查：2026/10/22 12:00" in soup.get_text()
+
+
+@pytest.mark.database
+def test_progressive_all_button_and_local_script(queue_web):
+    client, _, _, http, _ = queue_web
+    http.candidates = [event_row(i) for i in range(1, 7)]
+    action(client)
+    soup = BeautifulSoup(client.get("/discover").text, "html.parser")
+    button = soup.select_one("#process-all")
+    assert button.has_attr("hidden") and button["type"] == "button"
+    assert button["data-total"] == "1"
+    assert soup.select_one('form[action="/discover/continue"] button:not([hidden])')
+    assert soup.select_one("#batch-progress[hidden] #stop-processing")
+    assert [s["src"] for s in soup.select("script")] == ["/discover.js"]
+    script = client.get("/discover.js")
+    assert (
+        script.status_code == 200
+        and "text/javascript" in script.headers["content-type"]
+    )
+    assert "start.hidden = false" in script.text
+    assert 'await fetch("/discover/continue.json"' in script.text

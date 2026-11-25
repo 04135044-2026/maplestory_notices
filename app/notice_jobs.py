@@ -7,7 +7,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
-from app.discovery import published_date, run_import
+from app.discovery import OUTCOMES, published_date, run_import
 from app.node_backup.html import OFFICIAL, fingerprint
 from app.notice_list import collect_announcements
 from app.official_http import announcement_url
@@ -206,6 +206,7 @@ def _process_batch(
         jobs = [dict(j) for j in connection.execute(query).mappings()]
         if retry_id and not jobs:
             raise MissingJob("找不到待處理的公告工作。")
+    results = []
     for job in jobs:
         nid = job["notice_id"]
         with transactions() as connection:
@@ -260,13 +261,31 @@ def _process_batch(
                         changed_count=m.discovery_runs.c.changed_count + int(changed),
                     )
                 )
-    return len(jobs)
+        outcome = latest["result"]["outcome"]
+        summary = (
+            latest["result"].get("message", "公告匯入失敗")
+            if failed
+            else f"拆出 {len(latest['result']['activities'])} 個活動"
+            if outcome == "split"
+            else OUTCOMES[outcome]
+        )
+        results.append({"id": nid, "title": job["title"], "result": summary})
+    return results
 
 
 def process_batch(transactions, http, clock, gate, *, retry_id=None, wait=time.sleep):
     """Public scheduler-ready operation; each invocation handles at most five jobs."""
     with gate():
-        return _process_batch(transactions, http, clock, retry_id=retry_id, wait=wait)
+        results = _process_batch(
+            transactions, http, clock, retry_id=retry_id, wait=wait
+        )
+        with transactions() as connection:
+            remaining = connection.scalar(
+                select(func.count())
+                .select_from(m.notice_jobs)
+                .where(m.notice_jobs.c.state == "pending")
+            )
+        return {"items": results, "remaining": remaining}
 
 
 def check_notices(transactions, http, clock, gate, *, wait=time.sleep):
