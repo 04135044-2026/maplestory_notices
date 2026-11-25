@@ -11,10 +11,13 @@ from app.node_backup.html import DATE, OFFICIAL, merge_manual, reconcile
 from app.node_backup.primary import primary_catalog
 from app.row_builder import build_rows
 from app.row_writer import write_rows
+from app.split_projection import affected_activities, current_rows, preserve_method_data
 from app.split_rules import SplitError, manual_activity, review_document
 
 
-def automatic_items(notice, html):
+def automatic_items(notice, html, *, has_agents=False):
+    if has_agents:
+        return []
     if notice["url"] == OFFICIAL:
         items = primary_catalog(html)
         for item in items:
@@ -28,15 +31,15 @@ def automatic_items(notice, html):
     return split_event(html, notice) if notice["kind"] == "version" else []
 
 
-def combine(notice, html, entries):
-    items = automatic_items(notice, html)
-    if notice["url"] == OFFICIAL:
+def combine(notice, html, entries, *, has_agents=False):
+    items = automatic_items(notice, html, has_agents=has_agents)
+    if has_agents or notice["url"] == OFFICIAL:
         return merge_manual(items, deepcopy(entries))
     result = reconcile(items, deepcopy(entries))
-    # Preserve inferred periods; an explicit move removes the old owner.
+    # Preserve inferred periods; manual assignments override every other owner.
     for entry in entries:
         for item in result:
-            if item["id"] == entry.get("fromActivityId") and item["id"] != entry["id"]:
+            if item["id"] != entry["id"]:
                 item["methods"] = [
                     m for m in item["methods"] if m["id"] != entry["methods"][0]["id"]
                 ]
@@ -133,7 +136,8 @@ def split_view(connection, nid, *, method="", version="", form=None):
     ]
     html = bytes(snapshot["html"]).decode("utf-8")
     entries = deepcopy(selected["entries"]) if selected else []
-    items = combine(notice, html, entries)
+    has_agents = any(a["id"].startswith("agent-") for a in existing)
+    items = combine(notice, html, entries, has_agents=has_agents)
     current_document = review_document(bytes(notice["html"]).decode("utf-8"))
     document = review_document(html) if viewing_old else current_document
     stale = snapshot_id != notice["current_snapshot"]
@@ -163,7 +167,9 @@ def split_view(connection, nid, *, method="", version="", form=None):
     if form is not None:
         initial.update(form)
     rules = {
-        child["id"] for a in automatic_items(notice, html) for child in a["methods"]
+        child["id"]
+        for a in automatic_items(notice, html, has_agents=has_agents)
+        for child in a["methods"]
     }
     used = {}
     for a in items:
@@ -189,19 +195,26 @@ def split_view(connection, nid, *, method="", version="", form=None):
     }
 
 
-def project_split(connection, notice, snapshot, entries, now):
+def project_split(connection, notice, snapshot, entries, now, *, previous_entries=None):
     html = bytes(snapshot["html"]).decode("utf-8")
-    items = combine(notice, html, entries)
-    old = [
-        dict(r)
-        for r in connection.execute(
-            select(m.activities).where(m.activities.c.notice_id == notice["id"])
-        ).mappings()
-    ]
+    old = current_rows(connection, notice["id"])
+    has_agents = any(a["id"].startswith("agent-") for a in old)
+    items = combine(notice, html, entries, has_agents=has_agents)
+    if previous_entries is None:
+        previous_entries = (
+            connection.scalar(
+                select(m.imported_split_reviews.c.entries).where(
+                    m.imported_split_reviews.c.notice_id == notice["id"]
+                )
+            )
+            or []
+        )
+    affected = affected_activities(previous_entries, entries, old, items)
+    items = [a for a in items if a["id"] in affected]
     active = {a["id"] for a in items}
     retired = set()
     for prior in old:
-        if prior["id"] not in active and not prior["id"].startswith("agent-"):
+        if prior["id"] in affected and prior["id"] not in active:
             retired.add(prior["id"])
             items.append(
                 {
@@ -218,6 +231,17 @@ def project_split(connection, notice, snapshot, entries, now):
                     "dates": None,
                 }
             )
+    untouched_facts = connection.scalar(
+        select(func.count())
+        .select_from(m.facts)
+        .where(
+            m.facts.c.activity_version_id.in_(
+                [a["version_id"] for a in old if a["id"] not in affected]
+            )
+        )
+    )
+    if not items:
+        return {"affected": [], "new_versions": 0, "preserved_facts": untouched_facts}
     for item in items:
         item["discoverySnapshot"] = snapshot["filename"]
     rows, _ = build_rows(
@@ -242,7 +266,19 @@ def project_split(connection, notice, snapshot, entries, now):
     for row in rows["activity_versions"].values():
         if row["activity_id"] in retired or not row["payload"]["method_ids"]:
             row["watch_context"] = []
+    copied = preserve_method_data(connection, rows, old)
+    current_versions = {a["version_id"] for a in old}
+    report = {
+        "affected": sorted(affected),
+        "new_versions": sum(
+            r["id"] not in current_versions for r in rows["activity_versions"].values()
+        ),
+        "preserved_facts": untouched_facts + copied,
+        "copied_facts": copied,
+        "untouched_facts": untouched_facts,
+    }
     write_rows(connection, rows)
+    return report
 
 
 def apply_split(connection, nid, form, now):
@@ -298,7 +334,11 @@ def apply_split(connection, nid, form, now):
         document = review_document(bytes(snapshot["html"]).decode("utf-8"))
         available = {
             a["id"]: a
-            for a in automatic_items(current, bytes(snapshot["html"]).decode("utf-8"))
+            for a in automatic_items(
+                current,
+                bytes(snapshot["html"]).decode("utf-8"),
+                has_agents=bool(view["agents"]),
+            )
         }
         available.update({a["id"]: a for a in view["items"]})
         entry = manual_activity(document, form, list(available.values()), current)
@@ -319,7 +359,9 @@ def apply_split(connection, nid, form, now):
             created_at=now,
         )
     )
-    project_split(connection, current, snapshot, entries, now)
+    project_split(
+        connection, current, snapshot, entries, now, previous_entries=view["entries"]
+    )
 
 
 def reapply_splits(connection, now, nid=None):
