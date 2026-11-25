@@ -12,24 +12,33 @@
 {% block content %}
 <a href="/activities/{{ note.id }}">← 返回活動筆記</a>
 <h1>管理筆記 · {{ note.title }}</h1>
+<div class="manage-controls" hidden><button type="button" data-methods-open>全部展開</button> <button type="button" data-methods-close>全部收合</button></div>
 {% for method in note.management.methods %}
-<section class="manage-method" id="{{ method.id }}"><h2>{{ method.title }}</h2>
-<details class="method-evidence"><summary>引用的官方原文</summary>{% for source in method.sources %}{{ original(source) }}{% else %}<p>來源待確認</p>{% endfor %}</details>
+{% set manual_count = method.fields|selectattr('latest')|selectattr('latest.text')|list|length %}
+{% set pending_count = method.fields|selectattr('changed')|list|length %}
+<details class="manage-method" id="{{ method.id }}"{% if pending_count or open_method == method.id %} open{% endif %}>
+<summary><span class="manage-method-title">{{ method.title }}</span>{% if manual_count %} <span class="badge">個人修正 {{ manual_count }}</span>{% endif %}{% if pending_count %} <span class="badge needs-review">待確認 {{ pending_count }}</span>{% endif %}</summary>
+<div class="manage-layout">
+<details class="method-evidence"><summary>引用的官方原文</summary><div class="manage-originals">{% for source in method.sources %}{{ original(source, false) }}{% else %}<p>來源待確認</p>{% endfor %}</div></details>
+<div class="manage-fields">
 {% for field in method.fields %}<article class="correction-field" data-field="{{ field.key }}">
-<h3>{{ field.label }}</h3><h4>目前自動摘要</h4>
-{% for text in field.current.facts %}<pre>{{ text }}</pre>{% else %}<p>沒有自動摘要。</p>{% endfor %}
-<form method="post" action="/activities/{{ note.id }}/manage">{{ hidden(method.id, field.key, 'save') }}
-<label>修正內容<textarea name="text" minlength="1" maxlength="4000" required rows="4">{{ field.latest.text if field.latest else '' }}</textarea></label><button>儲存修正</button></form>
+<h3>{{ field.label }}</h3>
+{% if field.latest and field.latest.text %}<p class="badge">個人修正</p><pre>{{ field.latest.text }}</pre>{% else %}
+{% for text in field.current.facts %}<pre>{{ text }}</pre>{% else %}<p>（沒有自動摘要）</p>{% endfor %}{% endif %}
+<button type="button" class="edit-toggle" hidden aria-expanded="true">{{ '編輯' if field.latest and field.latest.text else '修正' }}</button>
+<form class="correction-editor" method="post" action="/activities/{{ note.id }}/manage">{{ hidden(method.id, field.key, 'save') }}
+<label>修正內容<textarea name="text" minlength="1" maxlength="4000" required rows="4">{{ field.latest.text if field.latest and field.latest.text else field.current.facts|join('\n') }}</textarea></label><button>儲存修正</button><button type="button" class="edit-cancel" hidden>取消</button></form>
 {% if field.latest and field.latest.text %}
-<form method="post" action="/activities/{{ note.id }}/manage">{{ hidden(method.id, field.key, 'remove') }}<button>移除修正</button></form>
+<form method="post" action="/activities/{{ note.id }}/manage">{{ hidden(method.id, field.key, 'remove') }}<button>移除</button></form>
 {% if field.changed %}<p role="status">來源或自動摘要已變更，請比對後確認。</p><div class="basis-comparison"><section><h4>儲存時的依據</h4>{{ basis(field.latest.baseline) }}</section><section><h4>目前的依據</h4>{{ basis(field.current) }}</section></div>
 <form method="post" action="/activities/{{ note.id }}/manage">{{ hidden(method.id, field.key, 'confirm') }}<button>確認仍正確</button></form>{% endif %}
 {% endif %}
-<details class="correction-history"><summary>修改紀錄（{{ field.history|length }}）</summary>
+{% if field.history %}<details class="correction-history"><summary>修改紀錄（{{ field.history|length }}）</summary>
 {% for version in field.history|reverse %}<section data-version-id="{{ version.id }}"><h4>第 {{ loop.revindex }} 版 · {{ version.created_at }} · {{ actions[version.action] }} · {{ origins[version.origin] }}</h4><pre>{{ version.text or '（移除修正，顯示自動摘要）' }}</pre>
 <form method="post" action="/activities/{{ note.id }}/manage">{{ hidden(method.id, field.key, 'restore') }}<input type="hidden" name="version_id" value="{{ version.id }}"><button>還原成這一版</button></form></section>{% endfor %}
-</details></article>{% endfor %}</section>{% endfor %}
+</details>{% endif %}</article>{% endfor %}</div></div></details>{% endfor %}
 {% if note.management.orphans %}<section class="orphan-corrections"><h2>來源歸屬待確認的修正</h2>
 {% for edit in note.management.orphans %}<article><h3>{{ edit.method_title or edit.method_id or '來源歸屬待確認' }} · {{ edit.label }}</h3><pre>{{ edit.text }}</pre>
 <form method="post" action="/activities/{{ note.id }}/manage">{{ hidden(edit.method_id, edit.field, 'remove') }}<button>移除修正</button></form></article>{% endfor %}</section>{% endif %}
+<script src="/manage.js" defer></script>
 {% endblock %}

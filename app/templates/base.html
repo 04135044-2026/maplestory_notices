@@ -69,6 +69,23 @@
       .manage-method, .correction-field { margin: 1rem 0; scroll-margin-top: 1rem; }
       textarea { display: block; width: 100%; max-width: 100%; font: inherit; padding: .6rem; }
       .correction-field form label { flex: 1 1 100%; }
+      .manage-controls[hidden], .correction-field [hidden] { display: none !important; }
+      .manage-method > summary { padding: .5rem; }
+      .manage-method-title { font-size: 1.15rem; font-weight: 600; }
+      .manage-layout { display: grid; gap: 1rem; align-items: start; }
+      .manage-fields, .manage-layout > .method-evidence { min-width: 0; }
+      .manage-fields .correction-field:first-child { margin-top: 0; }
+      .manage-layout:has(> .method-evidence[open]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      .manage-layout > .method-evidence { grid-column: 1 / -1; margin: 0; }
+      .manage-layout > .method-evidence[open] { grid-column: 2; grid-row: 1; position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow: auto; }
+      .manage-layout:has(> .method-evidence[open]) > .manage-fields { grid-column: 1; grid-row: 1; }
+      .manage-controls { margin-bottom: 1rem; }
+      .correction-editor { margin-top: 1rem; }
+      @media (max-width: 900px) {
+        .manage-layout:has(> .method-evidence[open]) { grid-template-columns: minmax(0, 1fr); }
+        .manage-layout > .method-evidence[open] { grid-column: 1; grid-row: auto; position: static; max-height: none; overflow: visible; }
+        .manage-layout:has(> .method-evidence[open]) > .manage-fields { grid-column: 1; grid-row: auto; }
+      }
       @media (max-width: 32rem) { label { width: 100%; } form button { width: 100%; } main { padding: .75rem; } }
     </style>
   </head>

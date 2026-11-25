@@ -11,14 +11,14 @@
 </figure>
 {%- endmacro %}
 
-{% macro original(source) -%}
+{% macro original(source, deferred=true) -%}
 {% set rows = source.structure.get('cells') or source.structure.get('rows') %}
 {% if rows %}
 <div class="source-table" tabindex="0" role="region" aria-label="官方原文表格"><table><tbody>
 {% for row in rows %}<tr>{% for cell in row %}{% set structured = cell is mapping %}{% set tag = 'th' if structured and cell.get('heading') else 'td' %}<{{ tag }}{% if structured %}{% for span in ['colspan', 'rowspan'] %}{% set value = cell.get(span) %}{% if value is valid_span %} {{ span }}="{{ value|int }}"{% endif %}{% endfor %}{% endif %}>{{ cell.get('text', '') if structured else cell }}</{{ tag }}>{% endfor %}</tr>{% endfor %}
 </tbody></table></div>
 {% else %}<pre>{{ source.text }}</pre>{% endif %}
-{% for image in source.images|default([]) %}{{ image_figure(image, true, false) }}{% endfor %}
+{% for image in source.images|default([]) %}{{ image_figure(image, deferred, false) }}{% endfor %}
 {%- endmacro %}
 
 {% macro evidence(source) -%}

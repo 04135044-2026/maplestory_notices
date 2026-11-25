@@ -256,12 +256,18 @@ def create_app(
         request: Request,
         activity_id: str,
         connection: Annotated[Connection | None, Depends(search_connection)],
+        method: str = "",
     ):
         note = note_result(connection, activity_id, for_manage=True)
         return templates.TemplateResponse(
             request=request,
             name="manage.html",
-            context={"note": note, "actions": ACTIONS, "origins": ORIGINS},
+            context={
+                "note": note,
+                "actions": ACTIONS,
+                "origins": ORIGINS,
+                "open_method": method,
+            },
         )
 
     @app.post("/activities/{activity_id}/manage", dependencies=[Depends(require_write)])
@@ -276,9 +282,16 @@ def create_app(
         note = note_result(connection, activity_id, for_manage=True)
         mid = apply_edit(connection, note, form)
         connection.commit()
-        back = safe_back("/activities/" + activity_id + "/manage")
-        return RedirectResponse(
-            back + ("#" + quote(mid, safe="") if mid else ""), status_code=303
+        back = "/activities/" + activity_id + "/manage"
+        if mid:
+            back += "?method=" + quote(mid, safe="") + "#" + quote(mid, safe="")
+        return RedirectResponse(safe_back(back), status_code=303)
+
+    @app.get("/manage.js")
+    def manage_script():
+        return Response(
+            (Path(__file__).parent / "static/manage.js").read_text(encoding="utf-8"),
+            media_type="text/javascript",
         )
 
     @app.get("/images/{sha256}")

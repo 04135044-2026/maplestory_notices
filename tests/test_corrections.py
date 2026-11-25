@@ -22,6 +22,7 @@ from app.import_node import import_backup
 from app.node_backup.html import fingerprint
 from app.notes import activity_note
 from app.periods import FIXED_NOW
+from app.writes import safe_back
 
 
 def selection(connection):
@@ -57,6 +58,100 @@ def versions(connection):
 
 
 @pytest.mark.database
+def test_management_layout_counts_prefill_and_no_script_fallback(client):
+    web, connection, _ = client
+    aid, mid, fact = selection(connection)
+    route = "/activities/" + aid + "/manage"
+    initial = BeautifulSoup(web.get(route).text, "html.parser")
+    assert all(
+        m.name == "details" and not m.has_attr("open")
+        for m in initial.select(".manage-method")
+    )
+    assert initial.select_one(".manage-controls").has_attr("hidden")
+    for method in initial.select(".manage-method"):
+        layout = method.select_one(".manage-layout")
+        assert layout.select_one(":scope > .method-evidence")
+        assert not layout.select_one(".method-evidence").has_attr("open")
+        assert layout.select_one(":scope > .manage-fields")
+        assert not method.select(".correction-history")
+        for field in method.select(".correction-field"):
+            editor = field.select_one(".correction-editor")
+            assert editor["method"] == "post" and not editor.has_attr("hidden")
+            assert not editor.select_one("textarea").has_attr("hidden")
+            assert field.select_one(".edit-toggle").has_attr("hidden")
+    for field in activity_note(connection, aid, now=FIXED_NOW, for_manage=True)[
+        "management"
+    ]["methods"]:
+        for entry in field["fields"]:
+            textarea = initial.select_one(
+                f'#{field["id"]} [data-field="{entry["key"]}"] textarea'
+            )
+            assert textarea.get_text() == "\n".join(entry["current"]["facts"])
+    assert [s["src"] for s in initial.select("script")] == ["/manage.js"]
+    script = web.get("/manage.js")
+    assert script.status_code == 200
+    assert script.headers["content-type"].startswith("text/javascript")
+
+    submit(web, aid, mid, action="save", text="Saved steps")
+    submit(web, aid, mid, field="limits", action="save", text="Saved limit")
+    submit(web, aid, mid, field="costs", action="save", text="Removed cost")
+    submit(web, aid, mid, field="costs", action="remove")
+    connection.execute(
+        m.facts.update().where(m.facts.c.id == fact["id"]).values(text="Changed")
+    )
+    page = BeautifulSoup(web.get(route).text, "html.parser")
+    method = page.select_one("#" + mid)
+    assert method.has_attr("open")
+    summary = method.select_one(":scope > summary").get_text(" ", strip=True)
+    assert "個人修正 2" in summary and "待確認 1" in summary
+    assert (
+        method.select_one('[data-field="steps"] textarea').get_text() == "Saved steps"
+    )
+    assert len(method.select(".correction-history")) == 3
+    assert all(not h.has_attr("open") for h in method.select(".correction-history"))
+    for action in ("confirm", "remove", "save", "restore"):
+        response = submit(
+            web,
+            aid,
+            mid,
+            action=action,
+            text="New steps",
+            version_id=str(versions(connection)[0]["id"]),
+        )
+        assert response.status_code == 303
+        assert response.headers["location"] == route + "?method=" + mid + "#" + mid
+        returned = BeautifulSoup(
+            web.get(response.headers["location"]).text, "html.parser"
+        )
+        assert returned.select_one("#" + mid).has_attr("open")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/activities/a/manage?method=m#m",
+        "/activities/a/manage?method=m",
+        "/activities/a/manage#m",
+    ],
+)
+def test_management_return_whitelist(path):
+    assert safe_back(path) == path
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/activities/a/manage?method=//evil",
+        "/activities/a/manage?method=m&back=//evil",
+        "/activities/a/manage?method=m%0a",
+        "/activities/a/manage?method=",
+    ],
+)
+def test_management_return_rejects_unapproved_query(path):
+    assert safe_back(path) == "/watch"
+
+
+@pytest.mark.database
 def test_save_confirm_remove_restore_only_append_and_keep_history(client):
     web, connection, _ = client
     aid, mid, fact = selection(connection)
@@ -67,7 +162,7 @@ def test_save_confirm_remove_restore_only_append_and_keep_history(client):
     response = submit(web, aid, mid, action="save", text=text)
     assert (
         response.status_code == 303
-        and response.headers["location"] == route + "#" + mid
+        and response.headers["location"] == route + "?method=" + mid + "#" + mid
     )
     first = dict(versions(connection)[0])
     page = web.get("/activities/" + aid)
@@ -345,7 +440,7 @@ def test_management_has_seven_fields_per_method_and_escapes_user_text(client):
     )
     page = BeautifulSoup(response.text, "html.parser")
     assert response.status_code == 200 and "&lt;script&gt;" in response.text
-    assert not page.select("script, [onerror]")
+    assert not page.select("script:not([src]), [onerror]")
     assert (
         page.select_one(f'#{mid} [data-field="steps"] textarea').get_text() == malicious
     )
