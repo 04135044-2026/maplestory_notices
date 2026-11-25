@@ -40,6 +40,45 @@ source_snapshots = sa.Table(
     sa.UniqueConstraint("id", "notice_id"),
 )
 
+notice_registry = sa.Table(
+    "notice_registry",
+    metadata,
+    identifier("notice_id", primary_key=True),
+    sa.Column("checked_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("published_date", sa.Date),
+    identifier("snapshot_id"),
+    sa.Column("attempts", sa.Integer, nullable=False),
+    sa.Column("result", JSONB, nullable=False),
+    sa.ForeignKeyConstraint(["notice_id"], ["notices.id"]),
+    sa.ForeignKeyConstraint(
+        ["snapshot_id", "notice_id"],
+        ["source_snapshots.id", "source_snapshots.notice_id"],
+    ),
+    sa.CheckConstraint("attempts > 0", name="positive_attempts"),
+    sa.Index("ix_notice_registry_checked", "checked_at", "notice_id"),
+)
+
+notice_imports = sa.Table(
+    "notice_imports",
+    metadata,
+    sa.Column("id", sa.BigInteger, sa.Identity(), primary_key=True),
+    identifier("notice_id", nullable=False),
+    sa.Column("attempt", sa.Integer, nullable=False),
+    sa.Column("checked_at", sa.DateTime(timezone=True), nullable=False),
+    identifier("snapshot_id"),
+    sa.Column("result", JSONB, nullable=False),
+    sa.Column("error_type", sa.Text),
+    sa.Column("error_message", sa.Text),
+    sa.Column("traceback", sa.Text),
+    sa.ForeignKeyConstraint(["notice_id"], ["notices.id"]),
+    sa.ForeignKeyConstraint(
+        ["snapshot_id", "notice_id"],
+        ["source_snapshots.id", "source_snapshots.notice_id"],
+    ),
+    sa.UniqueConstraint("notice_id", "attempt"),
+    sa.CheckConstraint("attempt > 0", name="positive_attempt"),
+)
+
 activities = sa.Table(
     "activities",
     metadata,

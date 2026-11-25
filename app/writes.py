@@ -50,7 +50,7 @@ def safe_back(value):
     if any(ord(c) < 32 or ord(c) == 127 for c in value):
         return "/watch"
     if re.fullmatch(
-        r"/(?:watch|activities/[a-zA-Z0-9_-]+(?:/manage(?:\?method=[a-zA-Z0-9_-]+)?(?:#[a-zA-Z0-9_-]+)?)?|\?[^\r\n]*|)",
+        r"/(?:watch|discover(?:/[a-f0-9]{24})?|activities/[a-zA-Z0-9_-]+(?:/manage(?:\?method=[a-zA-Z0-9_-]+)?(?:#[a-zA-Z0-9_-]+)?)?|\?[^\r\n]*|)",
         value,
     ):
         return value

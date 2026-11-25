@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from sqlalchemy import case, func, select, text
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
@@ -13,6 +13,7 @@ from app.corrections import import_corrections
 from app.db import create_database
 from app.node_backup.backup import Backup
 from app.node_backup.prepare import IMPORT_REVISION, prepare
+from app.row_writer import write_rows
 
 
 def import_watches(connection, backup):
@@ -72,76 +73,7 @@ def import_backup(connection, backup):
             "corrections": import_corrections(connection, backup),
         }
     rows, report = prepare(backup)
-    mutable = {"notices", "activities", "methods", "import_batches"}
-    for table in m.metadata.sorted_tables:
-        values = list(rows[table.name].values())
-        for start in range(0, len(values), 100):
-            statement = insert(table).values(values[start : start + 100])
-            if table.name in mutable:
-                statement = statement.on_conflict_do_update(
-                    index_elements=list(table.primary_key.columns),
-                    set_={
-                        c.name: statement.excluded[c.name]
-                        for c in table.columns
-                        if not c.primary_key
-                    },
-                )
-            elif table.name == "periods":
-                # Stable period IDs let older imports regain lost source presence.
-                statement = statement.on_conflict_do_update(
-                    index_elements=list(table.primary_key.columns),
-                    set_={
-                        "source_present": statement.excluded.source_present,
-                        "search_context": statement.excluded.search_context,
-                    },
-                )
-            elif table.name == "activity_versions":
-                # Historical payloads are immutable except for missing display metadata.
-                statement = statement.on_conflict_do_update(
-                    index_elements=list(table.primary_key.columns),
-                    set_={
-                        "note_context": func.coalesce(
-                            table.c.note_context, statement.excluded.note_context
-                        ),
-                        "watch_context": func.coalesce(
-                            table.c.watch_context, statement.excluded.watch_context
-                        ),
-                        "image_context": func.coalesce(
-                            table.c.image_context, statement.excluded.image_context
-                        ),
-                        "payload": case(
-                            (
-                                ~table.c.payload.has_key("page_title"),
-                                table.c.payload.op("||")(
-                                    func.jsonb_build_object(
-                                        "page_title",
-                                        statement.excluded.payload["page_title"],
-                                    )
-                                ),
-                            ),
-                            else_=table.c.payload,
-                        ),
-                    },
-                )
-            elif table.name in {"image_assets", "image_records"}:
-                statement = statement.on_conflict_do_update(
-                    index_elements=list(table.primary_key.columns),
-                    set_={
-                        c.name: func.coalesce(
-                            table.c[c.name], statement.excluded[c.name]
-                        )
-                        for c in table.columns
-                        if not c.primary_key and c.name != "content"
-                    },
-                )
-            elif table.name == "rewards":
-                statement = statement.on_conflict_do_update(
-                    index_elements=list(table.primary_key.columns),
-                    set_={"search_context": statement.excluded.search_context},
-                )
-            else:
-                statement = statement.on_conflict_do_nothing()
-            connection.execute(statement)
+    write_rows(connection, rows)
     report["corrections"] = import_corrections(connection, backup)
     report["watches"] = import_watches(connection, backup)
     connection.execute(

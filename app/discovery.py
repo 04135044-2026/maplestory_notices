@@ -1,0 +1,484 @@
+"""Single-notice fetching, pure preparation and serialized source persistence."""
+
+import hashlib
+import logging
+import re
+import traceback
+from datetime import date
+from urllib.parse import urlsplit
+
+from sqlalchemy import case, select, text
+from sqlalchemy.dialects.postgresql import insert
+
+from app import models as m
+from app.node_backup.catalog import split_event
+from app.node_backup.html import DATE, OFFICIAL, fingerprint, review_blocks
+from app.node_backup.primary import primary_catalog
+from app.official_http import OfficialFormatError, OfficialHTTPError, fetch_announcement
+from app.row_builder import build_rows
+from app.row_writer import write_rows
+
+logger = logging.getLogger(__name__)
+CHANGE = re.compile("延期|延長|提前|更正|勘誤|調整|補償|異常|修復|修正|問題|取消|暫停")
+OUTCOMES = {
+    "split": "拆分成功",
+    "pending": "待整理",
+    "unrecognized": "版型待確認",
+    "related": "已保存異動比對",
+    "unmatched": "未找到對應異動",
+    "failed": "失敗",
+}
+CHANGES = {"new": "新增", "updated": "來源已更新", "unchanged": "沒有變化"}
+
+
+def classification(url, title):
+    if re.search(
+        "商城|販售|黃金蘋果|皇家美容|閃亮彗星|福袋|組合包|制裁|楓潮派對|橘子週年慶|臨時維護|改版維護|分段分流|已知問題",
+        title,
+    ):
+        return "related"
+    if "例行維護" in title:
+        return "routine"
+    if urlsplit(url).hostname != "maplestory.beanfun.com" or re.search(
+        "改版內容|版本更新內容|改版資訊", title
+    ):
+        return "version"
+    return "related"
+
+
+def category(url, kind):
+    return (
+        "其他"
+        if kind != "version"
+        else "版本公告"
+        if urlsplit(url).hostname == "maplestory.beanfun.com"
+        else "活動專頁"
+    )
+
+
+def published_date(value):
+    match = re.match(r"^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})(?:$|[ T])", value or "")
+    try:
+        return date(*map(int, match.groups())) if match else None
+    except ValueError:
+        return None
+
+
+def prepare_notice(url, detail, checked_at, snapshot_name=None):
+    nid = fingerprint(url)[:24]
+    title, html = detail["title"], detail["html"]
+    kind = classification(url, title)
+    name = snapshot_name or "discovered-" + fingerprint([url, html]) + ".html"
+    notice = {"id": nid, "url": url, "title": title, "kind": kind}
+    if not review_blocks(html)[1]:
+        raise OfficialFormatError("官方來源缺少可核對的內容。")
+    if url == OFFICIAL:
+        items = primary_catalog(html)
+        for item in items:
+            item["local"] = [
+                s for s in item["sources"] if s.get("scope") == "活動共用條件與說明"
+            ]
+            item["date"] = next(
+                (s for s in item["local"] if DATE.search(s["text"])), None
+            )
+    elif kind == "version" and urlsplit(url).hostname != "maplestory.beanfun.com":
+        items = split_event(html, notice)
+    else:
+        items = []
+    for item in items:
+        item["discoverySnapshot"] = name
+    rows, _ = build_rows(
+        notices={nid: notice},
+        snapshot_data={
+            name: {"notice_id": nid, "html": html.encode(), "captured_at": checked_at}
+        },
+        items=items,
+        comparison_time=checked_at,
+    )
+    outcome = (
+        "split"
+        if items
+        else "pending"
+        if kind == "version" and urlsplit(url).hostname == "maplestory.beanfun.com"
+        else "unrecognized"
+        if kind == "version"
+        else "unmatched"
+    )
+    return rows, {"outcome": outcome, "activities": [], "matches": []}
+
+
+def related_matches(html, activities):
+    blocks = [block for _, block in review_blocks(html)[1]]
+
+    def clean(value):
+        return re.sub(r"\s+", "", value).lower()
+
+    matches = []
+    for index, block in enumerate(blocks):
+        found = [
+            a
+            for a in activities
+            if any(
+                clean(name) in clean(block["text"])
+                for name in (a["title"], a["payload"].get("page_title"))
+                if name
+            )
+        ]
+        if not found:
+            continue
+        section = (
+            blocks[index + 1 : index + 7]
+            if re.search(r"^[【〖].*[】〗](?:\s*NEW!*)?$", block["text"])
+            else []
+        )
+        end = next(
+            (
+                i
+                for i, part in enumerate(section)
+                if re.search(r"^[【〖]|^[一二三四五六]+、", part["text"])
+            ),
+            len(section),
+        )
+        value = "\n".join(part["text"] for part in [block, *section[:end]])
+        if CHANGE.search(value):
+            matches.append(
+                {
+                    "id": block["id"],
+                    "text": value,
+                    "activities": [{"id": a["id"], "title": a["title"]} for a in found],
+                }
+            )
+    return matches
+
+
+def current_activities(connection):
+    return list(
+        connection.execute(
+            select(m.activities, m.activity_versions.c.payload).join(
+                m.activity_versions,
+                (m.activities.c.id == m.activity_versions.c.activity_id)
+                & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
+                & (
+                    m.activities.c.source_fingerprint
+                    == m.activity_versions.c.source_fingerprint
+                )
+                & (
+                    m.activities.c.result_fingerprint
+                    == m.activity_versions.c.result_fingerprint
+                ),
+            )
+        ).mappings()
+    )
+
+
+def record_import(connection, url, checked_at, detail, prepared, error):
+    if connection.engine.url.database not in {"maple_py", "maple_test"}:
+        raise ValueError("Official imports only accept maple_py or maple_test")
+    if (
+        connection.scalar(text("SELECT current_database()"))
+        != connection.engine.url.database
+    ):
+        raise ValueError("Connected database does not match selected target")
+    connection.execute(text("SELECT pg_advisory_xact_lock(160012)"))
+    nid = fingerprint(url)[:24]
+    old = (
+        connection.execute(
+            select(m.notices.c.title, m.notices.c.kind, m.notice_registry)
+            .select_from(
+                m.notices.outerjoin(
+                    m.notice_registry, m.notices.c.id == m.notice_registry.c.notice_id
+                )
+            )
+            .where(m.notices.c.id == nid)
+        )
+        .mappings()
+        .first()
+    )
+    title = detail["title"] if detail else old["title"] if old else "官方公告"
+    kind = (
+        classification(url, title)
+        if detail
+        else old["kind"]
+        if old
+        else classification(url, title)
+    )
+    connection.execute(
+        insert(m.notices)
+        .values(id=nid, url=url, title=title, kind=kind)
+        .on_conflict_do_update(
+            index_elements=[m.notices.c.id],
+            set_={"url": url, "title": title, "kind": kind},
+        )
+    )
+    sid = None
+    if detail:
+        content = detail["html"].encode()
+        name = "discovered-" + fingerprint([url, detail["html"]]) + ".html"
+        sha = hashlib.sha256(content).hexdigest()
+        known = (
+            connection.execute(
+                select(m.source_snapshots.c.id, m.source_snapshots.c.filename)
+                .where(
+                    m.source_snapshots.c.notice_id == nid,
+                    m.source_snapshots.c.sha256 == sha,
+                )
+                .order_by(
+                    case(
+                        (
+                            m.source_snapshots.c.id
+                            == (old["snapshot_id"] if old else None),
+                            0,
+                        ),
+                        (
+                            m.source_snapshots.c.id.in_(
+                                select(m.activities.c.snapshot_id).where(
+                                    m.activities.c.notice_id == nid
+                                )
+                            ),
+                            1,
+                        ),
+                        else_=2,
+                    ),
+                    m.source_snapshots.c.captured_at.desc().nullslast(),
+                    m.source_snapshots.c.id,
+                )
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+        if known:
+            name = known["filename"]
+            if (
+                not error
+                and name
+                != next(iter(prepared[0]["source_snapshots"].values()))["filename"]
+            ):
+                prepared = prepare_notice(url, detail, checked_at, snapshot_name=name)
+        sid = fingerprint([nid, name, sha])
+        connection.execute(
+            insert(m.source_snapshots)
+            .values(
+                id=sid,
+                notice_id=nid,
+                filename=name,
+                sha256=sha,
+                html=content,
+                captured_at=checked_at,
+            )
+            .on_conflict_do_nothing()
+        )
+    result = (
+        {"outcome": "failed", "activities": [], "matches": []} if error else prepared[1]
+    )
+    if error:
+        result["message"] = error["public_message"]
+    if not error:
+        rows, _ = prepared
+        activities = current_activities(connection)
+        by_id = {a["id"]: a for a in activities}
+        next_order = max((a["catalog_order"] or 0 for a in activities), default=-1) + 1
+        unchanged = set()
+        current_notice = [a for a in activities if a["notice_id"] == nid]
+        preserve_split = bool(current_notice) and all(
+            a["snapshot_id"] == sid for a in current_notice
+        )
+        if preserve_split and result["outcome"] == "split":
+            # Unchanged official text also preserves historical manual boundaries.
+            result["activities"] = [
+                {"id": a["id"], "title": a["title"], "change": "unchanged"}
+                for a in current_notice
+            ]
+            unchanged.update(a["id"] for a in rows["activities"].values())
+        for activity in rows["activities"].values():
+            prior = by_id.get(activity["id"])
+            state = (
+                "new"
+                if prior is None
+                else "unchanged"
+                if prior["snapshot_id"] == sid
+                else "updated"
+            )
+            if state == "unchanged":
+                unchanged.add(activity["id"])
+            activity["catalog_order"] = prior["catalog_order"] if prior else next_order
+            if prior is None:
+                next_order += 1
+            if not preserve_split:
+                result["activities"].append(
+                    {"id": activity["id"], "title": activity["title"], "change": state}
+                )
+        # A source-only check must preserve Node's existing model results.
+        for name in rows:
+            if name == "activities":
+                rows[name] = {
+                    k: v for k, v in rows[name].items() if v["id"] not in unchanged
+                }
+            elif name == "image_links" and preserve_split:
+                rows[name] = {
+                    k: v for k, v in rows[name].items() if v["method_id"] is None
+                }
+            elif name in {
+                "activity_versions",
+                "activity_blocks",
+                "methods",
+                "method_blocks",
+                "periods",
+                "facts",
+                "rewards",
+            }:
+                rows[name] = {
+                    k: v
+                    for k, v in rows[name].items()
+                    if v["activity_id"] not in unchanged
+                }
+        if kind != "version":
+            result["matches"] = related_matches(detail["html"], activities)
+            result["outcome"] = "related" if result["matches"] else "unmatched"
+        write_rows(connection, rows)
+    attempts = (old["attempts"] or 0) + 1 if old else 1
+    publication = published_date(detail.get("date")) if detail else None
+    values = {
+        "notice_id": nid,
+        "checked_at": checked_at,
+        "published_date": publication or (old["published_date"] if old else None),
+        "snapshot_id": sid or (old["snapshot_id"] if old else None),
+        "attempts": attempts,
+        "result": result,
+    }
+    connection.execute(
+        insert(m.notice_registry)
+        .values(**values)
+        .on_conflict_do_update(
+            index_elements=[m.notice_registry.c.notice_id],
+            set_={k: v for k, v in values.items() if k != "notice_id"},
+        )
+    )
+    connection.execute(
+        m.notice_imports.insert().values(
+            notice_id=nid,
+            attempt=attempts,
+            checked_at=checked_at,
+            snapshot_id=sid,
+            result=result,
+            **(
+                {k: error[k] for k in ("error_type", "error_message", "traceback")}
+                if error
+                else {}
+            ),
+        )
+    )
+    return nid
+
+
+def capture_failure(cause):
+    root = cause
+    while root.__cause__ is not None:
+        root = root.__cause__
+    message = (
+        str(cause)
+        if isinstance(cause, (OfficialFormatError, OfficialHTTPError))
+        else "官網連線逾時或未能取得頁面，請重試。"
+        if isinstance(cause, OSError)
+        else "公告匯入失敗，請重試；原始錯誤保留於技術細節。"
+    )
+    return {
+        "error_type": type(root).__name__,
+        "error_message": str(root),
+        "traceback": traceback.format_exc(),
+        "public_message": message,
+    }
+
+
+def run_import(transactions, url, http, clock):
+    checked_at = clock()
+    detail = prepared = error = None
+    try:
+        detail = fetch_announcement(url, http)
+        prepared = prepare_notice(url, detail, checked_at)
+    except Exception as cause:
+        logger.exception("Official notice fetch/preparation failed")
+        error = capture_failure(cause)
+    try:
+        with transactions() as connection:
+            return record_import(connection, url, checked_at, detail, prepared, error)
+    except Exception as cause:
+        logger.exception("Official notice persistence failed")
+        if error:
+            raise
+        error = capture_failure(cause)
+        with transactions() as connection:
+            return record_import(connection, url, checked_at, detail, None, error)
+
+
+def recent_notices(connection):
+    return list(
+        connection.execute(
+            select(m.notices, m.notice_registry)
+            .join(m.notice_registry, m.notices.c.id == m.notice_registry.c.notice_id)
+            .order_by(m.notice_registry.c.checked_at.desc(), m.notices.c.id)
+            .limit(30)
+        ).mappings()
+    )
+
+
+def notice_detail(connection, nid):
+    entry = (
+        connection.execute(
+            select(m.notices, m.notice_registry)
+            .join(m.notice_registry, m.notices.c.id == m.notice_registry.c.notice_id)
+            .where(m.notices.c.id == nid)
+        )
+        .mappings()
+        .first()
+    )
+    if entry is None:
+        return None
+    imports = list(
+        connection.execute(
+            select(
+                m.notice_imports,
+                m.source_snapshots.c.captured_at,
+                m.source_snapshots.c.filename,
+            )
+            .outerjoin(
+                m.source_snapshots,
+                m.notice_imports.c.snapshot_id == m.source_snapshots.c.id,
+            )
+            .where(m.notice_imports.c.notice_id == nid)
+            .order_by(m.notice_imports.c.attempt.desc())
+        ).mappings()
+    )
+    activities = list(
+        connection.execute(
+            select(m.activities.c.id, m.activities.c.title)
+            .where(m.activities.c.notice_id == nid)
+            .order_by(m.activities.c.catalog_order, m.activities.c.id)
+        ).mappings()
+    )
+    snapshots = {}
+    for attempt in imports:
+        if attempt["snapshot_id"]:
+            snapshots.setdefault(attempt["snapshot_id"], attempt)
+    return {
+        "entry": entry,
+        "latest": imports[0],
+        "snapshots": list(snapshots.values()),
+        "activities": activities,
+    }
+
+
+def error_message(attempt):
+    if attempt["result"].get("message"):
+        return attempt["result"]["message"]
+    if attempt["error_type"] in {"OfficialHTTPError", "OfficialFormatError"}:
+        return attempt["error_message"]
+    if attempt["error_type"] in {
+        "TimeoutError",
+        "OSError",
+        "ConnectionError",
+        "SSLError",
+        "gaierror",
+    }:
+        return "官網連線逾時或未能取得頁面，請重試。"
+    return "公告匯入失敗，請重試；原始錯誤保留於技術細節。"

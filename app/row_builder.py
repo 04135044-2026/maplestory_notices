@@ -128,7 +128,12 @@ def build_rows(
     summaries = summaries or {}
     items = merge_manual(items, manual_splits) if manual_splits else items
     images_by_version = {r.get("version"): r for r in images.values()}
-    rows = {name: {} for name in m.metadata.tables}
+    # Discovery checks are not part of a Node source batch.
+    rows = {
+        name: {}
+        for name in m.metadata.tables
+        if name not in {"notice_registry", "notice_imports"}
+    }
     rejected = []
 
     def put(table, record):

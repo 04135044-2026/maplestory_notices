@@ -1,0 +1,4 @@
+{% extends "base.html" %}
+{% from "components.html" import original %}
+{% block title %}已保存原文 · {{ title }}{% endblock %}
+{% block content %}<a href="/discover/{{ nid }}">← 返回公告</a><h1>已保存原文 · {{ title }}</h1>{% for block in blocks %}{{ original(block, false) }}{% endfor %}<details><summary>HTML 來源文字</summary><pre>{{ source }}</pre></details>{% endblock %}

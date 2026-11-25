@@ -1,8 +1,20 @@
+import socket
+
 import pytest
 from sqlalchemy import text
 
 from app.config import Settings, postgres_url
 from app.db import create_database
+
+
+@pytest.fixture(autouse=True)
+def block_real_network(monkeypatch):
+    def blocked(*args, **kwargs):
+        raise AssertionError(
+            "Real network is disabled in pytest; inject a fake HTTP client"
+        )
+
+    monkeypatch.setattr(socket, "create_connection", blocked)
 
 
 @pytest.fixture

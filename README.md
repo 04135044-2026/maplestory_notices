@@ -8,7 +8,7 @@ Node 版本保留於 `legacy/`，Python 改寫使用根目錄；改寫前的純 
 
 ## Python 版（開發中）
 
-使用 Python 3.12、uv、FastAPI、Jinja2、同步 SQLAlchemy 2.x 與 Alembic。目前提供活動總覽、名稱搜尋、活動筆記、個人修正與管理筆記、活動與獎勵關注、備份匯入與健康檢查；其他功能仍使用下方的 Node 網站。以下指令從專案根目錄執行；`eval/` 保持自己的 pyproject、lockfile 與虛擬環境。
+使用 Python 3.12、uv、FastAPI、Jinja2、同步 SQLAlchemy 2.x 與 Alembic。目前提供活動總覽、名稱搜尋、活動筆記、個人修正與管理筆記、活動與獎勵關注、單篇官方公告匯入、備份匯入與健康檢查；其他功能仍使用下方的 Node 網站。以下指令從專案根目錄執行；`eval/` 保持自己的 pyproject、lockfile 與虛擬環境。
 
 ```powershell
 uv sync --locked
@@ -86,6 +86,14 @@ Python 首頁提供活動、獎勵取得方法與獎勵名稱搜尋，支援狀�
 升級 `0004_name_search_context` 後，須用相同備份重新匯入；`IMPORT_REVISION=3` 會補齊排序、期間顯示文字、延後發獎與獎勵分類／可能獎勵資訊，不增加重複資料。搜尋只讀資料庫的目前版本，以 4 次 SELECT 讀取所需資料，不讀備份、不寫入手動修正、不呼叫模型或建立向量。歷史整理因缺模型而拒收的兩筆獎勵仍不提供搜尋。
 
 搜尋卡片暫不顯示外觀圖片；獎勵卡片提供關注按鈕。結果連到 `/activities/{活動ID}#{方法ID}` 的活動筆記。Node 唯讀基準可用 `node tests/generate_node_name_search.mjs` 重新產生；pytest 與正式程式不依賴 Node。
+
+### 單篇官方公告匯入
+
+執行 `uv run alembic upgrade head` 並啟動網站後，從導覽的「公告」進入 `/discover`，貼上 HTTPS 官方公告或活動專頁網址。支援 `maplestory.beanfun.com/bulletin?bid=數字`、兩個活動網域的 EventAD 網址及 `maplestory-event.beanfun.com/Event/E########/Index`。匯入與重試都使用 POST，成功或失敗均轉到該公告詳情；無效網址在原表單顯示中文錯誤，不新增紀錄。
+
+活動專頁與 19129 使用既有規則拆分；版本公告的 bulletin 正文只保存來源並標示「待整理」，既有 Node 活動維持可查看。其他公告只比對提到已收錄活動且含異動字樣的區塊，不自動修改活動。詳情頁提供活動筆記連結、歷次快照、原文與失敗重試；技術細節保留根因類型、原始訊息及完整堆疊。`0010_notice_imports` 新增 `notice_registry` 與每次嘗試的 `notice_imports`；快照繼續存於原本的不可覆蓋來源表，相同 HTML 不重複保存。
+
+抓取用戶端可替換，每個請求最多 12 秒、回應最多 5 MiB，不跟隨轉址，只連允許的官方 HTTPS 網域。抓取結束後才開啟寫入交易並取得共用鎖；不呼叫模型、不建立向量、不下載圖片。唯讀模式隱藏「公告」，所有公告頁回傳 404、寫入回傳 403；跨站寫入沿用共用防護。列表固定 1 次 SELECT，詳情 3 次，原文 1 次，與公告或快照數無關。測試全部使用假的 HTTP 回應，並封鎖真實 HTTP 連線；真實官網匯入由維護者於審查後手動操作。
 
 ### 個人修正與管理筆記
 

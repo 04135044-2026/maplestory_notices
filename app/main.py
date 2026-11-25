@@ -19,9 +19,11 @@ from app import models as m
 from app.config import Settings, postgres_url
 from app.corrections import ACTIONS, ORIGINS
 from app.db import Database, create_database
+from app.discover_routes import install_discovery
 from app.images import IMAGE_MIMES
 from app.manage import apply_edit
 from app.notes import activity_note
+from app.official_http import OfficialHTTP
 from app.overview import present_overview, reward_context
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
@@ -64,21 +66,30 @@ def search_connection(request: Request, q: Annotated[str, Query(max_length=500)]
             yield connection
     except SQLAlchemyError:
         is_note = request.url.path.startswith(("/activities/", "/api/activities/"))
+        is_discover = request.url.path.startswith("/discover")
         logger.exception(
             "Activity note database query failed"
             if is_note
+            else "Notice page database query failed"
+            if is_discover
             else "Search database query failed"
         )
         raise HTTPException(
             503,
             "活動頁面暫時無法使用，請稍後再試"
             if is_note
+            else "公告頁面暫時無法使用，請稍後再試"
+            if is_discover
             else "搜尋暫時無法使用，請稍後再試",
         ) from None
 
 
 def create_app(
-    settings: Settings | None = None, *, database: Database | None = None, clock=None
+    settings: Settings | None = None,
+    *,
+    database: Database | None = None,
+    clock=None,
+    official_http=None,
 ):
     settings = settings if settings is not None else Settings()
     if database is None:
@@ -99,8 +110,12 @@ def create_app(
     app = FastAPI(title="Maple Python", lifespan=lifespan)
     app.state.database = database
     app.state.read_only = settings.maple_py_read_only
+    app.state.official_http = (
+        official_http if official_http is not None else OfficialHTTP()
+    )
 
     clock = clock or (lambda: datetime.now(UTC))
+    install_discovery(app, templates, clock, search_connection)
 
     def error_response(request, status_code, detail, headers=None):
         hidden_watch = (
@@ -110,6 +125,7 @@ def create_app(
             request.url.path == "/"
             or request.url.path.startswith("/activities/")
             or hidden_watch
+            or request.url.path.startswith("/discover")
         ):
             return templates.TemplateResponse(
                 request=request,
@@ -120,8 +136,12 @@ def create_app(
                     "message": detail,
                     "error_title": "找不到這個頁面"
                     if hidden_watch
+                    or request.url.path.startswith("/discover")
+                    and status_code == 404
                     else "找不到這個活動"
                     if status_code == 404
+                    else "公告頁面暫時無法使用"
+                    if request.url.path.startswith("/discover")
                     else "活動頁面暫時無法使用"
                     if request.url.path.startswith("/activities/")
                     else "搜尋暫時無法使用",
