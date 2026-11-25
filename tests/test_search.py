@@ -153,7 +153,7 @@ def test_search_is_select_only_and_returns_current_versions(imported, monkeypatc
         raise AssertionError("Search must not read backups or write corrections")
 
     monkeypatch.setattr(Backup, "read", deny)
-    monkeypatch.setattr(app.corrections, "overlay", deny)
+    monkeypatch.setattr(app.corrections, "append_version", deny)
     statements = []
 
     def record(conn, cursor, statement, parameters, context, executemany):

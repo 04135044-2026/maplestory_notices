@@ -223,7 +223,7 @@ def test_note_routes_are_read_only_and_share_data(
         pytest.fail("A note must not read a backup or write corrections")
 
     monkeypatch.setattr(Backup, "read", forbidden)
-    monkeypatch.setattr(correction_module, "overlay", forbidden)
+    monkeypatch.setattr(correction_module, "append_version", forbidden)
     aid = GOLDEN["entries"][0]["id"]
     statements = []
     duplicate_dt_count = 0
@@ -255,9 +255,7 @@ def test_note_routes_are_read_only_and_share_data(
             )
             assert soup.select_one("form[action='/watch'] button").text == "關注活動"
             assert soup.select_one("script[src='/note-images.js']").has_attr("defer")
-            assert not soup.select(
-                'a[href*="manage"], a[href*="issues"], a[href*="ask"]'
-            )
+            assert not soup.select('a[href*="issues"], a[href*="ask"]')
             assert all(not d.has_attr("open") for d in soup.select("details"))
             assert "核對原文" not in page.text
             assert "display" not in data
@@ -418,7 +416,7 @@ def test_revision_three_replay_adds_note_context_without_duplicates(imported):
     with pytest.raises(ValueError, match="needs reimport"):
         activity_note(connection, GOLDEN["entries"][0]["id"], now=FIXED_NOW)
     replay = import_backup(connection, backup)
-    assert replay["import_revision"] == 7
+    assert replay["import_revision"] == 8
     assert {
         t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
         for t in m.metadata.sorted_tables
@@ -461,7 +459,7 @@ def test_replay_preserves_existing_note_metadata_and_only_fills_null(imported):
     connection.execute(
         m.import_batches.update().values(report={**report, "import_revision": 4})
     )
-    assert import_backup(connection, backup)["import_revision"] == 7
+    assert import_backup(connection, backup)["import_revision"] == 8
     for version, expected in zip(
         versions, (retained, versions[1]["note_context"]), strict=True
     ):
@@ -731,22 +729,24 @@ def test_manual_overlay_and_banners_do_not_persist_review_flags(
         .first()
     )
     aid, mid = fact["activity_id"], fact["method_id"]
-    current = (
-        connection.execute(sa.select(m.activities).where(m.activities.c.id == aid))
-        .mappings()
-        .one()
-    )
-    connection.execute(
-        m.manual_corrections.insert().values(
-            id="note-manual-test",
-            activity_id=aid,
-            method_id=mid,
-            field=field,
-            text="個人 <script>修正</script>",
-            source_baseline="old" if stale else current["source_fingerprint"],
-            result_baseline=current["result_fingerprint"],
-            needs_review=False,
-        )
+    from app.corrections import append_version
+
+    management = activity_note(connection, aid, now=FIXED_NOW, for_manage=True)[
+        "management"
+    ]
+    managed_method = next(v for v in management["methods"] if v["id"] == mid)
+    baseline = next(v for v in managed_method["fields"] if v["key"] == field)["current"]
+    if stale:
+        baseline = {**baseline, "version": "old"}
+    version_id = append_version(
+        connection,
+        aid,
+        mid,
+        field,
+        "save",
+        "個人 <script>修正</script>",
+        baseline,
+        managed_method["title"],
     )
     connection.execute(
         m.activities.update()
@@ -769,14 +769,17 @@ def test_manual_overlay_and_banners_do_not_persist_review_flags(
         assert not any(
             not f["manual"] and f["label"] == label for f in section["facts"]
         )
-    assert (
+    stored = (
         connection.execute(
-            sa.select(m.manual_corrections.c.needs_review).where(
-                m.manual_corrections.c.id == "note-manual-test"
+            sa.select(m.correction_versions).where(
+                m.correction_versions.c.id == version_id
             )
-        ).scalar_one()
-        is False
+        )
+        .mappings()
+        .one()
     )
+    assert stored["baseline"] == baseline
+    assert "needs_review" not in stored
 
 
 @pytest.mark.database

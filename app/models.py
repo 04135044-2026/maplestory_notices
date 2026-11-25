@@ -253,22 +253,33 @@ periods = sa.Table(
     ),
 )
 
-manual_corrections = sa.Table(
-    "manual_corrections",
+correction_versions = sa.Table(
+    "correction_versions",
     metadata,
-    identifier(primary_key=True),
+    sa.Column("id", sa.BigInteger, sa.Identity(), primary_key=True),
     identifier("activity_id", nullable=False),
     identifier("method_id"),
+    sa.Column("method_title", sa.Text, nullable=False),
     sa.Column("field", sa.Text, nullable=False),
     sa.Column("text", sa.Text, nullable=False),
-    sa.Column("source_baseline", sa.String(64), nullable=False),
-    sa.Column("result_baseline", sa.String(64), nullable=False),
-    sa.Column("needs_review", sa.Boolean, nullable=False),
-    sa.Column("legacy_baseline", JSONB),
+    sa.Column("action", sa.Text, nullable=False),
+    sa.Column("baseline", JSONB, nullable=False),
+    sa.Column("origin", sa.Text, nullable=False),
+    sa.Column(
+        "created_at",
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    ),
+    sa.CheckConstraint(
+        "action IN ('save','remove','confirm','restore')", name="action"
+    ),
+    sa.CheckConstraint("origin IN ('web','node')", name="origin"),
     sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
     sa.ForeignKeyConstraint(
         ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
     ),
+    sa.Index("ix_correction_versions_scope", "activity_id", "method_id", "field", "id"),
 )
 
 image_assets = sa.Table(

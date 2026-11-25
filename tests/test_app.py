@@ -9,7 +9,8 @@ from app.db import Database
 from app.main import create_app, search_connection
 
 
-def test_read_only_watch_returns_html_404_before_database_access(settings):
+@pytest.mark.parametrize("path", ["/watch", "/activities/missing/manage"])
+def test_read_only_watch_returns_html_404_before_database_access(settings, path):
     settings.maple_py_read_only = True
     app = create_app(settings)
 
@@ -18,7 +19,7 @@ def test_read_only_watch_returns_html_404_before_database_access(settings):
 
     app.dependency_overrides[search_connection] = forbidden
     with TestClient(app) as client:
-        response = client.get("/watch")
+        response = client.get(path)
     assert response.status_code == 404
     assert response.headers["content-type"].startswith("text/html")
     assert "找不到這個頁面" in response.text

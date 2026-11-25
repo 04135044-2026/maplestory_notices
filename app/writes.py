@@ -1,8 +1,35 @@
 """Shared single-user POST and local return-path rules (ADR-0003)."""
 
 import re
+from urllib.parse import parse_qs
 
 from fastapi import HTTPException, Request
+
+
+def require_private_page(request: Request):
+    if request.app.state.read_only:
+        raise HTTPException(404, "找不到這個頁面")
+
+
+def urlencoded_form(max_bytes=16384):
+    """Read request bytes asynchronously, before sync handlers perform SQL."""
+
+    async def read(request: Request):
+        if (
+            request.headers.get("content-type", "").split(";")[0]
+            != "application/x-www-form-urlencoded"
+        ):
+            raise HTTPException(415, "請使用 POST 表單")
+        body = await request.body()
+        if len(body) > max_bytes:
+            raise HTTPException(413, "表單過大")
+        return parse_qs(body.decode("utf-8", errors="replace"), keep_blank_values=True)
+
+    return read
+
+
+watch_form = urlencoded_form()
+correction_form = urlencoded_form(65536)
 
 
 def require_write(request: Request):
@@ -22,6 +49,9 @@ def safe_back(value):
     # Keep Node's route whitelist, with explicit rejection of URL controls.
     if any(ord(c) < 32 or ord(c) == 127 for c in value):
         return "/watch"
-    if re.fullmatch(r"/(?:watch|activities/[a-zA-Z0-9_-]+|\?[^\r\n]*|)", value):
+    if re.fullmatch(
+        r"/(?:watch|activities/[a-zA-Z0-9_-]+(?:/manage(?:#[a-zA-Z0-9_-]+)?)?|\?[^\r\n]*|)",
+        value,
+    ):
         return value
     return "/watch"

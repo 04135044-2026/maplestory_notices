@@ -6,7 +6,13 @@ from urllib.parse import quote
 from sqlalchemy import select
 
 from app import models as m
-from app.corrections import compare_corrections
+from app.corrections import (
+    FIELDS,
+    compare_corrections,
+    edit_changed,
+    edit_evidence,
+    histories,
+)
 from app.images import attach_images
 from app.note_display import ordered_originals, present_note
 from app.note_fields import AGENT_LABELS
@@ -31,7 +37,7 @@ PERIOD_LABELS = {
 }
 
 
-def activity_note(connection, activity_id, *, now, for_display=False):
+def activity_note(connection, activity_id, *, now, for_display=False, for_manage=False):
     """Optionally attach an HTML-only projection without additional queries."""
     current = (
         connection.execute(
@@ -107,9 +113,9 @@ def activity_note(connection, activity_id, *, now, for_display=False):
     )
     corrections = list(
         connection.execute(
-            select(m.manual_corrections).where(
-                m.manual_corrections.c.activity_id == activity_id
-            )
+            select(m.correction_versions)
+            .where(m.correction_versions.c.activity_id == activity_id)
+            .order_by(m.correction_versions.c.id)
         ).mappings()
     )
     links = list(
@@ -153,13 +159,53 @@ def activity_note(connection, activity_id, *, now, for_display=False):
     facts.sort(key=lambda f: (order.get(f["id"], len(order)), f["id"]))
     is_agent = activity_id.startswith("agent-")
     sections = []
+    management = {"methods": [], "orphans": []}
+    history = histories(corrections)
     for mid in current["payload"]["method_ids"]:
         if mid not in methods:
             continue
         accepted = [f for f in facts if f["method_id"] == mid]
+        allowed = {r["source_id"] for r in links if r["method_id"] == mid}
+        fallback, seen = [], set()
+        for source_id in [*context["source_order"], *sorted(allowed)]:
+            source = evidence.get(source_id)
+            if source_id in allowed and source and source["source_id"] not in seen:
+                seen.add(source["source_id"])
+                fallback.append(source)
+        baselines = {
+            field: edit_evidence(fallback, accepted, field, is_agent=is_agent)
+            for field in FIELDS
+        }
         manual = compare_corrections(
-            {}, [c for c in corrections if c["method_id"] == mid], current
+            {}, [c for c in corrections if c["method_id"] == mid], baselines
         )
+        if for_manage:
+            fields = []
+            for field, label in FIELDS.items():
+                versions = history.get((mid, field), [])
+                latest = versions[-1] if versions else None
+                fields.append(
+                    {
+                        "key": field,
+                        "label": label,
+                        "history": versions,
+                        "latest": latest,
+                        "current": baselines[field],
+                        "changed": bool(
+                            latest
+                            and latest["text"]
+                            and edit_changed(latest["baseline"], baselines[field])
+                        ),
+                    }
+                )
+            management["methods"].append(
+                {
+                    "id": mid,
+                    "title": methods[mid]["title"],
+                    "sources": fallback,
+                    "fields": fields,
+                }
+            )
         labels = dict(AGENT_LABELS) if is_agent else dict(METHOD_LABELS)
         # Manual field keys come from the legacy editor; agent kinds are singular.
         aliases = (
@@ -185,13 +231,6 @@ def activity_note(connection, activity_id, *, now, for_display=False):
                 )
         for label, value in replaced.items():
             displayed.append({"label": label, **value})
-        allowed = {r["source_id"] for r in links if r["method_id"] == mid}
-        fallback, seen = [], set()
-        for source_id in [*context["source_order"], *sorted(allowed)]:
-            source = evidence.get(source_id)
-            if source_id in allowed and source and source["source_id"] not in seen:
-                seen.add(source["source_id"])
-                fallback.append(source)
         sections.append(
             {
                 "id": mid,
@@ -238,6 +277,15 @@ def activity_note(connection, activity_id, *, now, for_display=False):
         template=current["payload"]["template"],
         links=links,
     )
+    if for_manage:
+        active = {section["id"] for section in sections}
+        for (mid, field), versions in history.items():
+            latest = versions[-1]
+            if mid not in active and latest["text"]:
+                management["orphans"].append(
+                    {**latest, "label": FIELDS.get(field, field)}
+                )
+        note["management"] = management
     image_owners = {}
     for link in links:
         source = evidence.get(link["source_id"])

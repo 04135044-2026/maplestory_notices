@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import parse_qs
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -17,14 +17,22 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import models as m
 from app.config import Settings, postgres_url
+from app.corrections import ACTIONS, ORIGINS
 from app.db import Database, create_database
 from app.images import IMAGE_MIMES
+from app.manage import apply_edit
 from app.notes import activity_note
 from app.overview import present_overview, reward_context
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
 from app.watch import current_targets, saved_watches, watch_view
-from app.writes import require_write, safe_back
+from app.writes import (
+    correction_form,
+    require_private_page,
+    require_write,
+    safe_back,
+    watch_form,
+)
 
 logger = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -135,12 +143,16 @@ def create_app(
 
         return await request_validation_exception_handler(request, error)
 
-    def note_result(connection, activity_id, *, for_display=False):
+    def note_result(connection, activity_id, *, for_display=False, for_manage=False):
         if connection is None:
             raise HTTPException(503, "尚未設定活動資料庫")
         try:
             note = activity_note(
-                connection, activity_id, now=clock(), for_display=for_display
+                connection,
+                activity_id,
+                now=clock(),
+                for_display=for_display,
+                for_manage=for_manage,
             )
         except ValueError:
             logger.exception("Activity note data is not ready")
@@ -157,12 +169,10 @@ def create_app(
         except ValueError:
             raise HTTPException(503, "請重新匯入備份以準備關注資料") from None
 
-    def allow_watch_page(request: Request):
-        if request.app.state.read_only:
-            raise HTTPException(404, "找不到這個頁面")
-
     @app.get(
-        "/watch", response_class=HTMLResponse, dependencies=[Depends(allow_watch_page)]
+        "/watch",
+        response_class=HTMLResponse,
+        dependencies=[Depends(require_private_page)],
     )
     def watch_page(
         request: Request,
@@ -196,21 +206,13 @@ def create_app(
 
     @app.post("/watch", dependencies=[Depends(require_write)])
     @app.post("/watch/seen", dependencies=[Depends(require_write)])
-    async def watch_write(
+    def watch_write(
         request: Request,
+        form: Annotated[dict, Depends(watch_form)],
         connection: Annotated[Connection | None, Depends(search_connection)],
     ):
         if connection is None:
             raise HTTPException(503, "尚未設定活動資料庫")
-        if (
-            request.headers.get("content-type", "").split(";")[0]
-            != "application/x-www-form-urlencoded"
-        ):
-            raise HTTPException(415, "請使用 POST 表單")
-        body = await request.body()
-        if len(body) > 16384:
-            raise HTTPException(413, "表單過大")
-        form = parse_qs(body.decode("utf-8", errors="replace"))
         key = form.get("id", [""])[0]
         # The same lock serializes imports and user writes until commit.
         connection.execute(text("SELECT pg_advisory_xact_lock(160012)"))
@@ -244,6 +246,40 @@ def create_app(
         connection: Annotated[Connection | None, Depends(search_connection)],
     ):
         return note_result(connection, activity_id)
+
+    @app.get(
+        "/activities/{activity_id}/manage",
+        response_class=HTMLResponse,
+        dependencies=[Depends(require_private_page)],
+    )
+    def manage_page(
+        request: Request,
+        activity_id: str,
+        connection: Annotated[Connection | None, Depends(search_connection)],
+    ):
+        note = note_result(connection, activity_id, for_manage=True)
+        return templates.TemplateResponse(
+            request=request,
+            name="manage.html",
+            context={"note": note, "actions": ACTIONS, "origins": ORIGINS},
+        )
+
+    @app.post("/activities/{activity_id}/manage", dependencies=[Depends(require_write)])
+    def manage_write(
+        activity_id: str,
+        form: Annotated[dict, Depends(correction_form)],
+        connection: Annotated[Connection | None, Depends(search_connection)],
+    ):
+        if connection is None:
+            raise HTTPException(503, "尚未設定活動資料庫")
+        connection.execute(text("SELECT pg_advisory_xact_lock(160012)"))
+        note = note_result(connection, activity_id, for_manage=True)
+        mid = apply_edit(connection, note, form)
+        connection.commit()
+        back = safe_back("/activities/" + activity_id + "/manage")
+        return RedirectResponse(
+            back + ("#" + quote(mid, safe="") if mid else ""), status_code=303
+        )
 
     @app.get("/images/{sha256}")
     def image_asset(

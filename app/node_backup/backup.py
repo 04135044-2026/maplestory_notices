@@ -92,6 +92,25 @@ class Backup:
                 isinstance(record.get(key), str) for key in ("label", "version")
             ):
                 raise ValueError("Invalid watches.json record")
+        for record in self._json.get("manual-edits.json", {}).values():
+            if not isinstance(record, dict) or not isinstance(
+                record.get("fields"), dict
+            ):
+                raise ValueError("Invalid manual-edits.json fields")
+            for edit in record["fields"].values():
+                if not isinstance(edit, dict) or not isinstance(edit.get("text"), str):
+                    raise ValueError("Invalid manual-edits.json text")
+                baseline = edit.get("baseline", {})
+                if not isinstance(baseline, dict):
+                    raise ValueError("Invalid manual-edits.json baseline")
+                if "version" in baseline and not isinstance(baseline["version"], str):
+                    raise ValueError("Invalid manual-edits.json baseline version")
+                for key in ("facts", "sources"):
+                    if key in baseline and (
+                        not isinstance(baseline[key], list)
+                        or not all(isinstance(text, str) for text in baseline[key])
+                    ):
+                        raise ValueError("Invalid manual-edits.json baseline text")
         self._check_references(self._json)
 
     def _check_references(self, value):

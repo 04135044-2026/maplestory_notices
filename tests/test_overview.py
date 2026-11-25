@@ -526,7 +526,7 @@ def test_html_metadata_does_not_change_api_results_or_select_count(
         pytest.fail("Overview must not read a backup or write corrections")
 
     monkeypatch.setattr(Backup, "read", forbidden)
-    monkeypatch.setattr(corrections, "overlay", forbidden)
+    monkeypatch.setattr(corrections, "append_version", forbidden)
     app = create_app(settings, clock=lambda: FIXED_NOW)
     app.dependency_overrides[search_connection] = lambda: connection
     statements = []

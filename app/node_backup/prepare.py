@@ -18,7 +18,7 @@ from app.node_backup.rewards import activity_rewards
 from app.periods import FIXED_NOW, activity_state, timeline
 from app.watch import watch_context
 
-IMPORT_REVISION = 7
+IMPORT_REVISION = 8
 
 
 def timestamp(value):
@@ -675,42 +675,6 @@ def prepare(backup):
                     {"claim": period_data["claim"]},
                     mid,
                     rid,
-                )
-    # Persist manual overlays separately, retaining their original baselines.
-    manual = backup.json("manual-edits.json", {})
-    for item in items:
-        activity = next(r for r in rows["activities"].values() if r["id"] == item["id"])
-        for method in item["methods"]:
-            key = fingerprint([item["id"], method["id"]])
-            for field, edit in manual.get(key, {}).get("fields", {}).items():
-                baseline = edit.get("baseline", {})
-                context = [
-                    s
-                    for s in item["sources"]
-                    if s["id"]
-                    in method["sourceIds"] + method.get("sharedSourceIds", [])
-                ]
-                source_hash = fingerprint([[s["text"], s.get("rows")] for s in context])
-                current_facts = [
-                    f["text"]
-                    for f in summaries.get(method["id"], {})
-                    .get("facts", {})
-                    .get(field, [])
-                ]
-                put(
-                    m.manual_corrections,
-                    {
-                        "id": fingerprint([key, field, edit]),
-                        "activity_id": item["id"],
-                        "method_id": method["id"],
-                        "field": field,
-                        "text": edit["text"],
-                        "source_baseline": activity["source_fingerprint"],
-                        "result_baseline": activity["result_fingerprint"],
-                        "needs_review": baseline.get("version") != source_hash
-                        or baseline.get("facts", []) != current_facts,
-                        "legacy_baseline": baseline,
-                    },
                 )
     omitted_names = [
         "calendar-exports.json",

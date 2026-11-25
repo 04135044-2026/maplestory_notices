@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
 from app.config import Settings, postgres_url
-from app.corrections import refresh_corrections
+from app.corrections import import_corrections
 from app.db import create_database
 from app.node_backup.backup import Backup
 from app.node_backup.prepare import IMPORT_REVISION, prepare
@@ -69,6 +69,7 @@ def import_backup(connection, backup):
         return {
             **previous,
             "watches": import_watches(connection, backup),
+            "corrections": import_corrections(connection, backup),
         }
     rows, report = prepare(backup)
     mutable = {"notices", "activities", "methods", "import_batches"}
@@ -141,13 +142,7 @@ def import_backup(connection, backup):
             else:
                 statement = statement.on_conflict_do_nothing()
             connection.execute(statement)
-    for activity in rows["activities"].values():
-        refresh_corrections(
-            connection,
-            activity["id"],
-            activity["source_fingerprint"],
-            activity["result_fingerprint"],
-        )
+    report["corrections"] = import_corrections(connection, backup)
     report["watches"] = import_watches(connection, backup)
     connection.execute(
         m.import_batches.update()

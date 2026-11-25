@@ -16,7 +16,7 @@ from sqlalchemy.schema import CreateSchema
 from app import import_node as importer
 from app import models as m
 from app.config import ROOT, Settings, postgres_url
-from app.corrections import overlay
+from app.corrections import append_version, node_edits
 from app.db import create_database
 from app.import_node import answer_evidence, import_backup
 from app.node_backup.backup import Backup
@@ -317,11 +317,24 @@ def test_manual_node_record_is_imported_as_a_separate_unchanged_overlay(frozen_b
         }
     )
     rows, report = prepare(changed)
-    correction = next(iter(rows["manual_corrections"].values()))
-    assert (
-        correction["text"] == "Manual override" and correction["needs_review"] is False
+    records, unmatched = node_edits(
+        changed,
+        [
+            {
+                "activity_id": i["id"],
+                "method_id": method["id"],
+                "method_title": method["title"],
+            }
+            for i in items
+            for method in i["methods"]
+        ],
     )
-    assert report["counts"]["manual_corrections"] == 1
+    assert unmatched == 0 and len(records) == 1
+    correction = records[0]
+    assert (
+        correction["text"] == "Manual override" and correction["baseline"] == baseline
+    )
+    assert report["counts"]["correction_versions"] == 0
     assert all(f["text"] != "Manual override" for f in rows["facts"].values())
 
 
@@ -491,7 +504,7 @@ def test_migration_and_replay_restore_legacy_periods_without_duplicate_rows(impo
     with pytest.raises(ValueError, match="Replay the Node backup"):
         database_state(connection, method["activity_id"], FIXED_NOW, method["id"])
     replayed = import_backup(connection, backup)
-    assert replayed["import_revision"] == 7
+    assert replayed["import_revision"] == 8
     assert {
         t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
         for t in m.metadata.sorted_tables
@@ -609,45 +622,58 @@ def test_facts_require_complete_metadata_and_same_activity_original_evidence(imp
 
 
 @pytest.mark.database
-@pytest.mark.parametrize("changed_field", ["source_fingerprint", "result_fingerprint"])
-def test_overlay_does_not_mutate_facts_and_changes_require_review(
+@pytest.mark.parametrize("changed_field", ["source", "facts"])
+def test_method_baseline_changes_are_computed_without_writing_versions(
     imported, changed_field
 ):
+    from app.notes import activity_note
+
     connection, *_ = imported
-    activity = connection.execute(sa.select(m.activities)).mappings().first()
-    method = (
-        connection.execute(
-            sa.select(m.methods).where(m.methods.c.activity_id == activity["id"])
-        )
+    fact = (
+        connection.execute(sa.select(m.facts).where(m.facts.c.kind == "steps"))
         .mappings()
         .first()
     )
-    original = connection.execute(sa.select(m.facts.c.id, m.facts.c.text)).all()
-    connection.execute(
-        m.manual_corrections.insert().values(
-            id=uuid4().hex,
-            activity_id=activity["id"],
-            method_id=method["id"],
-            field="steps",
-            text="Manual overlay",
-            source_baseline=activity["source_fingerprint"],
-            result_baseline=activity["result_fingerprint"],
-            needs_review=False,
+    aid, mid = fact["activity_id"], fact["method_id"]
+    note = activity_note(connection, aid, now=FIXED_NOW, for_manage=True)
+    method = next(v for v in note["management"]["methods"] if v["id"] == mid)
+    field = next(v for v in method["fields"] if v["key"] == "steps")
+    append_version(
+        connection,
+        aid,
+        mid,
+        "steps",
+        "save",
+        "Manual overlay",
+        field["current"],
+        method["title"],
+    )
+    if changed_field == "source":
+        source = method["sources"][0]
+        sid = connection.scalar(
+            sa.select(m.activities.c.snapshot_id).where(m.activities.c.id == aid)
         )
-    )
-    assert overlay(connection, activity["id"], method["id"], {"steps": "Automatic"})[
-        "steps"
-    ] == {"text": "Manual overlay", "manual": True, "needs_review": False}
-    connection.execute(
-        m.activities.update()
-        .where(m.activities.c.id == activity["id"])
-        .values({changed_field: "0" * 64})
-    )
+        connection.execute(
+            m.original_blocks.update()
+            .where(
+                m.original_blocks.c.snapshot_id == sid,
+                m.original_blocks.c.source_id == source["source_id"],
+            )
+            .values(text="Revised official evidence")
+        )
+    else:
+        connection.execute(
+            m.facts.update()
+            .where(m.facts.c.id == fact["id"])
+            .values(text="Revised automatic step")
+        )
+    revised = activity_note(connection, aid, now=FIXED_NOW, for_manage=True)
+    section = next(v for v in revised["management"]["methods"] if v["id"] == mid)
+    assert next(v for v in section["fields"] if v["key"] == "steps")["changed"]
     assert (
-        overlay(connection, activity["id"], method["id"], {})["steps"]["needs_review"]
-        is True
+        connection.scalar(sa.select(sa.func.count()).select_from(m.correction_versions))
+        == 1
     )
-    assert connection.execute(sa.select(m.facts.c.id, m.facts.c.text)).all() == original
 
 
 @pytest.mark.database
@@ -720,21 +746,39 @@ def test_new_result_on_same_snapshot_keeps_both_versions_and_reviews_overlays(im
         .one()
     )
     method = next(m for m in item["methods"] if m["kind"] == "method")
-    connection.execute(
-        m.manual_corrections.insert().values(
-            id=uuid4().hex,
-            activity_id=item["id"],
-            method_id=method["id"],
-            field="steps",
-            text="Keep my overlay",
-            source_baseline=original["source_fingerprint"],
-            result_baseline=original["result_fingerprint"],
-            needs_review=False,
-        )
+    from app.notes import activity_note
+
+    original_fact = next(
+        f
+        for f in entry["published"]["notes"][0]["methods"][0]["facts"]
+        if f["kind"]
+        in {
+            "eligibility",
+            "steps",
+            "reward",
+            "rewardChance",
+            "costs",
+            "limits",
+            "payment",
+        }
     )
-    entry["published"]["notes"][0]["methods"][0]["facts"][0]["text"] += (
-        " Revised test result."
+    field_key = {"reward": "rewards", "rewardChance": "probability"}.get(
+        original_fact["kind"], original_fact["kind"]
     )
+    note = activity_note(connection, item["id"], now=FIXED_NOW, for_manage=True)
+    view = next(v for v in note["management"]["methods"] if v["id"] == method["id"])
+    baseline = next(v for v in view["fields"] if v["key"] == field_key)["current"]
+    append_version(
+        connection,
+        item["id"],
+        method["id"],
+        field_key,
+        "save",
+        "Keep my overlay",
+        baseline,
+        method["title"],
+    )
+    original_fact["text"] += " Revised test result."
     changed = changed_backup(
         {"notice-analysis.json": json.dumps(analysis, ensure_ascii=False).encode()}
     )
@@ -748,10 +792,9 @@ def test_new_result_on_same_snapshot_keeps_both_versions_and_reviews_overlays(im
     )
     assert current["snapshot_id"] == original["snapshot_id"]
     assert current["result_fingerprint"] != original["result_fingerprint"]
-    assert (
-        overlay(connection, item["id"], method["id"], {})["steps"]["needs_review"]
-        is True
-    )
+    note = activity_note(connection, item["id"], now=FIXED_NOW, for_manage=True)
+    view = next(v for v in note["management"]["methods"] if v["id"] == method["id"])
+    assert next(v for v in view["fields"] if v["key"] == field_key)["changed"]
     versions = (
         connection.execute(
             sa.select(m.activity_versions.c.id).where(

@@ -305,7 +305,7 @@ def test_revision_five_replay_only_fills_missing_image_metadata(imported):
         m.import_batches.update().values(report={**report, "import_revision": 5})
     )
     updated = import_backup(connection, backup)
-    assert updated["import_revision"] == 7
+    assert updated["import_revision"] == 8
     assert (
         connection.scalar(
             sa.select(sa.func.count())
