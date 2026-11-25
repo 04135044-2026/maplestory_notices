@@ -34,17 +34,23 @@ def checked_url(value):
         raise ValueError("請提供新楓之谷官方公告或活動專頁網址。")
     try:
         url = urlsplit(value.strip())
-        if (
-            url.scheme != "https"
-            or url.hostname not in HOSTS
-            or url.username is not None
-            or url.password is not None
-            or ":" in url.netloc
-        ):
-            raise ValueError
-        return url
+        hostname = url.hostname
     except ValueError:
         raise ValueError("請提供新楓之谷官方公告或活動專頁網址。") from None
+    if hostname == "tw.hicdn.beanfun.com":
+        raise ValueError(
+            "這是活動入口頁，不是單篇公告。請改貼頁面中各公告的連結"
+            "（例如 beanfun-event 或 maplestory-event 開頭的網址）。"
+        )
+    if (
+        url.scheme != "https"
+        or hostname not in HOSTS
+        or url.username is not None
+        or url.password is not None
+        or ":" in url.netloc
+    ):
+        raise ValueError("請提供新楓之谷官方公告或活動專頁網址。")
+    return url
 
 
 def announcement_url(value):

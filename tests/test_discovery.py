@@ -390,6 +390,42 @@ def test_failures_log_raw_traceback_and_retry_succeeds(web, response, caplog):
 
 
 @pytest.mark.database
+@pytest.mark.parametrize(
+    ("url", "message"),
+    [
+        (
+            "https://tw.hicdn.beanfun.com/beanfun/MapleStory/Event/index.html",
+            "這是活動入口頁，不是單篇公告。請改貼頁面中各公告的連結"
+            "（例如 beanfun-event 或 maplestory-event 開頭的網址）。",
+        ),
+        (
+            "https://TW.HICDN.BEANFUN.COM/index.html",
+            "這是活動入口頁，不是單篇公告。請改貼頁面中各公告的連結"
+            "（例如 beanfun-event 或 maplestory-event 開頭的網址）。",
+        ),
+        ("https://evil.example/index.html", "請提供新楓之谷官方公告或活動專頁網址。"),
+        (
+            "https://maplestory.beanfun.com/bulletin?bid=invalid",
+            "請提供新楓之谷官方公告或活動專頁網址。",
+        ),
+    ],
+)
+def test_invalid_url_guidance_never_fetches_or_creates_records(web, url, message):
+    client, connection, _, fake, _ = web
+    tables = (m.notices, m.source_snapshots, m.notice_registry, m.notice_imports)
+    before = [
+        connection.scalar(sa.select(sa.func.count()).select_from(t)) for t in tables
+    ]
+    response = post(client, url)
+    assert response.status_code == 422 and response.request.url.path == "/discover"
+    assert message in response.text
+    assert fake.calls == []
+    assert [
+        connection.scalar(sa.select(sa.func.count()).select_from(t)) for t in tables
+    ] == before
+
+
+@pytest.mark.database
 def test_invalid_urls_private_pages_cross_site_and_escaped_content(web):
     client, connection, _, fake, app = web
     before = connection.scalar(

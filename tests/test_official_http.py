@@ -90,6 +90,8 @@ def test_node_url_normalization(url, expected):
     [
         "http://maplestory.beanfun.com/bulletin?bid=1",
         "https://evil.example/bulletin?bid=1",
+        "https://tw.hicdn.beanfun.com.evil.example/index.html",
+        "https://evil.example/?url=https://tw.hicdn.beanfun.com/index.html",
         "https://user:password@maplestory.beanfun.com/bulletin?bid=1",
         "https://maplestory.beanfun.com:443/bulletin?bid=1",
         "https://maplestory.beanfun.com:123/bulletin?bid=1",
@@ -111,8 +113,26 @@ def test_node_url_normalization(url, expected):
     ],
 )
 def test_reject_unsupported_urls(url):
-    with pytest.raises(ValueError, match="官方"):
+    with pytest.raises(ValueError) as error:
         announcement_url(url)
+    assert str(error.value) == "請提供新楓之谷官方公告或活動專頁網址。"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://tw.hicdn.beanfun.com/beanfun/MapleStory/Event/index.html",
+        "https://TW.HICDN.BEANFUN.COM/index.html",
+        "http://tw.hicdn.beanfun.com/index.html",
+    ],
+)
+def test_entry_page_host_has_specific_guidance(url):
+    with pytest.raises(ValueError) as error:
+        announcement_url(url)
+    assert str(error.value) == (
+        "這是活動入口頁，不是單篇公告。請改貼頁面中各公告的連結"
+        "（例如 beanfun-event 或 maplestory-event 開頭的網址）。"
+    )
 
 
 def test_bulletin_session_cookie_token_and_content():
