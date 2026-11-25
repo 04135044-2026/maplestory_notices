@@ -3,7 +3,7 @@ import hashlib
 import json
 import sys
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
@@ -22,11 +22,45 @@ from app.import_node import answer_evidence, import_backup
 from app.node_backup.backup import Backup
 from app.node_backup.catalog import load_catalog
 from app.node_backup.html import fingerprint, original_blocks
-from app.node_backup.prepare import append_periods, prepare
+from app.node_backup.prepare import prepare
 from app.periods import FIXED_NOW, activity_state, database_state, timeline
+from app.row_builder import append_periods
 
 SNAPSHOT = ROOT / "data/eval/node-expanded-2026-11-23T09-44-41-593Z.json"
 SNAPSHOT_SHA = "85dbe16acdea772f6847f5dd3116069497d8a0673474923162afe78c0b0c38ad"
+
+
+def test_all_prepared_rows_and_report_match_pre_refactor_hash(frozen_backup):
+    def canonical(value):
+        if isinstance(value, bytes):
+            return {"$bytes": value.hex()}
+        if isinstance(value, datetime):
+            return {"$datetime": value.isoformat()}
+        if isinstance(value, date):
+            return {"$date": value.isoformat()}
+        if isinstance(value, tuple):
+            return {"$tuple": [canonical(v) for v in value]}
+        if isinstance(value, list):
+            return [canonical(v) for v in value]
+        if isinstance(value, dict):
+            pairs = [[canonical(k), canonical(v)] for k, v in value.items()]
+            pairs.sort(
+                key=lambda pair: json.dumps(pair[0], ensure_ascii=False, sort_keys=True)
+            )
+            return {"$dict": pairs}
+        return value
+
+    output = json.dumps(
+        canonical(prepare(frozen_backup)),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    # Captured from d4a6cb1 before extracting the row builder, including HTML bytes.
+    assert hashlib.sha256(output.encode("utf-8")).hexdigest() == (
+        "d5f034ca2a70b1810c1360b2f329ee360f5ffea1b955fb5078d6f6af89c615ac"
+    )
 
 
 def test_unparsed_period_retains_source_presence_without_available_block():
@@ -45,7 +79,7 @@ def test_unparsed_period_retains_source_presence_without_available_block():
 
 
 def test_reward_without_original_block_is_reported(frozen_backup, monkeypatch):
-    import app.node_backup.prepare as preparation
+    import app.row_builder as preparation
 
     reward = {"source": "missing-block", "name": "Unverifiable reward"}
     monkeypatch.setattr(preparation, "activity_rewards", lambda *args: [reward])

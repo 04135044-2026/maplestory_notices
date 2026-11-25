@@ -13,9 +13,9 @@ from app import models as m
 from app.config import ROOT
 from app.main import create_app, search_connection
 from app.node_backup.html import fingerprint
-from app.node_backup.prepare import append_periods
 from app.node_backup.rewards import activity_rewards
 from app.periods import FIXED_NOW, database_state, period_text, reward_availability
+from app.row_builder import append_periods
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, normalize_search, reward_matches
 
