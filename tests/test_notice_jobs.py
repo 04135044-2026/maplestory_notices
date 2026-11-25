@@ -575,6 +575,7 @@ def test_unknown_publication_taipei_times_and_fill_without_overwriting(queue_web
     html = client.get("/discover").text
     assert "發布日未載明" in html and "2026/10/22 12:00" in html
     detail = client.get("/discover/" + nid).text
+    assert "發布日：發布日未載明" in detail
     assert "2026/10/22 12:00" in detail and "+00:00" not in detail
     http.candidates = [candidate, event_row(2, date="2026/10/21")]
     assert action(client).status_code == 303
@@ -599,7 +600,13 @@ def test_unknown_publication_taipei_times_and_fill_without_overwriting(queue_web
     )
     soup = BeautifulSoup(client.get("/discover").text, "html.parser")
     entries = soup.select(".notice-entry")
-    assert "2026-10-21" in entries[0].get_text()
+    assert "2026/10/21" in entries[0].get_text()
+    assert "2026-10-21" not in entries[0].get_text()
+    published_detail = client.get(
+        "/discover/" + fingerprint(event_row(2)["urlLink"])[:24]
+    ).text
+    assert "發布日：2026/10/21" in published_detail
+    assert "發布日：2026-10-21" not in published_detail
     assert "發布日未載明" in entries[-1].get_text()
     assert "上次檢查：2026/10/22 12:00" in soup.get_text()
 

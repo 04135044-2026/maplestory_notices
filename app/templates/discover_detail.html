@@ -2,6 +2,7 @@
 {% block title %}{{ entry.title }} · 公告{% endblock %}
 {% block content %}
 <a href="/discover">← 返回公告</a><h1>{{ entry.title }}</h1>
+<p>發布日：{{ entry.published_date.strftime('%Y/%m/%d') if entry.published_date else '發布日未載明' }}</p>
 <p><span class="badge">{{ category(entry.url, entry.kind) }}</span> · 最後檢查：{{ entry.checked_at|taipei_time }} · 已嘗試 {{ entry.attempts }} 次</p>
 <p><a href="{{ entry.url }}" target="_blank" rel="noopener noreferrer">官方網址 ↗</a>{% if entry.snapshot_id %} · <a href="/discover/{{ entry.id }}/original">查看已保存原文</a>{% endif %}</p>
 {% set result = entry.result %}<section class="notice-result">
