@@ -86,7 +86,11 @@ def test_read_only_search_cards_have_no_forms():
         'form[method="post"], button:not(form[role="search"] button)'
     )
     assert not page.select("input[name=watched]")
-    assert page.select_one('.card-watch-controls [role="status"]')
+    assert not page.select(
+        ".card-watch-controls, .has-watch-controls, .has-watch-updates"
+    )
+    assert "來源已更新" not in str(page)
+    assert "我的關注" not in str(page)
 
 
 def test_card_controls_use_original_font_padding_and_reserve_text_space():
@@ -121,6 +125,9 @@ def test_other_watch_locations_keep_full_status_and_normal_forms(read_only):
         read_only,
     )
     view = BeautifulSoup(html, "html.parser")
-    assert view.select_one('[role="status"]').text == "關注項目的來源已更新"
+    if read_only:
+        assert not view.get_text(strip=True)
+    else:
+        assert view.select_one('[role="status"]').text == "關注項目的來源已更新"
     assert len(view.select("form")) == (0 if read_only else 2)
     assert not view.select(".card-watch-controls")

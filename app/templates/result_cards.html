@@ -2,7 +2,7 @@
 <div class="results">
 {% for row in results %}
   {% set missing = row.missing|default(false) %}
-  {% set card_controls = row.watch is defined and (row.reward or watch_list|default(false)) and (not read_only or row.watch.changed) %}
+  {% set card_controls = not read_only and row.watch is defined and (row.reward or watch_list|default(false)) %}
   <div class="result-with-watch{% if card_controls %} has-watch-controls{% if row.watch.changed and not read_only %} has-watch-updates{% endif %}{% endif %}{% if missing %} missing-card{% endif %}">
   {% if missing %}<div class="result-card">{% else %}<a class="result-card" href="{{ row.url }}" aria-labelledby="result-title-{{ loop.index }}">{% endif %}
   <article{% if row.state == '已結束' %} class="ended"{% endif %}>

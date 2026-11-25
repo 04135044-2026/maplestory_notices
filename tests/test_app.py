@@ -6,7 +6,24 @@ from sqlalchemy import Connection, Engine
 from sqlalchemy.exc import OperationalError
 
 from app.db import Database
-from app.main import create_app
+from app.main import create_app, search_connection
+
+
+def test_read_only_watch_returns_html_404_before_database_access(settings):
+    settings.maple_py_read_only = True
+    app = create_app(settings)
+
+    def forbidden():
+        pytest.fail("Hidden watch pages must not request a database connection")
+
+    app.dependency_overrides[search_connection] = forbidden
+    with TestClient(app) as client:
+        response = client.get("/watch")
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith("text/html")
+    assert "找不到這個頁面" in response.text
+    assert 'role="alert"' in response.text
+    assert "我的關注" not in response.text
 
 
 def test_health_without_database_and_html_inherits_base(settings):

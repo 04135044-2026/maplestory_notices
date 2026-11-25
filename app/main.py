@@ -95,7 +95,14 @@ def create_app(
     clock = clock or (lambda: datetime.now(UTC))
 
     def error_response(request, status_code, detail, headers=None):
-        if request.url.path == "/" or request.url.path.startswith("/activities/"):
+        hidden_watch = (
+            request.url.path == "/watch" and app.state.read_only and status_code == 404
+        )
+        if (
+            request.url.path == "/"
+            or request.url.path.startswith("/activities/")
+            or hidden_watch
+        ):
             return templates.TemplateResponse(
                 request=request,
                 name="error.html",
@@ -103,7 +110,9 @@ def create_app(
                 headers=headers,
                 context={
                     "message": detail,
-                    "error_title": "找不到這個活動"
+                    "error_title": "找不到這個頁面"
+                    if hidden_watch
+                    else "找不到這個活動"
                     if status_code == 404
                     else "活動頁面暫時無法使用"
                     if request.url.path.startswith("/activities/")
@@ -148,7 +157,13 @@ def create_app(
         except ValueError:
             raise HTTPException(503, "請重新匯入備份以準備關注資料") from None
 
-    @app.get("/watch", response_class=HTMLResponse)
+    def allow_watch_page(request: Request):
+        if request.app.state.read_only:
+            raise HTTPException(404, "找不到這個頁面")
+
+    @app.get(
+        "/watch", response_class=HTMLResponse, dependencies=[Depends(allow_watch_page)]
+    )
     def watch_page(
         request: Request,
         connection: Annotated[Connection | None, Depends(search_connection)],
@@ -273,11 +288,14 @@ def create_app(
         connection: Annotated[Connection | None, Depends(search_connection)],
     ):
         note = note_result(connection, activity_id, for_display=True)
-        targets, saved = watch_data(connection)
+        context = {"note": note}
+        if not app.state.read_only:
+            targets, saved = watch_data(connection)
+            context["watch"] = watch_view(targets[activity_id], saved)
         return templates.TemplateResponse(
             request=request,
             name="activity.html",
-            context={"note": note, "watch": watch_view(targets[activity_id], saved)},
+            context=context,
         )
 
     def results(
@@ -301,6 +319,7 @@ def create_app(
                 now=now if now is not None else clock(),
                 for_display=for_display,
                 watched=watched,
+                include_watches=not app.state.read_only,
             )
         except ValueError:
             logger.exception("Search data is not ready")
@@ -345,6 +364,7 @@ def create_app(
         type: str = "",
         watched: str = "",
     ):
+        watched = "" if app.state.read_only else watched
         now = clock()
         rows = (
             results(

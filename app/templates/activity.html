@@ -10,7 +10,7 @@
 {% block content %}
 <nav class="activity-nav"><a href="/">← 返回</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a></nav>
 {{ state_badge(note) }}<h1>{{ note.title }}</h1>
-{% if watch is defined %}<div class="note-toolbar">{{ watch_controls(watch, request.url.path, read_only) }}</div>{% endif %}
+{% if watch is defined and not read_only %}<div class="note-toolbar">{{ watch_controls(watch, request.url.path, read_only) }}</div>{% endif %}
 {% if note.needs_reanalysis %}<p role="status">這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據</p>{% endif %}
 {% if note.incomplete %}<p role="status">整理未完成，請核對原文</p>{% endif %}
 {% if note.display.summary_rows or note.display.summary_originals %}<section class="note-summary"><h2>活動懶人包</h2><dl>

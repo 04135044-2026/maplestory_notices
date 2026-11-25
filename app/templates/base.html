@@ -24,6 +24,7 @@
       .card-title, .card-condition, .card-extra { -webkit-line-clamp: 2; line-clamp: 2; }
       .result-card:focus-visible, .activity-row:focus-visible { outline: 3px solid #165d40; outline-offset: 3px; border-radius: .5rem; }
       .result-with-watch { min-width: 0; position: relative; }
+      {% if not read_only %}
       .has-watch-controls .card-title { margin-inline-end: 7rem; }
       .has-watch-updates .reward-context, .has-watch-updates .result-state { margin-inline-end: 7rem; }
       .card-watch-controls { position: absolute; inset-block-start: 3.35rem; inset-inline-end: 1rem; display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; max-inline-size: 6.5rem; }
@@ -31,6 +32,7 @@
       .card-watch-controls button { width: auto; white-space: nowrap; }
       .card-watch-controls button:focus-visible { outline: 3px solid #165d40; outline-offset: 2px; }
       .card-watch-controls p { order: 1; margin: 0; font-size: .65rem; line-height: .75rem; text-align: right; }
+      {% endif %}
       .result-card:hover article { border-color: #165d40; }
       .activity-overview { display: grid; gap: .5rem; min-width: 0; }
       .overview-group, .overview-single { min-width: 0; background: white; border: 1px solid #d3dfd6; border-radius: .5rem; overflow-wrap: anywhere; }
@@ -68,6 +70,6 @@
   </head>
   <body>
     <header>新楓之谷公告懶人包</header>
-    <main><nav aria-label="主要分頁"><a href="/">活動與獎勵</a> · <a href="/watch">我的關注</a></nav>{% block content %}{% endblock %}</main>
+    <main><nav aria-label="主要分頁"><a href="/">活動與獎勵</a>{% if not read_only %} · <a href="/watch">我的關注</a>{% endif %}</nav>{% block content %}{% endblock %}</main>
   </body>
 </html>

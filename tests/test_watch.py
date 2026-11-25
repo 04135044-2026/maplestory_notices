@@ -478,10 +478,137 @@ def test_watch_grid_uses_search_rows_order_and_appends_missing_cards(client):
         for card in search_page.select(".result-with-watch:has(.watch-form)")
     ] == [row["watch"]["id"] for row in expected if row["kind"] == "reward"]
     app.state.read_only = True
-    read_only = BeautifulSoup(web.get("/watch").text, "html.parser")
-    assert len(read_only.select(".result-with-watch")) == 5
+    response = web.get("/watch")
+    assert response.status_code == 404
+    read_only = BeautifulSoup(response.text, "html.parser")
+    assert not read_only.select(".result-with-watch")
     assert not read_only.select("form")
-    assert read_only.select('.card-watch-controls [role="status"]')
+    assert not read_only.select('.card-watch-controls [role="status"]')
+
+
+@pytest.mark.database
+def test_read_only_ignores_watch_filter_and_never_reads_private_watches(
+    client, monkeypatch
+):
+    web, connection, app = client
+    targets = current_targets(connection)
+    reward = next(
+        row
+        for row in search_catalog(connection, "椅子", now=FIXED_NOW)
+        if row["kind"] == "reward"
+    )
+    keys = [
+        reward["activity_id"],
+        watch_key(
+            reward["activity_id"],
+            reward["method_id"],
+            reward["reward"]["name"],
+            reward["reward"]["group"],
+        ),
+    ]
+    for key in keys:
+        target = targets[key]
+        connection.execute(
+            m.watches.insert().values(
+                **{k: target[k] for k in ("id", "kind", "label", "version")},
+                seen_version="old",
+            )
+        )
+    connection.execute(
+        m.watches.insert().values(
+            id="private-missing",
+            kind="reward",
+            label="PRIVATE_WATCH_LABEL",
+            version="old",
+            seen_version="old",
+        )
+    )
+    assert "來源已更新" in web.get("/?q=椅子").text
+    assert (
+        "關注項目的來源已更新" in web.get("/activities/" + reward["activity_id"]).text
+    )
+    app.state.read_only = True
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Read-only pages must not load personal watches or watch contexts")
+
+    monkeypatch.setattr("app.search.saved_watches", forbidden)
+    monkeypatch.setattr("app.search.current_targets", forbidden)
+    monkeypatch.setattr("app.main.saved_watches", forbidden)
+    monkeypatch.setattr("app.main.current_targets", forbidden)
+    statements = []
+
+    def capture(conn, cursor, statement, parameters, context, many):
+        statements.append(statement)
+
+    def read(path, count, **kwargs):
+        statements.clear()
+        response = web.get(path, **kwargs)
+        assert response.status_code == 200
+        assert len(statements) == count
+        assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
+        return response
+
+    sa.event.listen(connection, "before_cursor_execute", capture)
+    try:
+        for path in ("/", "/?q=椅子", "/activities/" + reward["activity_id"]):
+            response = read(path, 9 if path.startswith("/activities/") else 4)
+            html = BeautifulSoup(response.text, "html.parser")
+            assert not html.select(
+                'a[href="/watch"], form[method="post"], input[name="watched"]'
+            )
+            for private_text in (
+                "我的關注",
+                "來源已更新",
+                "card-watch-controls",
+                "has-watch-controls",
+                "has-watch-updates",
+                "PRIVATE_WATCH_LABEL",
+            ):
+                assert private_text not in response.text
+        for params in (
+            {},
+            {"q": "椅子"},
+            {"q": "椅子", "status": reward["state"], "type": reward["reward"]["type"]},
+        ):
+            plain_html = read("/", 4, params=params)
+            watched_html = read("/", 4, params={**params, "watched": "1"})
+            assert watched_html.text == plain_html.text
+            plain_api = read("/api/search", 4, params=params).json()
+            watched_api = read(
+                "/api/search", 4, params={**params, "watched": "1"}
+            ).json()
+            assert watched_api == plain_api
+
+            def check_keys(value):
+                if isinstance(value, dict):
+                    assert not (
+                        set(value)
+                        & {
+                            "watch",
+                            "watched",
+                            "watch_context",
+                            "seen_version",
+                            "saved",
+                            "changed",
+                        }
+                    )
+                    for child in value.values():
+                        check_keys(child)
+                elif isinstance(value, list):
+                    for child in value:
+                        check_keys(child)
+
+            check_keys(watched_api)
+        statements.clear()
+        hidden = web.get("/watch")
+        assert hidden.status_code == 404
+        assert hidden.headers["content-type"].startswith("text/html")
+        assert "找不到這個頁面" in hidden.text
+        assert "我的關注" not in hidden.text
+        assert not statements
+    finally:
+        sa.event.remove(connection, "before_cursor_execute", capture)
 
 
 @pytest.mark.database

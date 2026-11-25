@@ -32,6 +32,7 @@ def search_catalog(
     now,
     for_display=False,
     watched=False,
+    include_watches=True,
 ):
     """Return matching activities, methods and verified rewards; execute SELECTs only.
 
@@ -40,12 +41,15 @@ def search_catalog(
     for_display adds notice/catalog identity and current method children from
     the already loaded rows;
     the default API payload and search ordering remain unchanged.
+    include_watches=False omits personal state and ignores watched filtering,
+    allowing read-only pages to reuse display data without watch-table reads.
     """
     if len(query) > 500:
         raise ValueError("搜尋文字最多 500 字")
     if now.tzinfo is None:
         raise ValueError("The search clock must include a timezone")
     query = trim_query(query)
+    watched = watched and include_watches
     status = status if status in STATUSES else ""
     reward_type = reward_type if reward_type in REWARD_TYPES else ""
     needle = normalize_search(query)
@@ -101,8 +105,12 @@ def search_catalog(
         for activity in activities
     }
     candidates, reward_activities, reward_methods = [], set(), set()
-    saved = saved_watches(connection) if watched or for_display else {}
-    targets = current_targets(connection) if for_display else {}
+    saved = (
+        saved_watches(connection)
+        if include_watches and (watched or for_display)
+        else {}
+    )
+    targets = current_targets(connection) if include_watches and for_display else {}
 
     def entry(activity, method=None, reward=None):
         mid = method["id"] if method else None
@@ -152,7 +160,7 @@ def search_catalog(
                 reward["name"] if reward else None,
                 reward["group_name"] if reward else None,
             )
-            if method is None or reward:
+            if include_watches and (method is None or reward):
                 result["watch"] = watch_view(targets[key], saved)
             result.update(
                 notice_id=activity["notice_id"], catalog_order=activity["catalog_order"]
