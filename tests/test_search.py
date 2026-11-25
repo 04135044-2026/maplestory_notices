@@ -187,6 +187,14 @@ def test_search_is_select_only_and_returns_current_versions(imported, monkeypatc
     )
     old_version.update(id="historical-search-version", result_fingerprint="old-result")
     connection.execute(m.activity_versions.insert().values(old_version))
+    connection.execute(
+        m.method_versions.insert().values(
+            method_id=old["method_id"],
+            activity_version_id=old_version["id"],
+            activity_id=old["activity_id"],
+            snapshot_id=old["snapshot_id"],
+        )
+    )
     old.update(
         id="historical-search-reward",
         activity_version_id=old_version["id"],
@@ -345,6 +353,11 @@ def seed_search_case(connection, suffix, title, method_title, periods, rewards):
     connection.execute(
         m.methods.insert().values(id=mid, activity_id=aid, title=method_title)
     )
+    connection.execute(
+        m.method_versions.insert().values(
+            method_id=mid, activity_version_id=vid, activity_id=aid, snapshot_id=sid
+        )
+    )
 
     def put(table, record):
         connection.execute(table.insert().values(record))
@@ -438,6 +451,14 @@ def test_reward_context_uses_current_method_count_and_single_classification(
     second_mid = multi_mid + "-second"
     connection.execute(
         m.methods.insert().values(id=second_mid, activity_id=multi, title="第二方法")
+    )
+    connection.execute(
+        m.method_versions.insert().values(
+            method_id=second_mid,
+            activity_version_id=version["id"],
+            activity_id=multi,
+            snapshot_id=version["snapshot_id"],
+        )
     )
     connection.execute(
         m.activity_versions.update()

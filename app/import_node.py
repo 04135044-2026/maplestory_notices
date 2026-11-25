@@ -18,10 +18,18 @@ from app.row_writer import write_rows
 
 def import_watches(connection, backup):
     """Replay user records independently of the source-import fast path."""
-    from app.watch import current_targets
+    from app.watch import bind_watch, current_targets
 
     incoming = backup.json("watches.json", {})
     targets = current_targets(connection) if incoming else {}
+    historical = {}
+    if set(incoming) - set(targets):
+        for context in connection.execute(
+            select(m.activity_versions.c.watch_context)
+        ).scalars():
+            for target in context or []:
+                if target["id"] in incoming:
+                    historical.setdefault(target["id"], target)
     added = 0
     for key, record in incoming.items():
         kind = (
@@ -41,6 +49,8 @@ def import_watches(connection, backup):
             .on_conflict_do_nothing()
             .returning(m.watches.c.id)
         ).scalar_one_or_none()
+        if key in targets or key in historical:
+            bind_watch(connection, targets.get(key) or historical[key])
         added += int(inserted is not None)
     return {"added": added, "skipped": len(incoming) - added}
 
@@ -61,12 +71,17 @@ def import_backup(connection, backup):
         raise ValueError("Connected database does not match the selected target")
     # Serialize imports while leaving unrelated Node test data untouched.
     connection.execute(text("SELECT pg_advisory_xact_lock(160012)"))
+    from app.manual_splits import import_reviews, reapply_splits
+    from app.periods import FIXED_NOW
+
     previous = connection.execute(
         select(m.import_batches.c.report).where(
             m.import_batches.c.sha256 == backup.sha256
         )
     ).scalar_one_or_none()
     if previous is not None and previous.get("import_revision", 1) >= IMPORT_REVISION:
+        import_reviews(connection, backup)
+        reapply_splits(connection, FIXED_NOW)
         return {
             **previous,
             "watches": import_watches(connection, backup),
@@ -74,6 +89,8 @@ def import_backup(connection, backup):
         }
     rows, report = prepare(backup)
     write_rows(connection, rows)
+    import_reviews(connection, backup)
+    reapply_splits(connection, FIXED_NOW)
     report["corrections"] = import_corrections(connection, backup)
     report["watches"] = import_watches(connection, backup)
     connection.execute(

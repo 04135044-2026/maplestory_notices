@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "components.html" import original %}
+{% block title %}人工拆分 · {{ notice.title }}{% endblock %}
+{% block content %}
+<a href="/discover/{{ notice.id }}">← 返回公告</a><h1>人工拆分 · {{ notice.title }}</h1>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if viewing_old %}<p role="status">查看舊版拆分 · <a href="/discover/{{ notice.id }}/split">回到目前原文</a></p>{% endif %}
+{% if stale and not viewing_old %}<p role="status">官方公告已更新（{{ notice.current_at|taipei_time if notice.current_at else '日期未載明' }}），原文區塊可能已經改變。目前活動仍使用舊版公告的拆分（{{ snapshot.captured_at|taipei_time if snapshot.captured_at else '日期未載明' }}），請依新原文重新核對。{% if history %}<a href="/discover/{{ notice.id }}/split?version={{ history[0].id }}">查看舊版拆分</a>{% else %}<a href="/discover/{{ notice.id }}/original?snapshot={{ snapshot.id }}">查看舊版拆分原文</a>{% endif %}</p>{% endif %}
+{% if agents %}<aside><p>這篇公告已有 Node 匯入的 {{ agents|length }} 個活動，人工拆分會另外建立活動，可能重複</p><ul>{% for a in agents %}<li><a href="/activities/{{ a.id }}">{{ a.title }}</a></li>{% endfor %}</ul></aside>{% endif %}
+<div class="split-layout">
+<section class="split-blocks"><h2>原文區塊</h2>
+{% for block in document.blocks %}<article id="{{ block.id }}" data-block="{{ block.id }}"><strong>{{ block.id }}</strong><span class="block-use">{% for name in used.get(block.id, []) %}<span class="badge">{{ name }}</span>{% endfor %}</span>{{ original(block.preview, false) }}
+{% if not viewing_old %}<label><input form="split-editor" type="checkbox" name="own" value="{{ block.id }}"{% if block.id in form.own %} checked{% endif %}>方法內容</label><label><input form="split-editor" type="checkbox" name="shared" value="{{ block.id }}"{% if block.id in form.shared %} checked{% endif %}>共用條件</label>{% endif %}</article>{% endfor %}</section>
+<aside class="split-sidebar"><h2>目前的拆分結果</h2><ul>{% for a in items %}<li>{{ a.title }}<ul>{% for child in a.methods %}<li>{{ child.title }} <a class="split-edit" href="/discover/{{ notice.id }}/split?method={{ child.id }}" data-method="{{ child.id }}">編輯</a>
+{% if child.id not in rule_methods and not viewing_old %}<form method="post" action="/discover/{{ notice.id }}/split"><input type="hidden" name="fingerprint" value="{{ current_fingerprint }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="target" value="{{ child.id }}"><button>移除</button></form>{% endif %}</li>{% endfor %}</ul></li>{% else %}<li>尚未拆分</li>{% endfor %}</ul>
+{% if not viewing_old %}<form id="split-editor" method="post" action="/discover/{{ notice.id }}/split">
+<input type="hidden" name="fingerprint" value="{{ current_fingerprint }}"><input type="hidden" name="action" value="save"><input type="hidden" name="target" value="{{ form.target[0] }}">
+<p id="editing-label">{{ '正在編輯方法' if form.target[0] else '新增方法' }}</p>
+<label>所屬活動<select name="parent"><option value="">新增活動（新增方法時）／保留目前歸屬</option>{% for a in items %}<option value="{{ a.id }}"{% if a.id == form.parent[0] %} selected{% endif %}>{{ a.title }}</option>{% endfor %}</select></label>
+<label>新活動名稱<input name="title" maxlength="100" value="{{ form.title[0] }}"></label><label>方法名稱<input name="method" required maxlength="100" value="{{ form.method[0] }}"></label>
+<p id="selection-count" role="status">已勾選 {{ form.own|length }} 個方法內容、{{ form.shared|length }} 個共用條件</p><button>儲存這個方法</button><button id="clear-selections" name="action" value="clear" formnovalidate>清除勾選</button><a href="/discover/{{ notice.id }}/split">新增方法</a></form>{% endif %}
+</aside></div>
+<details><summary>拆分紀錄（{{ history|length }} 版）</summary><ol>{% for v in history %}<li>{{ v.created_at|taipei_time }} · {{ {'add':'新增方法','adjust':'調整方法','remove':'移除方法','restore':'還原'}[v.action] }} <a href="/discover/{{ notice.id }}/split?version={{ v.id }}">查看這一版</a><form method="post" action="/discover/{{ notice.id }}/split"><input type="hidden" name="fingerprint" value="{{ current_fingerprint }}"><input type="hidden" name="action" value="restore"><input type="hidden" name="version" value="{{ v.id }}"><button>還原成這一版</button></form></li>{% endfor %}</ol></details>
+<script id="split-data" type="application/json">{{ editor_data|tojson }}</script><script src="/split.js" defer></script>
+{% endblock %}

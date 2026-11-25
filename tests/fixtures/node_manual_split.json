@@ -1,0 +1,53 @@
+[
+  {
+    "notice_id": "fad6a3bb0a036c3642070fb3",
+    "input": {
+      "fingerprint": [
+        "b3e916594fb568e94e0b"
+      ],
+      "title": [
+        "人工對照活動"
+      ],
+      "method": [
+        "人工對照方法"
+      ],
+      "own": [
+        "B2",
+        "B4"
+      ],
+      "shared": [
+        "B1"
+      ]
+    },
+    "activity_id": "manual-83db57adc06e89f44fb7",
+    "method_id": "manual-83db57adc06e89f44fb7-method-c313a817449be66ee4df",
+    "manual_sha256": "87258f9853df113cb4b1575b06cdab8735137d726e921c52590eea05e2e92019",
+    "merged_sha256": "87258f9853df113cb4b1575b06cdab8735137d726e921c52590eea05e2e92019"
+  },
+  {
+    "notice_id": "04d953778ec882e728f63a6b",
+    "input": {
+      "fingerprint": [
+        "0e5c7384873bdac5c973"
+      ],
+      "title": [
+        "人工對照活動"
+      ],
+      "method": [
+        "人工對照方法"
+      ],
+      "own": [
+        "B2",
+        "B6",
+        "B25"
+      ],
+      "shared": [
+        "B1"
+      ]
+    },
+    "activity_id": "manual-d0dc475d8587471650d2",
+    "method_id": "manual-d0dc475d8587471650d2-method-c313a817449be66ee4df",
+    "manual_sha256": "1037ca1b0c1753ad12621c61a43265cc2c8c7f145afcbca8cf448c1179d2f6a3",
+    "merged_sha256": "1037ca1b0c1753ad12621c61a43265cc2c8c7f145afcbca8cf448c1179d2f6a3"
+  }
+]

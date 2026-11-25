@@ -7,8 +7,30 @@ from app import models as m
 
 
 def write_rows(connection, rows):
-    if any(rows.get(name) for name in ("watches", "correction_versions")):
+    if any(
+        rows.get(name)
+        for name in (
+            "watches",
+            "correction_versions",
+            "split_versions",
+            "watch_sources",
+        )
+    ):
         raise ValueError("Source row writes cannot include personal data")
+    membership = {}
+    for name in ("method_blocks", "facts", "rewards", "periods"):
+        for row in rows.get(name, {}).values():
+            if row["method_id"] is not None:
+                membership[(row["method_id"], row["activity_version_id"])] = {
+                    key: row[key]
+                    for key in (
+                        "method_id",
+                        "activity_version_id",
+                        "activity_id",
+                        "snapshot_id",
+                    )
+                }
+    rows = {**rows, "method_versions": membership}
     mutable = {"notices", "activities", "methods", "import_batches"}
     for table in m.metadata.sorted_tables:
         values = list(rows.get(table.name, {}).values())

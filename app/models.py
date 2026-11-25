@@ -207,6 +207,25 @@ methods = sa.Table(
     sa.UniqueConstraint("id", "activity_id"),
 )
 
+method_versions = sa.Table(
+    "method_versions",
+    metadata,
+    identifier("method_id", primary_key=True),
+    identifier("activity_version_id", primary_key=True),
+    identifier("activity_id", nullable=False),
+    identifier("snapshot_id", nullable=False),
+    sa.ForeignKeyConstraint(["method_id"], ["methods.id"]),
+    sa.ForeignKeyConstraint(
+        ["activity_version_id", "activity_id", "snapshot_id"],
+        [
+            "activity_versions.id",
+            "activity_versions.activity_id",
+            "activity_versions.snapshot_id",
+        ],
+    ),
+    sa.UniqueConstraint("method_id", "activity_version_id", "activity_id"),
+)
+
 method_blocks = sa.Table(
     "method_blocks",
     metadata,
@@ -216,8 +235,14 @@ method_blocks = sa.Table(
     identifier("snapshot_id", primary_key=True),
     identifier("source_id", primary_key=True),
     sa.Column("role", sa.Text, nullable=False),
+    sa.ForeignKeyConstraint(["method_id"], ["methods.id"]),
     sa.ForeignKeyConstraint(
-        ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
+        ["method_id", "activity_version_id", "activity_id"],
+        [
+            "method_versions.method_id",
+            "method_versions.activity_version_id",
+            "method_versions.activity_id",
+        ],
     ),
     sa.ForeignKeyConstraint(
         ["activity_id", "activity_version_id", "snapshot_id", "source_id"],
@@ -260,8 +285,14 @@ facts = sa.Table(
     sa.ForeignKeyConstraint(
         ["run_id", "snapshot_id"], ["processing_runs.id", "processing_runs.snapshot_id"]
     ),
+    sa.ForeignKeyConstraint(["method_id"], ["methods.id"]),
     sa.ForeignKeyConstraint(
-        ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
+        ["method_id", "activity_version_id", "activity_id"],
+        [
+            "method_versions.method_id",
+            "method_versions.activity_version_id",
+            "method_versions.activity_id",
+        ],
     ),
     sa.ForeignKeyConstraint(
         ["activity_id", "activity_version_id", "snapshot_id", "source_id"],
@@ -289,8 +320,14 @@ rewards = sa.Table(
     sa.Column("quantity", sa.Text),
     sa.Column("group_name", sa.Text),
     sa.Column("search_context", JSONB),
+    sa.ForeignKeyConstraint(["method_id"], ["methods.id"]),
     sa.ForeignKeyConstraint(
-        ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
+        ["method_id", "activity_version_id", "activity_id"],
+        [
+            "method_versions.method_id",
+            "method_versions.activity_version_id",
+            "method_versions.activity_id",
+        ],
     ),
     sa.ForeignKeyConstraint(
         ["activity_id", "activity_version_id", "snapshot_id", "source_id"],
@@ -323,8 +360,14 @@ periods = sa.Table(
     sa.Column("end_at", sa.DateTime(timezone=True)),
     sa.Column("data", JSONB, nullable=False),
     sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
+    sa.ForeignKeyConstraint(["method_id"], ["methods.id"]),
     sa.ForeignKeyConstraint(
-        ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
+        ["method_id", "activity_version_id", "activity_id"],
+        [
+            "method_versions.method_id",
+            "method_versions.activity_version_id",
+            "method_versions.activity_id",
+        ],
     ),
     sa.ForeignKeyConstraint(["reward_id"], ["rewards.id"]),
     sa.ForeignKeyConstraint(
@@ -361,9 +404,7 @@ correction_versions = sa.Table(
     ),
     sa.CheckConstraint("origin IN ('web','node')", name="origin"),
     sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
-    sa.ForeignKeyConstraint(
-        ["method_id", "activity_id"], ["methods.id", "methods.activity_id"]
-    ),
+    sa.ForeignKeyConstraint(["method_id"], ["methods.id"]),
     sa.Index("ix_correction_versions_scope", "activity_id", "method_id", "field", "id"),
 )
 
@@ -425,4 +466,47 @@ watches = sa.Table(
         server_default=sa.func.now(),
     ),
     sa.CheckConstraint("kind IN ('activity', 'reward')", name="kind"),
+)
+
+
+# Manual split history is user-owned; imported reviews remain separate.
+split_versions = sa.Table(
+    "split_versions",
+    metadata,
+    sa.Column("id", sa.BigInteger, sa.Identity(), primary_key=True),
+    identifier("notice_id", nullable=False),
+    identifier("snapshot_id", nullable=False),
+    sa.Column("fingerprint", sa.Text, nullable=False),
+    sa.Column("entries", JSONB, nullable=False),
+    sa.Column("action", sa.Text, nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(["notice_id"], ["notices.id"]),
+    sa.ForeignKeyConstraint(
+        ["snapshot_id", "notice_id"],
+        ["source_snapshots.id", "source_snapshots.notice_id"],
+    ),
+    sa.CheckConstraint("action IN ('add','adjust','remove','restore')", name="action"),
+    sa.Index("ix_split_versions_notice", "notice_id", "id"),
+)
+imported_split_reviews = sa.Table(
+    "imported_split_reviews",
+    metadata,
+    identifier("notice_id", primary_key=True),
+    identifier("snapshot_id", nullable=False),
+    sa.Column("entries", JSONB, nullable=False),
+    sa.ForeignKeyConstraint(["notice_id"], ["notices.id"]),
+    sa.ForeignKeyConstraint(
+        ["snapshot_id", "notice_id"],
+        ["source_snapshots.id", "source_snapshots.notice_id"],
+    ),
+)
+watch_sources = sa.Table(
+    "watch_sources",
+    metadata,
+    identifier("watch_id", primary_key=True),
+    identifier("activity_id", nullable=False),
+    identifier("method_id"),
+    sa.ForeignKeyConstraint(["watch_id"], ["watches.id"], ondelete="CASCADE"),
+    sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
+    sa.ForeignKeyConstraint(["method_id"], ["methods.id"]),
 )

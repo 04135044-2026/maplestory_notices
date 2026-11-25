@@ -133,7 +133,16 @@ def build_rows(
         name: {}
         for name in m.metadata.tables
         if name
-        not in {"notice_registry", "notice_imports", "discovery_runs", "notice_jobs"}
+        not in {
+            "notice_registry",
+            "notice_imports",
+            "discovery_runs",
+            "notice_jobs",
+            "split_versions",
+            "method_versions",
+            "imported_split_reviews",
+            "watch_sources",
+        }
     }
     rejected = []
 

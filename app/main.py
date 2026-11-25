@@ -27,7 +27,7 @@ from app.official_http import OfficialHTTP
 from app.overview import present_overview, reward_context
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
-from app.watch import current_targets, saved_watches, watch_view
+from app.watch import bind_watch, current_targets, saved_watches, watch_view
 from app.writes import (
     correction_form,
     require_private_page,
@@ -255,6 +255,7 @@ def create_app(
                     seen_version=target["version"],
                 )
             )
+            bind_watch(connection, target)
         else:
             raise HTTPException(404, "找不到可關注的項目")
         connection.commit()

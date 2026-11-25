@@ -75,6 +75,7 @@ def search_catalog(
                 m.notices.c.title.label("notice_title"),
             )
             .select_from(current)
+            .where(m.activity_versions.c.payload["method_ids"] != [])
             .order_by(m.activities.c.catalog_order, m.activities.c.id)
         ).mappings()
     )

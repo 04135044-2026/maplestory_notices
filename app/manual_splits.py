@@ -1,0 +1,390 @@
+"""Append-only personal split versions and their replaceable source projection."""
+
+from copy import deepcopy
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+
+from app import models as m
+from app.node_backup.catalog import split_event
+from app.node_backup.html import DATE, OFFICIAL, merge_manual, reconcile
+from app.node_backup.primary import primary_catalog
+from app.row_builder import build_rows
+from app.row_writer import write_rows
+from app.split_rules import SplitError, manual_activity, review_document
+
+
+def automatic_items(notice, html):
+    if notice["url"] == OFFICIAL:
+        items = primary_catalog(html)
+        for item in items:
+            item["local"] = [
+                s for s in item["sources"] if s.get("scope") == "活動共用條件與說明"
+            ]
+            item["date"] = next(
+                (s for s in item["local"] if DATE.search(s["text"])), None
+            )
+        return items
+    return split_event(html, notice) if notice["kind"] == "version" else []
+
+
+def combine(notice, html, entries):
+    items = automatic_items(notice, html)
+    if notice["url"] == OFFICIAL:
+        return merge_manual(items, deepcopy(entries))
+    result = reconcile(items, deepcopy(entries))
+    # Preserve inferred periods; an explicit move removes the old owner.
+    for entry in entries:
+        for item in result:
+            if item["id"] == entry.get("fromActivityId") and item["id"] != entry["id"]:
+                item["methods"] = [
+                    m for m in item["methods"] if m["id"] != entry["methods"][0]["id"]
+                ]
+    return result
+
+
+def split_view(connection, nid, *, method="", version="", form=None):
+    """Five SELECTs, independent of the number of blocks and history versions."""
+    fallback = (
+        select(m.source_snapshots.c.id)
+        .where(m.source_snapshots.c.notice_id == nid)
+        .order_by(
+            m.source_snapshots.c.captured_at.desc().nullslast(), m.source_snapshots.c.id
+        )
+        .limit(1)
+        .correlate(None)
+        .scalar_subquery()
+    )
+    notice = (
+        connection.execute(
+            select(
+                m.notices,
+                m.source_snapshots.c.id.label("current_snapshot"),
+                m.source_snapshots.c.html,
+                m.source_snapshots.c.captured_at.label("current_at"),
+            )
+            .outerjoin(
+                m.notice_registry, m.notice_registry.c.notice_id == m.notices.c.id
+            )
+            .join(
+                m.source_snapshots,
+                m.source_snapshots.c.id
+                == func.coalesce(m.notice_registry.c.snapshot_id, fallback),
+            )
+            .where(m.notices.c.id == nid)
+        )
+        .mappings()
+        .first()
+    )
+    if notice is None:
+        raise SplitError("找不到已保存的公告原文。", 404)
+    notice = dict(notice)
+    history = [
+        dict(r)
+        for r in connection.execute(
+            select(m.split_versions)
+            .where(m.split_versions.c.notice_id == nid)
+            .order_by(m.split_versions.c.id.desc())
+        ).mappings()
+    ]
+    imported = (
+        connection.execute(
+            select(m.imported_split_reviews).where(
+                m.imported_split_reviews.c.notice_id == nid
+            )
+        )
+        .mappings()
+        .first()
+    )
+    selected = history[0] if history else imported
+    viewing_old = bool(version)
+    if version:
+        selected = next((r for r in history if str(r["id"]) == version), None)
+        if selected is None:
+            raise SplitError("找不到拆分版本。", 404)
+    snapshot_id = selected["snapshot_id"] if selected else notice["current_snapshot"]
+    snapshot = dict(
+        connection.execute(
+            select(m.source_snapshots).where(m.source_snapshots.c.id == snapshot_id)
+        )
+        .mappings()
+        .one()
+    )
+    existing = [
+        dict(r)
+        for r in connection.execute(
+            select(m.activities, m.activity_versions.c.payload)
+            .join(
+                m.activity_versions,
+                (m.activity_versions.c.activity_id == m.activities.c.id)
+                & (m.activity_versions.c.snapshot_id == m.activities.c.snapshot_id)
+                & (
+                    m.activity_versions.c.source_fingerprint
+                    == m.activities.c.source_fingerprint
+                )
+                & (
+                    m.activity_versions.c.result_fingerprint
+                    == m.activities.c.result_fingerprint
+                ),
+            )
+            .where(m.activities.c.notice_id == nid)
+            .order_by(m.activities.c.catalog_order, m.activities.c.id)
+        ).mappings()
+    ]
+    html = bytes(snapshot["html"]).decode("utf-8")
+    entries = deepcopy(selected["entries"]) if selected else []
+    items = combine(notice, html, entries)
+    current_document = review_document(bytes(notice["html"]).decode("utf-8"))
+    document = review_document(html) if viewing_old else current_document
+    stale = snapshot_id != notice["current_snapshot"]
+    initial = {
+        "target": [""],
+        "parent": [""],
+        "title": [""],
+        "method": [""],
+        "own": [],
+        "shared": [],
+    }
+    editing = next(
+        ((a, child) for a in items for child in a["methods"] if child["id"] == method),
+        None,
+    )
+    if method and editing is None:
+        raise SplitError("選取的方法已不在這份公告。", 404)
+    if editing:
+        a, child = editing
+        initial.update(
+            target=[child["id"]],
+            parent=[a["id"]],
+            method=[child["title"]],
+            own=child["sourceIds"] if not stale or viewing_old else [],
+            shared=child.get("sharedSourceIds", []) if not stale or viewing_old else [],
+        )
+    if form is not None:
+        initial.update(form)
+    rules = {
+        child["id"] for a in automatic_items(notice, html) for child in a["methods"]
+    }
+    used = {}
+    for a in items:
+        for child in a["methods"]:
+            for bid in child["sourceIds"] + child.get("sharedSourceIds", []):
+                if not stale or viewing_old:
+                    used.setdefault(bid, []).append(child["title"])
+    return {
+        "notice": notice,
+        "history": history,
+        "snapshot": snapshot,
+        "entries": entries,
+        "items": items,
+        "document": document,
+        "current_fingerprint": current_document["fingerprint"],
+        "stale": stale,
+        "viewing_old": viewing_old,
+        "form": initial,
+        "rule_methods": rules,
+        "used": used,
+        "existing": existing,
+        "agents": [a for a in existing if a["id"].startswith("agent-")],
+    }
+
+
+def project_split(connection, notice, snapshot, entries, now):
+    html = bytes(snapshot["html"]).decode("utf-8")
+    items = combine(notice, html, entries)
+    old = [
+        dict(r)
+        for r in connection.execute(
+            select(m.activities).where(m.activities.c.notice_id == notice["id"])
+        ).mappings()
+    ]
+    active = {a["id"] for a in items}
+    retired = set()
+    for prior in old:
+        if prior["id"] not in active and not prior["id"].startswith("agent-"):
+            retired.add(prior["id"])
+            items.append(
+                {
+                    "id": prior["id"],
+                    "title": prior["title"],
+                    "pageTitle": notice["title"],
+                    "officialUrl": notice["url"],
+                    "template": "manual-v1",
+                    "sources": [],
+                    "local": [],
+                    "images": [],
+                    "sharedImages": [],
+                    "methods": [],
+                    "dates": None,
+                }
+            )
+    for item in items:
+        item["discoverySnapshot"] = snapshot["filename"]
+    rows, _ = build_rows(
+        notices={notice["id"]: notice},
+        snapshot_data={
+            snapshot["filename"]: {
+                "notice_id": notice["id"],
+                "html": bytes(snapshot["html"]),
+                "captured_at": snapshot["captured_at"],
+            }
+        },
+        items=items,
+        comparison_time=now,
+    )
+    orders = {a["id"]: a["catalog_order"] for a in old}
+    next_order = (
+        connection.scalar(select(func.max(m.activities.c.catalog_order))) or 0
+    ) + 1
+    for row in rows["activities"].values():
+        row["catalog_order"] = orders.get(row["id"], next_order)
+        next_order += row["id"] not in orders
+    for row in rows["activity_versions"].values():
+        if row["activity_id"] in retired or not row["payload"]["method_ids"]:
+            row["watch_context"] = []
+    write_rows(connection, rows)
+
+
+def apply_split(connection, nid, form, now):
+    connection.execute(select(func.pg_advisory_xact_lock(160012)))
+    view = split_view(connection, nid)
+    if form.get("fingerprint", [""])[0] != view["current_fingerprint"]:
+        raise SplitError("來源已更新，請重新核對人工歸屬。", 409)
+    action = form.get("action", ["save"])[0]
+    current = view["notice"]
+    snapshot = (
+        connection.execute(
+            select(m.source_snapshots).where(
+                m.source_snapshots.c.id == current["current_snapshot"]
+            )
+        )
+        .mappings()
+        .one()
+    )
+    entries = deepcopy(view["entries"]) if not view["stale"] else []
+    if action == "restore":
+        previous = next(
+            (
+                r
+                for r in view["history"]
+                if str(r["id"]) == form.get("version", [""])[0]
+            ),
+            None,
+        )
+        if previous is None:
+            raise SplitError("找不到可還原的版本。", 404)
+        snapshot = (
+            connection.execute(
+                select(m.source_snapshots).where(
+                    m.source_snapshots.c.id == previous["snapshot_id"]
+                )
+            )
+            .mappings()
+            .one()
+        )
+        entries = deepcopy(previous["entries"])
+        operation = "restore"
+    elif action == "remove":
+        target = form.get("target", [""])[0]
+        if target in view["rule_methods"] or not any(
+            e["methods"][0]["id"] == target for e in view["entries"]
+        ):
+            raise SplitError("只能移除人工新增的方法。")
+        if view["stale"]:
+            raise SplitError("來源已更新，請先依新原文核對拆分。", 409)
+        entries = [e for e in entries if e["methods"][0]["id"] != target]
+        operation = "remove"
+    elif action == "save":
+        document = review_document(bytes(snapshot["html"]).decode("utf-8"))
+        available = {
+            a["id"]: a
+            for a in automatic_items(current, bytes(snapshot["html"]).decode("utf-8"))
+        }
+        available.update({a["id"]: a for a in view["items"]})
+        entry = manual_activity(document, form, list(available.values()), current)
+        target = entry["methods"][0]["id"]
+        editing = bool(form.get("target", [""])[0])
+        entries = [e for e in entries if e["methods"][0]["id"] != target] + [entry]
+        operation = "adjust" if editing else "add"
+    else:
+        raise SplitError("不支援的拆分動作。")
+    document = review_document(bytes(snapshot["html"]).decode("utf-8"))
+    connection.execute(
+        m.split_versions.insert().values(
+            notice_id=nid,
+            snapshot_id=snapshot["id"],
+            fingerprint=document["fingerprint"],
+            entries=entries,
+            action=operation,
+            created_at=now,
+        )
+    )
+    project_split(connection, current, snapshot, entries, now)
+
+
+def reapply_splits(connection, now, nid=None):
+    latest = (
+        select(
+            m.split_versions.c.notice_id, func.max(m.split_versions.c.id).label("id")
+        )
+        .group_by(m.split_versions.c.notice_id)
+        .subquery()
+    )
+    query = (
+        select(m.split_versions, m.notices.c.url, m.notices.c.title, m.notices.c.kind)
+        .join(latest, latest.c.id == m.split_versions.c.id)
+        .join(m.notices, m.notices.c.id == m.split_versions.c.notice_id)
+    )
+    if nid:
+        query = query.where(m.split_versions.c.notice_id == nid)
+    for row in connection.execute(query).mappings():
+        snapshot = (
+            connection.execute(
+                select(m.source_snapshots).where(
+                    m.source_snapshots.c.id == row["snapshot_id"]
+                )
+            )
+            .mappings()
+            .one()
+        )
+        notice = {
+            "id": row["notice_id"],
+            "url": row["url"],
+            "title": row["title"],
+            "kind": row["kind"],
+        }
+        project_split(connection, notice, snapshot, row["entries"], now)
+
+
+def import_reviews(connection, backup):
+    entries = backup.json("discovery.json", {"entries": {}})["entries"]
+    for nid, notice in entries.items():
+        review = notice.get("review")
+        if notice.get("existing") and backup.json("manual-split.json", {}):
+            review = {
+                **backup.json("manual-split.json"),
+                "snapshot": (
+                    backup.json("activity-source.json") or backup.json("summary.json")
+                )["snapshot"],
+            }
+        if not review:
+            continue
+        sid = connection.scalar(
+            select(m.source_snapshots.c.id).where(
+                m.source_snapshots.c.notice_id == nid,
+                m.source_snapshots.c.filename == review["snapshot"],
+            )
+        )
+        if sid:
+            values = {
+                "notice_id": nid,
+                "snapshot_id": sid,
+                "entries": review.get("entries", []),
+            }
+            connection.execute(
+                insert(m.imported_split_reviews)
+                .values(**values)
+                .on_conflict_do_update(
+                    index_elements=[m.imported_split_reviews.c.notice_id], set_=values
+                )
+            )

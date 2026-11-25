@@ -862,6 +862,14 @@ def test_current_facts_tables_fallback_and_incomplete_status(imported, settings)
     historical = dict(version)
     historical.update(id="note-historical", result_fingerprint="old")
     connection.execute(m.activity_versions.insert().values(historical))
+    connection.execute(
+        m.method_versions.insert().values(
+            method_id=fact["method_id"],
+            activity_version_id="note-historical",
+            activity_id=fact["activity_id"],
+            snapshot_id=fact["snapshot_id"],
+        )
+    )
     old_link = dict(
         connection.execute(
             sa.select(m.activity_blocks).where(

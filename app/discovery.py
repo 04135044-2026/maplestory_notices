@@ -172,6 +172,7 @@ def current_activities(connection):
                     == m.activity_versions.c.result_fingerprint
                 ),
             )
+            .where(m.activity_versions.c.payload["method_ids"] != [])
             .order_by(m.activities.c.catalog_order, m.activities.c.id)
         ).mappings()
     )
@@ -318,8 +319,19 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
         next_order = max((a["catalog_order"] or 0 for a in activities), default=-1) + 1
         unchanged = set()
         current_notice = [a for a in activities if a["notice_id"] == nid]
-        preserve_split = bool(current_notice) and all(
-            a["snapshot_id"] == sid for a in current_notice
+        imported_review = (
+            connection.execute(
+                select(m.imported_split_reviews).where(
+                    m.imported_split_reviews.c.notice_id == nid
+                )
+            )
+            .mappings()
+            .first()
+        )
+        preserve_split = bool(current_notice) and (
+            all(a["snapshot_id"] == sid for a in current_notice)
+            or imported_review is not None
+            and imported_review["snapshot_id"] != sid
         )
         if preserve_split and result["outcome"] == "split":
             # Unchanged official text also preserves historical manual boundaries.
@@ -413,6 +425,9 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
             ),
         )
     )
+    from app.manual_splits import reapply_splits
+
+    reapply_splits(connection, checked_at, nid)
     return nid
 
 
@@ -482,7 +497,14 @@ def recent_notices(connection):
 def notice_detail(connection, nid):
     entry = (
         connection.execute(
-            select(m.notices, m.notice_registry)
+            select(
+                m.notices,
+                m.notice_registry,
+                select(m.split_versions.c.id)
+                .where(m.split_versions.c.notice_id == m.notices.c.id)
+                .exists()
+                .label("has_manual_split"),
+            )
             .join(m.notice_registry, m.notices.c.id == m.notice_registry.c.notice_id)
             .where(m.notices.c.id == nid)
         )

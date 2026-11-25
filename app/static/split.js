@@ -1,0 +1,33 @@
+"use strict";
+(() => {
+  const form = document.getElementById("split-editor");
+  if (!form) return;
+  const methods = JSON.parse(document.getElementById("split-data").textContent);
+  const checks = [...document.querySelectorAll('input[form="split-editor"][type="checkbox"]')];
+  const count = () => {
+    const total = name => checks.filter(c => c.name === name && c.checked).length;
+    document.getElementById("selection-count").textContent = `已勾選 ${total("own")} 個方法內容、${total("shared")} 個共用條件`;
+  };
+  for (const check of checks) check.addEventListener("change", count);
+  document.querySelectorAll(".split-edit").forEach(link => {
+    link.addEventListener("click", event => {
+      const method = methods.find(m => m.id === link.dataset.method);
+      if (!method) return;
+      event.preventDefault();
+      form.elements.target.value = method.id;
+      form.elements.parent.value = method.parent;
+      form.elements.method.value = method.title;
+      form.elements.title.value = "";
+      checks.forEach(c => { c.checked = (method[c.name] ?? []).includes(c.value); });
+      document.getElementById("editing-label").textContent = `正在編輯：${method.title}`;
+      count();
+      form.elements.method.focus();
+    });
+  });
+  document.getElementById("clear-selections").addEventListener("click", event => {
+    event.preventDefault();
+    checks.forEach(c => { c.checked = false; });
+    count();
+  });
+  count();
+})();

@@ -361,7 +361,14 @@ def discovery_view(connection, kind="version", page=1):
     total = sum(counts.values()) if kind == "all" else counts.get(kind, 0)
     pages = max(1, (total + 29) // 30)
     page = min(page, pages)
-    query = select(m.notices, m.notice_registry).select_from(source)
+    query = select(
+        m.notices,
+        m.notice_registry,
+        select(m.split_versions.c.id)
+        .where(m.split_versions.c.notice_id == m.notices.c.id)
+        .exists()
+        .label("has_manual_split"),
+    ).select_from(source)
     if kind != "all":
         query = query.where(m.notices.c.kind == kind)
     entries = list(

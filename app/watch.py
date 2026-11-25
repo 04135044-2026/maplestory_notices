@@ -1,12 +1,26 @@
 """Node-compatible watch identities and current source versions."""
 
 import unicodedata
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 
 from app import models as m
 from app.node_backup.html import fingerprint
 from app.node_backup.rewards import activity_rewards
+
+
+def bind_watch(connection, target):
+    """Protect known historical watch identities without moving personal rows."""
+    path = urlsplit(target["url"])
+    from sqlalchemy.dialects.postgresql import insert
+
+    aid, mid = path.path.rsplit("/", 1)[-1], path.fragment or None
+    connection.execute(
+        insert(m.watch_sources)
+        .values(watch_id=target["id"], activity_id=aid, method_id=mid)
+        .on_conflict_do_nothing()
+    )
 
 
 def watch_key(activity_id, method_id=None, name=None, group=None):

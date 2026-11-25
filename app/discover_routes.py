@@ -52,6 +52,9 @@ def discover_gate(request: Request):
 
 
 def install_discovery(app, templates, clock, connection_dependency):
+    from app.split_routes import install_splits
+
+    install_splits(app, templates, clock, connection_dependency, discover_transactions)
     templates.env.filters["taipei_time"] = lambda value: value.astimezone(
         TAIPEI
     ).strftime("%Y/%m/%d %H:%M")

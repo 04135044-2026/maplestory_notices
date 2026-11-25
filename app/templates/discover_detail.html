@@ -5,8 +5,10 @@
 <p>發布日：{{ entry.published_date.strftime('%Y/%m/%d') if entry.published_date else '發布日未載明' }}</p>
 <p><span class="badge">{{ category(entry.url, entry.kind) }}</span> · 最後檢查：{{ entry.checked_at|taipei_time }} · 已嘗試 {{ entry.attempts }} 次</p>
 <p><a href="{{ entry.url }}" target="_blank" rel="noopener noreferrer">官方網址 ↗</a>{% if entry.snapshot_id %} · <a href="/discover/{{ entry.id }}/original">查看已保存原文</a>{% endif %}</p>
+{% if not read_only and (entry.has_manual_split or entry.result.outcome in ['pending','unrecognized','split']) %}<p><a href="/discover/{{ entry.id }}/split">{{ '調整拆分' if entry.has_manual_split or entry.result.outcome == 'split' else '人工拆分' }}</a></p>{% endif %}
 {% set result = entry.result %}<section class="notice-result">
-{% if result.outcome == 'failed' %}
+{% if entry.has_manual_split %}<h2>已人工拆分</h2><ul>{% for a in activities %}<li><a href="/activities/{{ a.id }}">{{ a.title }}</a></li>{% endfor %}</ul>
+{% elif result.outcome == 'failed' %}
 <h2>匯入失敗</h2><p role="alert">{{ error_message(latest) }}</p>
 <form method="post" action="/discover/{{ entry.id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form>
 <details class="import-error"><summary>技術細節</summary><p>{{ latest.error_type }}</p><pre>{{ latest.error_message }}</pre><pre>{{ latest.traceback }}</pre></details>
