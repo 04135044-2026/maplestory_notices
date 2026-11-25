@@ -178,6 +178,40 @@ def test_timeout_is_not_retried_and_failed_work_waits_for_explicit_retry(queue_w
 
 
 @pytest.mark.database
+def test_unmatched_related_job_completes_without_saving_or_requeuing(queue_web):
+    client, connection, _, http, _ = queue_web
+    candidate = row(999993, title="黃金蘋果")
+    url = "https://maplestory.beanfun.com/bulletin?bid=999993"
+    nid = fingerprint(url)[:24]
+    http.candidates = [candidate]
+    http.responses[url] = list(bulletin("黃金蘋果", "<p>No matching activity</p>"))
+    assert action(client).status_code == 303
+    job = jobs(connection)[0]
+    assert job["state"] == "done" and job["attempts"] == 1 and not job["saved"]
+    for table in (m.source_snapshots, m.notice_registry):
+        assert not connection.scalar(
+            sa.select(sa.func.count())
+            .select_from(table)
+            .where(table.c.notice_id == nid)
+        )
+    history = (
+        connection.execute(
+            sa.select(m.notice_imports).where(m.notice_imports.c.notice_id == nid)
+        )
+        .mappings()
+        .one()
+    )
+    assert (
+        history["result"]["outcome"] == "unmatched" and history["snapshot_id"] is None
+    )
+    assert "黃金蘋果" not in client.get("/discover?kind=related").text
+    before = [c for c in http.calls if urlsplit(c[1]).path != "/main"]
+    assert action(client).status_code == 303
+    assert [c for c in http.calls if urlsplit(c[1]).path != "/main"] == before
+    assert action(client, "continue.json").json() == {"items": [], "remaining": 0}
+
+
+@pytest.mark.database
 @pytest.mark.parametrize(
     ("statuses", "state", "attempts"),
     [

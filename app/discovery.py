@@ -7,7 +7,7 @@ import traceback
 from datetime import date
 from urllib.parse import urlsplit
 
-from sqlalchemy import case, select, text
+from sqlalchemy import case, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
@@ -208,6 +208,18 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
         if old
         else classification(url, title)
     )
+    attempts = (
+        max(
+            (old["attempts"] or 0) if old else 0,
+            connection.scalar(
+                select(func.max(m.notice_imports.c.attempt)).where(
+                    m.notice_imports.c.notice_id == nid
+                )
+            )
+            or 0,
+        )
+        + 1
+    )
     connection.execute(
         insert(m.notices)
         .values(id=nid, url=url, title=title, kind=kind)
@@ -216,6 +228,25 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
             set_={"url": url, "title": title, "kind": kind},
         )
     )
+    activities = current_activities(connection) if not error else None
+    matches = (
+        related_matches(detail["html"], activities)
+        if not error and kind == "related"
+        else None
+    )
+    if matches == []:
+        # An unmatched related notice keeps only its attempt and queue identity.
+        # Existing accepted snapshots and registry data remain untouched.
+        connection.execute(
+            m.notice_imports.insert().values(
+                notice_id=nid,
+                attempt=attempts,
+                checked_at=checked_at,
+                snapshot_id=None,
+                result={"outcome": "unmatched", "activities": [], "matches": []},
+            )
+        )
+        return None
     sid = None
     if detail:
         content = detail["html"].encode()
@@ -283,7 +314,6 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
             result["http_status"] = error["http_status"]
     if not error:
         rows, _ = prepared
-        activities = current_activities(connection)
         by_id = {a["id"]: a for a in activities}
         next_order = max((a["catalog_order"] or 0 for a in activities), default=-1) + 1
         unchanged = set()
@@ -341,10 +371,13 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
                     if v["activity_id"] not in unchanged
                 }
         if kind != "version":
-            result["matches"] = related_matches(detail["html"], activities)
+            result["matches"] = (
+                matches
+                if matches is not None
+                else related_matches(detail["html"], activities)
+            )
             result["outcome"] = "related" if result["matches"] else "unmatched"
         write_rows(connection, rows)
-    attempts = (old["attempts"] or 0) + 1 if old else 1
     publication = (
         published_date(detail.get("date"))
         if detail
@@ -404,6 +437,7 @@ def capture_failure(cause):
 
 
 def run_import(transactions, url, http, clock, candidate=None):
+    """Return the notice ID, or None for an unsaved unmatched related source."""
     checked_at = clock()
     detail = prepared = error = None
     try:

@@ -152,12 +152,15 @@ def latest_import(connection, nid):
                     for name in ("error_type", "error_message", "traceback")
                 ],
             )
-            .join(
-                m.notice_imports,
-                (m.notice_registry.c.notice_id == m.notice_imports.c.notice_id)
-                & (m.notice_registry.c.attempts == m.notice_imports.c.attempt),
+            .select_from(
+                m.notice_imports.outerjoin(
+                    m.notice_registry,
+                    m.notice_registry.c.notice_id == m.notice_imports.c.notice_id,
+                )
             )
-            .where(m.notice_registry.c.notice_id == nid)
+            .where(m.notice_imports.c.notice_id == nid)
+            .order_by(m.notice_imports.c.attempt.desc())
+            .limit(1)
         )
         .mappings()
         .one()

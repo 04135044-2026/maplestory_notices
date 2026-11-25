@@ -86,7 +86,7 @@ def install_discovery(app, templates, clock, connection_dependency):
             raise HTTPException(503, "尚未設定公告資料庫")
         return connection
 
-    def listing(request, connection, error=None, value=""):
+    def listing(request, connection, error=None, value="", message=None):
         return templates.TemplateResponse(
             request=request,
             name="discover.html",
@@ -100,6 +100,7 @@ def install_discovery(app, templates, clock, connection_dependency):
                 "window": discovery_window(clock()),
                 "error": error,
                 "value": value,
+                "message": message,
                 "category": category,
                 "outcomes": OUTCOMES,
             },
@@ -132,6 +133,13 @@ def install_discovery(app, templates, clock, connection_dependency):
                 return listing(request, connection, str(error), value)
         with gate():
             nid = run_import(transactions, url, app.state.official_http, clock)
+        if nid is None:
+            with transactions() as connection:
+                return listing(
+                    request,
+                    connection,
+                    message="這份公告未找到可對應已收錄活動的異動，未保存。",
+                )
         return RedirectResponse(safe_back("/discover/" + nid), status_code=303)
 
     @app.post("/discover/{nid}/retry", dependencies=[Depends(require_write)])
