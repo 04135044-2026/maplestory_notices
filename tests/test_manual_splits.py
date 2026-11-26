@@ -170,7 +170,7 @@ def test_no_js_prefill_validation_read_only_and_fixed_queries(split_web):
         for _ in range(2):
             statements.clear()
             assert client.get(f"/discover/{nid}/split").status_code == 200
-            assert len(statements) == 5 and all(
+            assert len(statements) == 6 and all(
                 s.lstrip().upper().startswith("SELECT") for s in statements
             )
             save(client, nid, parent=entry["id"], method="更多方法")
@@ -375,7 +375,7 @@ def test_clear_without_javascript_and_large_history_constant_queries(split_web):
     sa.event.listen(conn, "before_cursor_execute", capture)
     try:
         page = client.get(f"/discover/{nid}/split")
-        assert page.status_code == 200 and len(statements) == 5
+        assert page.status_code == 200 and len(statements) == 6
         assert len(BeautifulSoup(page.text, "html.parser").select("[data-block]")) == 90
         assert "拆分紀錄（26 版）" in page.text
     finally:

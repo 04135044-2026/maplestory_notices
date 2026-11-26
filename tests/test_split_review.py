@@ -21,6 +21,141 @@ from app.split_projection import current_rows
 
 
 @pytest.mark.database
+@pytest.mark.parametrize("profile", ["primary", "manual"])
+def test_current_summary_hints_and_shared_only_form(web, profile):
+    client, conn, _, _, _ = web
+    if profile == "primary":
+        nid = "04d953778ec882e728f63a6b"
+        sid = current_rows(conn, nid)[0]["snapshot_id"]
+        conn.execute(
+            m.notice_registry.insert().values(
+                notice_id=nid,
+                snapshot_id=sid,
+                checked_at=FIXED_NOW,
+                attempts=1,
+                result={"outcome": "split", "activities": [], "matches": []},
+            )
+        )
+    else:
+        nid = conn.scalar(
+            sa.select(m.activities.c.notice_id)
+            .join(m.facts, m.facts.c.activity_id == m.activities.c.id)
+            .where(m.activities.c.id.like("manual-%"))
+            .order_by(m.activities.c.id)
+            .limit(1)
+        )
+    view = split_view(conn, nid)
+    before = state(conn, nid)
+    editor = next(
+        e
+        for e in view["editor_data"]
+        if before.get(e["parent"], {}).get("facts", {}).get(e["id"])
+    )
+    count = len(before[editor["parent"]]["facts"][editor["id"]])
+    condition = "儲存後" if profile == "primary" else "改變名稱或勾選的區塊後儲存，"
+    expected = (
+        f"這個方法目前有 {count} 條摘要。{condition}摘要會移除，"
+        "在第 2 階段重新整理前不會恢復。"
+    )
+    assert editor["summary_warning"] == expected
+    page = BeautifulSoup(
+        client.get(f"/discover/{nid}/split?method={editor['id']}").text, "html.parser"
+    )
+    assert page.select_one("#summary-warning").get_text() == expected
+    assert not page.select_one("#summary-warning").has_attr("hidden")
+    assert json.loads(page.select_one("#split-data").string) == view["editor_data"]
+    empty = next(e for e in view["editor_data"] if not e["summary_warning"])
+    page = BeautifulSoup(
+        client.get(f"/discover/{nid}/split?method={empty['id']}").text, "html.parser"
+    )
+    assert page.select_one("#summary-warning").has_attr("hidden")
+    if profile == "manual":
+        # Old-version facts remain in history, but must not trigger a current hint.
+        assert (
+            save(
+                client,
+                nid,
+                target=editor["id"],
+                parent=editor["parent"],
+                method="改名後沒有摘要",
+                own=editor["own"],
+                shared=editor["shared"],
+            ).status_code
+            == 303
+        )
+        assert (
+            conn.scalar(
+                sa.select(sa.func.count())
+                .select_from(m.facts)
+                .where(m.facts.c.method_id == editor["id"])
+            )
+            == count
+        )
+        after = split_view(conn, nid, method=editor["id"])
+        assert after["summary_warning"] == ""
+        return
+    shared = next(e for e in view["editor_data"] if not e["own"] and e["shared"])
+    assert shared["title"] == "參與方式"
+    page = BeautifulSoup(
+        client.get(f"/discover/{nid}/split?method={shared['id']}").text, "html.parser"
+    )
+    hint = page.select_one("#shared-only-warning")
+    assert not hint.has_attr("hidden")
+    assert hint.get_text() == "這個方法原本只有共用條件，儲存前至少要勾選一個方法內容。"
+    selected = [c["value"] for c in page.select('input[name="shared"][checked]')]
+    response = save(
+        client,
+        nid,
+        target=shared["id"],
+        parent=shared["parent"],
+        method=shared["title"],
+        own=[],
+        shared=selected,
+    )
+    assert response.status_code == 422 and "未勾選任何方法內容。" in response.text
+    error_page = BeautifulSoup(response.text, "html.parser")
+    assert [
+        c["value"] for c in error_page.select('input[name="shared"][checked]')
+    ] == selected
+    assert not error_page.select_one("#shared-only-warning").has_attr("hidden")
+    assert state(conn, nid) == before
+    # A historical split and stale source both suppress hints despite current facts.
+    version = conn.scalar(
+        m.split_versions.insert()
+        .values(
+            notice_id=nid,
+            snapshot_id=sid,
+            fingerprint=view["current_fingerprint"],
+            entries=[],
+            action="add",
+            created_at=FIXED_NOW,
+        )
+        .returning(m.split_versions.c.id)
+    )
+    historical = split_view(conn, nid, version=str(version), method=editor["id"])
+    assert historical["summary_warning"] == ""
+    assert all(not e["summary_warning"] for e in historical["editor_data"])
+    snapshot = dict(
+        conn.execute(
+            sa.select(m.source_snapshots).where(m.source_snapshots.c.id == sid)
+        )
+        .mappings()
+        .one()
+    )
+    snapshot.update(id=sid + "-hint-update", filename="hint-update.html")
+    conn.execute(m.source_snapshots.insert().values(**snapshot))
+    conn.execute(
+        m.notice_registry.update()
+        .where(m.notice_registry.c.notice_id == nid)
+        .values(snapshot_id=snapshot["id"])
+    )
+    stale = split_view(conn, nid, method=editor["id"])
+    assert stale["stale"] and not stale["form"]["own"]
+    assert stale["summary_warning"] == ""
+    assert all(not e["summary_warning"] for e in stale["editor_data"])
+
+
+@pytest.mark.database
 def test_primary_edit_uses_real_page_checkboxes_and_can_save(web):
     client, conn, _, _, _ = web
     nid = "04d953778ec882e728f63a6b"

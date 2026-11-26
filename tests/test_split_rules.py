@@ -110,21 +110,30 @@ def test_manual_activity_and_merge_match_frozen_node_oracles(frozen_backup):
 
 
 @pytest.mark.parametrize(
-    "change,status",
+    "change,status,message",
     [
-        ({"fingerprint": ["old"]}, 409),
-        ({"method": [""]}, 422),
-        ({"method": ["x" * 101]}, 422),
-        ({"title": ["x" * 101]}, 422),
-        ({"own": []}, 422),
-        ({"shared": ["B1"]}, 422),
-        ({"own": ["B999"]}, 422),
-        ({"parent": ["foreign"]}, 422),
-        ({"target": ["foreign"]}, 422),
-        ({"title": [""]}, 422),
+        ({"fingerprint": ["old"]}, 409, "來源已更新，請重新核對人工歸屬。"),
+        ({"method": [""]}, 422, "方法名稱未填。"),
+        ({"method": ["x" * 101]}, 422, "活動或方法名稱超過 100 字。"),
+        ({"title": ["x" * 101]}, 422, "活動或方法名稱超過 100 字。"),
+        ({"own": []}, 422, "未勾選任何方法內容。"),
+        ({"shared": ["B1"]}, 422, "同一區塊不可同時勾選為方法內容與共用條件。"),
+        ({"own": ["B999"]}, 422, "勾選的區塊不在這份公告。"),
+        ({"parent": ["foreign"]}, 422, "選取的活動或方法已不在這份來源。"),
+        ({"target": ["foreign"]}, 422, "選取的活動或方法已不在這份來源。"),
+        ({"title": [""]}, 422, "新增活動時請填寫活動名稱。"),
+        ({"method": [""], "own": []}, 422, "方法名稱未填。"),
+        ({"title": ["x" * 101], "own": []}, 422, "活動或方法名稱超過 100 字。"),
+        ({"own": [], "shared": ["B999"]}, 422, "未勾選任何方法內容。"),
+        (
+            {"own": ["B999"], "shared": ["B999"]},
+            422,
+            "同一區塊不可同時勾選為方法內容與共用條件。",
+        ),
+        ({"method": ["😀" * 51]}, 422, "活動或方法名稱超過 100 字。"),
     ],
 )
-def test_manual_validation(change, status):
+def test_manual_validation(change, status, message):
     document = review_document("<p>Source</p>")
     form = {
         "fingerprint": [document["fingerprint"]],
@@ -138,3 +147,4 @@ def test_manual_validation(change, status):
             document, form, [], {"id": "notice", "url": "https://example.invalid"}
         )
     assert caught.value.status == status
+    assert str(caught.value) == message

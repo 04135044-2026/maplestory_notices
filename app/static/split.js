@@ -20,6 +20,14 @@
       form.elements.title.value = "";
       checks.forEach(c => { c.checked = (method[c.name] ?? []).includes(c.value); });
       document.getElementById("editing-label").textContent = `正在編輯：${method.title}`;
+      for (const [id, text] of [
+        ["summary-warning", method.summary_warning],
+        ["shared-only-warning", method.shared_only_warning],
+      ]) {
+        const hint = document.getElementById(id);
+        hint.textContent = text ?? "";
+        hint.hidden = !text;
+      }
       const warning = document.getElementById("unmapped-warning");
       const missing = method.unmapped ?? [];
       warning.hidden = missing.length === 0;

@@ -5,23 +5,26 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../app/static/split.js', import.meta.url), 'utf8');
-function harness(own = ['B2'], shared = ['B1'], unmapped = []) {
+function harness(own = ['B2'], shared = ['B1'], unmapped = [], hints = {}) {
   const element = () => ({textContent:'', addEventListener(event, fn) { this[event] = fn; }});
   const count = element(), label = element(), clear = element();
   const list = {children:[], replaceChildren(...items) {this.children = items;}};
   const warning = {hidden:true, querySelector:()=>list};
+  const summary = {...element(),hidden:true}, sharedOnly = {...element(),hidden:true};
   const method = {value:'', focus() {this.focused = true;}};
   const form = {elements:{target:{value:''},parent:{value:''},title:{value:'New'},method}};
   const checks = ['own','shared'].flatMap(name => ['B1','B2','B3'].map(value => ({...element(),name,value,checked:false})));
   const link = {...element(),dataset:{method:'stable-method'}};
-  const data = {textContent:JSON.stringify([{id:'stable-method',parent:'activity',title:'<b>Method</b>',own,shared,unmapped}])};
+  const methods = [{id:'stable-method',parent:'activity',title:'<b>Method</b>',own,shared,unmapped,...hints},
+    {id:'other-method',parent:'activity',title:'Other',own:['B1'],shared:[]}];
+  const data = {textContent:JSON.stringify(methods)};
   const document = {
-    getElementById: id => ({'split-editor':form,'split-data':data,'selection-count':count,'editing-label':label,'clear-selections':clear,'unmapped-warning':warning})[id],
+    getElementById: id => ({'split-editor':form,'split-data':data,'selection-count':count,'editing-label':label,'clear-selections':clear,'unmapped-warning':warning,'summary-warning':summary,'shared-only-warning':sharedOnly})[id],
     createElement: () => element(),
     querySelectorAll: selector => selector === '.split-edit' ? [link] : checks,
   };
   vm.runInNewContext(source,{document});
-  return {form,checks,link,count,label,clear,warning,list};
+  return {form,checks,link,count,label,clear,warning,list,summary,sharedOnly};
 }
 
 test('edit preselects method blocks, retains identity and counts both roles', () => {
@@ -71,4 +74,38 @@ test('unmapped sources are shown as text and cleared when editing a mapped metho
   mapped.link.click({preventDefault(){}});
   assert.equal(mapped.warning.hidden, true);
   assert.deepEqual(mapped.list.children, []);
+});
+
+for (const summary_warning of [
+  '這個方法目前有 10 條摘要。儲存後摘要會移除，在第 2 階段重新整理前不會恢復。',
+  '這個方法目前有 9 條摘要。改變名稱或勾選的區塊後儲存，摘要會移除，在第 2 階段重新整理前不會恢復。',
+]) test(`summary hint displays and clears when switching: ${summary_warning}`, () => {
+  const h = harness(['B2'], ['B1'], [], {summary_warning});
+  h.link.click({preventDefault(){}});
+  assert.equal(h.summary.hidden,false);
+  assert.equal(h.summary.textContent,summary_warning);
+  assert.equal(h.sharedOnly.hidden,true);
+  h.link.dataset.method = 'other-method';
+  h.link.click({preventDefault(){}});
+  assert.equal(h.summary.hidden,true);
+  assert.equal(h.summary.textContent,'');
+  h.link.dataset.method = 'stable-method';
+  h.link.click({preventDefault(){}});
+  assert.equal(h.summary.textContent,summary_warning);
+});
+
+test('shared-only hint uses text and clears or reappears when switching methods', () => {
+  const text = '這個方法原本只有共用條件，儲存前至少要勾選一個方法內容。';
+  const h = harness([], ['B1'], [], {shared_only_warning:text});
+  h.link.click({preventDefault(){}});
+  assert.equal(h.sharedOnly.hidden,false);
+  assert.equal(h.sharedOnly.textContent,text);
+  assert.equal(h.summary.hidden,true);
+  h.link.dataset.method = 'other-method';
+  h.link.click({preventDefault(){}});
+  assert.equal(h.sharedOnly.hidden,true);
+  assert.equal(h.sharedOnly.textContent,'');
+  h.link.dataset.method = 'stable-method';
+  h.link.click({preventDefault(){}});
+  assert.equal(h.sharedOnly.textContent,text);
 });

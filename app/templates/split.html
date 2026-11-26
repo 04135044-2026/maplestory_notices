@@ -16,6 +16,8 @@
 {% if not viewing_old %}<form id="split-editor" method="post" action="/discover/{{ notice.id }}/split">
 <input type="hidden" name="fingerprint" value="{{ current_fingerprint }}"><input type="hidden" name="action" value="save"><input type="hidden" name="target" value="{{ form.target[0] }}">
 <p id="editing-label">{{ '正在編輯方法' if form.target[0] else '新增方法' }}</p>
+<p id="summary-warning" role="alert"{% if not summary_warning %} hidden{% endif %}>{{ summary_warning }}</p>
+<p id="shared-only-warning" role="alert"{% if not shared_only_warning %} hidden{% endif %}>{{ shared_only_warning }}</p>
 <div id="unmapped-warning" role="alert"{% if not unmapped %} hidden{% endif %}><p>這個方法的部分原文區塊無法對應，請重新核對勾選</p><ul>{% for text in unmapped %}<li>{{ text }}</li>{% endfor %}</ul></div>
 <label>所屬活動<select name="parent"><option value="">新增活動（新增方法時）／保留目前歸屬</option>{% for a in items %}<option value="{{ a.id }}"{% if a.id == form.parent[0] %} selected{% endif %}>{{ a.title }}</option>{% endfor %}</select></label>
 <label>新活動名稱<input name="title" maxlength="100" value="{{ form.title[0] }}"></label><label>方法名稱<input name="method" required maxlength="100" value="{{ form.method[0] }}"></label>

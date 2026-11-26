@@ -75,15 +75,19 @@ def manual_activity(document, form, automatic, notice):
     title, method = value("title"), value("method")
     own, shared = unique(form.get("own", [])), unique(form.get("shared", []))
     available = {b["id"] for b in document["blocks"]}
+    if not method:
+        raise SplitError("方法名稱未填。")
     if (
-        not method
-        or len(title.encode("utf-16-le")) // 2 > 100
+        len(title.encode("utf-16-le")) // 2 > 100
         or len(method.encode("utf-16-le")) // 2 > 100
-        or not own
-        or set(own) & set(shared)
-        or not set(own + shared) <= available
     ):
-        raise SplitError("請填寫活動及方法，並分開選擇方法區塊和共用條件。")
+        raise SplitError("活動或方法名稱超過 100 字。")
+    if not own:
+        raise SplitError("未勾選任何方法內容。")
+    if set(own) & set(shared):
+        raise SplitError("同一區塊不可同時勾選為方法內容與共用條件。")
+    if not set(own + shared) <= available:
+        raise SplitError("勾選的區塊不在這份公告。")
     target, parent_id = form.get("target", [""])[0], form.get("parent", [""])[0]
     current = next(
         (a for a in automatic if any(m["id"] == target for m in a["methods"])),

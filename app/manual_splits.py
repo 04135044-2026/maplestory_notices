@@ -47,7 +47,7 @@ def combine(notice, html, entries, *, has_agents=False):
 
 
 def split_view(connection, nid, *, method="", version="", form=None):
-    """Five SELECTs, independent of the number of blocks and history versions."""
+    """Six SELECTs, independent of the number of blocks and history versions."""
     fallback = (
         select(m.source_snapshots.c.id)
         .where(m.source_snapshots.c.notice_id == nid)
@@ -116,7 +116,11 @@ def split_view(connection, nid, *, method="", version="", form=None):
     existing = [
         dict(r)
         for r in connection.execute(
-            select(m.activities, m.activity_versions.c.payload)
+            select(
+                m.activities,
+                m.activity_versions.c.payload,
+                m.activity_versions.c.id.label("version_id"),
+            )
             .join(
                 m.activity_versions,
                 (m.activity_versions.c.activity_id == m.activities.c.id)
@@ -134,6 +138,18 @@ def split_view(connection, nid, *, method="", version="", form=None):
             .order_by(m.activities.c.catalog_order, m.activities.c.id)
         ).mappings()
     ]
+    fact_counts = {
+        (r.activity_id, r.method_id): r.total
+        for r in connection.execute(
+            select(
+                m.facts.c.activity_id, m.facts.c.method_id, func.count().label("total")
+            )
+            .where(
+                m.facts.c.activity_version_id.in_([a["version_id"] for a in existing])
+            )
+            .group_by(m.facts.c.activity_id, m.facts.c.method_id)
+        )
+    }
     html = bytes(snapshot["html"]).decode("utf-8")
     entries = deepcopy(selected["entries"]) if selected else []
     has_agents = any(a["id"].startswith("agent-") for a in existing)
@@ -142,6 +158,25 @@ def split_view(connection, nid, *, method="", version="", form=None):
     document = review_document(html) if viewing_old else current_document
     stale = snapshot_id != notice["current_snapshot"]
     editors = editor_methods(notice, html, items, stale=stale and not viewing_old)
+    originals = {child["id"]: child for a in items for child in a["methods"]}
+    for editor in editors:
+        original = originals[editor["id"]]
+        count = fact_counts.get((editor["parent"], editor["id"]), 0)
+        editor["summary_warning"] = ""
+        if count and not stale and not viewing_old:
+            changed = set(editor["own"]) != set(original["sourceIds"]) or set(
+                editor["shared"]
+            ) != set(original.get("sharedSourceIds", []))
+            condition = "儲存後" if changed else "改變名稱或勾選的區塊後儲存，"
+            editor["summary_warning"] = (
+                f"這個方法目前有 {count} 條摘要。{condition}摘要會移除，"
+                "在第 2 階段重新整理前不會恢復。"
+            )
+        editor["shared_only_warning"] = (
+            "這個方法原本只有共用條件，儲存前至少要勾選一個方法內容。"
+            if not original["sourceIds"] and not viewing_old
+            else ""
+        )
     initial = {
         "target": [""],
         "parent": [""],
@@ -176,6 +211,9 @@ def split_view(connection, nid, *, method="", version="", form=None):
     for child in editors:
         for bid in child["own"] + child["shared"]:
             used.setdefault(bid, []).append(child["title"])
+    selected_editor = next(
+        (child for child in editors if child["id"] == initial["target"][0]), {}
+    )
     return {
         "notice": notice,
         "history": history,
@@ -188,6 +226,8 @@ def split_view(connection, nid, *, method="", version="", form=None):
         "viewing_old": viewing_old,
         "form": initial,
         "editor_data": editors,
+        "summary_warning": selected_editor.get("summary_warning", ""),
+        "shared_only_warning": selected_editor.get("shared_only_warning", ""),
         "unmapped": next(
             (
                 child["unmapped"]
