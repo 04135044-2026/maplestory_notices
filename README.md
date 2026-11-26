@@ -3,7 +3,8 @@
 A local-first tool for browsing Taiwan MapleStory events and finding reward acquisition methods.
 The Python rewrite uses FastAPI, Jinja2, SQLAlchemy, Alembic, and PostgreSQL.
 Phase 0 (baseline evaluation) and Phase 1 (core migration) are complete.
-The original Node.js application is retained for reference; AI retrieval and player Q&A in Python are planned next.
+The original Node.js application is retained for reference. Python retrieval evaluation is complete;
+player Q&A and website integration are planned next.
 
 Python 改寫進行中，第 0 階段（建立基準）與第 1 階段（核心搬遷）已完成；Node 原版保留於 `legacy/` 與標籤 `v1-node`。目前日常使用 Python 版，在本機查閱台灣《新楓之谷》活動、搜尋獎勵取得方法及核對官方來源；Node 版停止更新，保留作為對照與重現舊資料用。
 
@@ -25,16 +26,42 @@ Python 改寫進行中，第 0 階段（建立基準）與第 1 階段（核心�
 
 ### 工程重點
 
-- AI 評估使用 SHA-256 鎖定的 **63 題**凍結集（**38 題檢索、25 題回答**，含陷阱題），固定時間的 Node 既有混合檢索基準為方法 **Recall@5 18.287%、MRR 0.25**，問答來源 ID 正確率（micro）為 **50%**、不可回答陷阱題正確拒答 **4／4**（檢索與回答各 **2／2**），後續診斷發現固定距離門檻 **0.45** 下 vector-all 有 **27／38 題**回傳零筆，因此 Python 的距離門檻規劃在第 2 階段依實測決定。
-- 最新完整 Python 回歸為 **517 項通過**，以固定快照、Node 對照與資料庫整合測試驗收功能對等，名稱搜尋的 **44 組**對照中僅更新 **6 組**狀態篩選，其餘 **38 組**保持不變。
+- AI 評估使用 SHA-256 鎖定的 **63 題**凍結集（**38 題檢索、25 題回答**，含陷阱題），固定時間的 Node 既有混合檢索基準為方法 **Recall@5 18.287%、MRR 0.25**，問答來源 ID 正確率（micro）為 **50%**、不可回答陷阱題正確拒答 **4／4**（檢索與回答各 **2／2**）。後續診斷發現固定距離門檻 **0.45** 下 vector-all 有 **27／38 題**回傳零筆；第 2 階段已完成門檻實測，結果見下節。
+- 最新完整 Python 回歸為 **542 項通過**，以固定快照、Node 對照與資料庫整合測試驗收功能對等，名稱搜尋的 **44 組**對照中僅更新 **6 組**狀態篩選，其餘 **38 組**保持不變。
+- 檢索評估採用 pgvector 自有向量表、LangChain 的 Embeddings 介面、sentence-transformers 與 Ollama；目前尚未使用 LangChain 的生成或問答功能。
 - 個人修正、人工拆分與規則選擇以新增版本保留歷史，拆分及規則版本另有資料庫 trigger 拒絕更新與刪除，來源匯入不覆寫使用者版本。
 - 規則版本遷移核對既有 **75 個活動、207 個方法、841 條整理事實**的筆數與內容雜湊不變，僅為 **114 篇**既有公告回填原規則選擇，後續唯讀量測亦核對全部 **28 張表**前後一致。
 - 規則初版以 **25 篇**固定來源試算，舊規則可拆的 **15 篇**活動數不退步、原本不可拆的 **10／10 篇**可拆，其中有 Node 整理對照的活動名稱一對一比對為 **40／44（召回率 90.91%、F1 89.89%）**，名稱比對包含部分相符，這些數值不代表內容正確率。
 - AI 代理分工由 Codex 實作程式與測試、Claude 規劃與審查，維護者決定重要設計並驗收成果。
 
-## 後續計畫（規劃中）
+## 第 2 階段進度：向量檢索評估
 
-- **第 2 階段**：LangChain、Hugging Face 向量、語意搜尋與玩家問答、模型呼叫可觀測性，並與 Node 基準比較檢索及回答品質。
+檢索與混合門檻評估已完成，尚未接入網站。以 LangChain Embeddings 介面統一三個本機模型：`multilingual-e5-small`、`bge-small-zh-v1.5`（透過 sentence-transformers）及 `embeddinggemma`（透過 Ollama），各比較方法層級與區塊層級兩種文件組成。向量存於 Alembic 遷移建立的自有 pgvector 表；評估只在隔離測試資料庫進行，沿用同一套 SHA-256 鎖定題目、固定時間與評分程式。
+
+以下方法指標以 **36 題可回答題**計算；Python 六組均不設距離門檻。
+
+| 檢索組合 | 方法 Recall@5 | 方法 MRR |
+| --- | ---: | ---: |
+| Node semantic（既有混合檢索） | 0.182870 | 0.250000 |
+| Node vector | 0.037037 | 0.055556 |
+| multilingual-e5-small／方法層級 | 0.608796 | 0.532155 |
+| multilingual-e5-small／區塊層級 | 0.673611 | 0.605093 |
+| bge-small-zh-v1.5／方法層級 | 0.407407 | 0.384987 |
+| bge-small-zh-v1.5／區塊層級 | 0.462963 | 0.468750 |
+| embeddinggemma／方法層級 | 0.336574 | 0.299339 |
+| embeddinggemma／區塊層級 | 0.533333 | 0.426157 |
+
+進步不能全歸因於換模型。Python 的 embeddinggemma 與 Node 使用同一份模型；相較 Node 擴大候選範圍的 vector-all 診斷，拿掉寫死的 **0.45** 門檻並改用方法原文後，方法 Recall@5 從約 **5.1%** 升至區塊層級的 **53.3%**，主要差異來自檢索流程與文件組成。
+
+接著以 e5-small 比較「名稱優先、向量補上」及距離門檻。完整問句的名稱搜尋 **0／54 題**命中，因此這批題目的混合結果與純向量相同；這不代表網站的名稱／別名搜尋無效。區塊層級選出的門檻僅擋下 **18 題陷阱中的 5 題**，並誤判 **2 題可回答題**為找不到。門檻恰等於某題的距離，與最近一題的距離差為 **0**，新資料加入後可能失效。
+
+維護者因此決定採用 **e5-small 區塊層級、不以距離門檻擋結果**：搜尋一律列出候選，下一步由問答層讀過原文後判斷是否有答案。這是後續實作方向，玩家問答與網站語意搜尋尚未完成。
+
+這些成績只來自固定快照，可回答題僅 **36 題**；門檻用同一批 **18 題陷阱**選出並評分，沒有獨立驗證集，結果偏樂觀，不能保證新公告或新問題也有相同表現。安裝、凍結雜湊、向量與混合評估的重現命令見 [評估說明](eval/README.md)。
+
+## 後續計畫
+
+- **第 2 階段**：工單 28 向量檢索評估、29 混合檢索與門檻評估已完成；工單 30 玩家問答（Gemini 為主、Codex 對照、完整流程評估）、31 模型呼叫可觀測性、32 公告整理仍在規劃中。網站語意搜尋與問答串接另行實作。
 - **第 3 階段**：MCP 與第二層功能，包括活動日曆、排程、外觀主題與圖片操作等尚未搬遷項目。
 - **第 4 階段**：Docker、CI、架構圖與展示內容整理。
 
