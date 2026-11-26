@@ -138,6 +138,7 @@ def build_rows(
             "notice_imports",
             "discovery_runs",
             "notice_jobs",
+            "retrieval_vectors",
             "split_versions",
             "method_versions",
             "imported_split_reviews",

@@ -1,5 +1,75 @@
 # Frozen HTTP evaluation
 
+## Python vector evaluation
+
+Install local embedding integrations with `uv sync --locked --extra retrieval`.
+The Python adapter uses the unchanged `run.evaluate()` and `scoring.py` through
+the HTTP v1 contract; programmatic mode names support each model/composition
+without changing the frozen runner's existing Node CLI choices.
+
+```powershell
+uv run --extra retrieval python -m app.vector_eval init --state eval/results/python-vector-28-final/state.json
+uv run --extra retrieval python -m app.vector_eval run --state eval/results/python-vector-28-final/state.json --model e5-small --composition method --keyword --output eval/results/python-vector-28-final/e5-method
+uv run --extra retrieval python -m app.vector_eval run --state eval/results/python-vector-28-final/state.json --model e5-small --composition block --output eval/results/python-vector-28-final/e5-block
+uv run --extra retrieval python -m app.vector_eval run --state eval/results/python-vector-28-final/state.json --model bge-small --composition method --output eval/results/python-vector-28-final/bge-method
+uv run --extra retrieval python -m app.vector_eval run --state eval/results/python-vector-28-final/state.json --model bge-small --composition block --output eval/results/python-vector-28-final/bge-block
+uv run --extra retrieval python -m app.vector_eval run --state eval/results/python-vector-28-final/state.json --model embeddinggemma --composition method --output eval/results/python-vector-28-final/gemma-method
+uv run --extra retrieval python -m app.vector_eval run --state eval/results/python-vector-28-final/state.json --model embeddinggemma --composition block --output eval/results/python-vector-28-final/gemma-block
+```
+
+`init` only accepts the configured `maple_test` database, creates a random
+`py_test_<uuid>` schema, migrates it through an externally supplied test connection,
+and loads the hash-verified frozen backup with the Python importer. Do not run
+`alembic upgrade head` against `maple_py` for this evaluation. No website route
+is changed. All requests are local, search-only, and contain no expected IDs.
+Answer and organization endpoints reject requests as unsupported.
+
+Each run loads just one model on CPU (or uses the installed Ollama embeddinggemma).
+Model settings record immutable HF revision/Ollama digest, query/document prefixes,
+and token limit; `--revision` can pin the recorded revision on a repeat run.
+E5 follows its [model card](https://huggingface.co/intfloat/multilingual-e5-small)
+(`query: ` / `passage: `); BGE uses the Chinese query instruction from its
+[model card](https://huggingface.co/BAAI/bge-small-zh-v1.5), without a passage prefix.
+Embeddinggemma uses the Node model's unchanged digest and no explicit prefix;
+Ollama truncates to the recorded context limit, unlike Node's `truncate: false`.
+
+Only current methods are indexed, including ended and agent methods; activity-only
+results are not invented. Documents contain activity/method titles plus own source
+text, never shared blocks. Agent methods without official own text may use their
+existing saved source text, explicitly marked as non-original in both document
+and result. Methods with no usable text still participate using titles only;
+their IDs are listed in `candidate_pools.title_only_methods`.
+Block documents with real source text reference `original_blocks`; synthetic
+fallback/title-only documents have a null block FK, never a fabricated original ID.
+
+The owned `retrieval_vectors` table stores variable-dimension pgvector vectors,
+method/version and optional block foreign keys, settings identity and document
+text hashes. No LangChain-managed tables or indexes are created. Exact cosine
+ranking takes the minimum block distance per method, breaks ties by catalog/source
+order, and returns at most 12 distinct methods with no rejection threshold.
+All method distances remain in the private trace for later threshold analysis.
+Methods from superseded activity versions are excluded.
+
+`report.json` and `details.jsonl` are produced by the existing scorer;
+`distances.json` records top-one and first-correct distances/ranks across the whole
+candidate ranking, including whether the correct method is outside the top 12.
+`performance.json` records model loading and index-build time, mean HTTP query
+latency, 100-ms sampled peak working set (Python plus all Ollama processes), and
+agent/non-agent question strata. These are sampled process RSS values, not a
+claim about total system memory or an exact kernel peak. Gold IDs are read only
+by the scorer and post-evaluation reporting, never the adapter/indexer.
+
+Repeat runs reuse the same state/schema and model settings; unchanged document
+hashes do not call embeddings again. Every group verifies a second index build
+embeds zero documents. Use a new output directory for every scored run.
+State, model files, official source text and raw results remain private and ignored.
+When the retained evaluation cache is no longer needed, remove only its recorded
+private schema with:
+
+```powershell
+uv run python -m app.vector_eval cleanup --state eval/results/python-vector-28-final/state.json
+```
+
 ## Issue 09: all-activity vector diagnostic
 
 The `vector-all` mode removes both status and reward-claim-availability filters from the candidate documents. It keeps the original text fields, 900-character method context, document keys, embedding model, PostgreSQL cosine-distance threshold (0.45), and result cap (12). This is an eval-only diagnostic, not the website's current behavior. Other factors such as representation and the distance threshold still affect the score.

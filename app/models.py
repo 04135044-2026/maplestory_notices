@@ -1,6 +1,7 @@
 """Relational evidence and provenance model; temporal states are never persisted."""
 
 import sqlalchemy as sa
+from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB
 
 metadata = sa.MetaData(
@@ -518,4 +519,35 @@ watch_sources = sa.Table(
     sa.ForeignKeyConstraint(["watch_id"], ["watches.id"], ondelete="CASCADE"),
     sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
     sa.ForeignKeyConstraint(["method_id"], ["methods.id"]),
+)
+
+retrieval_vectors = sa.Table(
+    "retrieval_vectors",
+    metadata,
+    identifier(primary_key=True),
+    identifier("method_id", nullable=False),
+    identifier("activity_id", nullable=False),
+    identifier("activity_version_id", nullable=False),
+    identifier("block_id"),
+    sa.Column("model_name", sa.Text, nullable=False),
+    sa.Column("model_revision", sa.Text, nullable=False),
+    sa.Column("composition", sa.Text, nullable=False),
+    sa.Column("text_hash", sa.String(64), nullable=False),
+    sa.Column("fallback", sa.Boolean, nullable=False),
+    sa.Column("document_order", sa.Integer, nullable=False),
+    sa.Column("embedding", Vector(), nullable=False),
+    sa.ForeignKeyConstraint(["method_id"], ["methods.id"]),
+    sa.ForeignKeyConstraint(["block_id"], ["original_blocks.id"]),
+    sa.ForeignKeyConstraint(
+        ["method_id", "activity_version_id", "activity_id"],
+        [
+            "method_versions.method_id",
+            "method_versions.activity_version_id",
+            "method_versions.activity_id",
+        ],
+    ),
+    sa.CheckConstraint("composition IN ('method', 'block')", name="composition"),
+    sa.Index(
+        "ix_retrieval_vectors_model", "model_name", "model_revision", "composition"
+    ),
 )
