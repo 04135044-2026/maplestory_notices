@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.hybrid_retrieval import hybrid_search
 from app.retrieval import rank
 from app.search import search_catalog
 
@@ -17,7 +18,12 @@ class SearchRequest(BaseModel):
     mode: str
 
 
-def create_adapter(engine, embeddings, info, model_revision, composition):
+def create_adapter(
+    engine, embeddings, info, model_revision, composition, *, threshold=None
+):
+    info = dict(info)
+    if any(mode.startswith("hybrid:") for mode in info.get("modes", [info["mode"]])):
+        info["threshold"] = threshold
     app = FastAPI()
 
     @app.get("/eval/info")
@@ -27,11 +33,39 @@ def create_adapter(engine, embeddings, info, model_revision, composition):
     @app.post("/eval/search")
     def search(request: SearchRequest):
         started = time.perf_counter()
-        if request.mode not in {info["mode"], "keyword"}:
+        modes = set(info.get("modes", [info["mode"]])) | {"keyword"}
+        if request.mode not in modes:
             return JSONResponse(
                 {"error": {"code": "UNSUPPORTED_MODE"}}, status_code=400
             )
         with engine.connect() as connection:
+            if request.mode.startswith("hybrid:"):
+                merged = hybrid_search(
+                    connection,
+                    request.question,
+                    embeddings,
+                    info["embedding_model"],
+                    model_revision,
+                    composition,
+                    now=datetime.fromisoformat(
+                        info["fixed_now"].replace("Z", "+00:00")
+                    ),
+                    threshold=threshold,
+                )
+                return {
+                    "results": merged["results"],
+                    "not_found": merged["not_found"],
+                    "retrieval_path": request.mode,
+                    "trace": {
+                        "ranking": merged["ranking"],
+                        "name_hit": merged["name_hit"],
+                        "name_results": merged["name_results"],
+                        "top1_distance": merged["top1_distance"],
+                        "threshold": threshold,
+                        "duration_seconds": time.perf_counter() - started,
+                        "generation_attempts": [],
+                    },
+                }
             if request.mode == "keyword":
                 results = search_catalog(
                     connection,

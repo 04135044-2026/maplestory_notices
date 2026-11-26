@@ -38,7 +38,14 @@ def rows(directory, label):
                 else None,
             }
         result.append(
-            {"label": label, "mode": mode, "metrics": metrics, "strata": strata}
+            {
+                "label": "Python name search"
+                if mode == "keyword" and label.startswith("Python ")
+                else label,
+                "mode": mode,
+                "metrics": metrics,
+                "strata": strata,
+            }
         )
     return result
 

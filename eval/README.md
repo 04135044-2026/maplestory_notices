@@ -1,5 +1,50 @@
 # Frozen HTTP evaluation
 
+## Hybrid threshold evaluation
+
+The separate 16-question search-trap supplement is
+`eval/questions-traps-supplement.jsonl`, copied byte-for-byte from its approved
+final version. SHA-256:
+`46acee60da72bb3dad8f1ebb5acebe59280ec8b38dffd75ccdcc758b1a4ce4cd`.
+The original 63-question file and its hash remain unchanged. Answer-layer traps
+are not included in this evaluation.
+
+```powershell
+uv run --extra retrieval python -m app.hybrid_eval --state eval/results/python-vector-28-final/state.json --output eval/results/python-hybrid-29
+uv run --project eval python eval/hybrid_report.py --root eval/results/python-hybrid-29
+```
+
+The command reuses the pinned e5 model and retained issue 28 vector schema.
+It validates the exact method/block document identities, uses read-only
+`maple_test` transactions, and never rebuilds vectors, imports data or runs a
+migration. The model is loaded once for both compositions and phases. Use a new
+output directory for every complete evaluation.
+
+First it observes both unthresholded vector and hybrid modes on the 38 original
+search questions and 16 supplemental traps. Only after both compositions finish
+does it calculate `curves.json` offline. Each observed top-one distance is an exact
+candidate cut, with an additional null/no-threshold candidate. Recall admissibility
+uses rational arithmetic: no more than 1/20 absolute recall loss from the
+unthresholded hybrid baseline. Among admissible cuts it maximizes correct trap
+rejections, then chooses the largest cut (null is the widest). No rounded distances
+or fixed grid steps affect selection.
+
+The selected values are then passed into fresh HTTP adapters for independent formal
+runs, each checked against its frozen curve point. `/eval/info` records the static
+threshold. The adapter never reads questions or gold IDs: it calls name search with
+the full question, prepends unique name-hit methods to vector methods and caps the
+result at 12 different methods. Activity-only name hits preserve their null method
+ID at the front and do not consume method ranks. Any name hit bypasses rejection;
+otherwise only a vector top-one distance strictly greater than the threshold
+rejects the whole result. Equality is accepted, and there is no per-row threshold
+filter on the returned vector tail.
+
+`comparison.json`/`comparison.md` list scores, original/supplemental trap splits,
+false not-found IDs, name-hit/order/rejection effects and nearby curve points.
+All curves and raw results stay under ignored `eval/results/`. The same 18 traps
+select and score the thresholds; there is no independent validation set, so trap
+scores are optimistic. No threshold is deployed to the website by this tool.
+
 ## Python vector evaluation
 
 Install local embedding integrations with `uv sync --locked --extra retrieval`.
