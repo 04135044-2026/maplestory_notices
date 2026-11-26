@@ -5,17 +5,67 @@
   const methods = JSON.parse(document.getElementById("split-data").textContent);
   const checks = [...document.querySelectorAll('input[form="split-editor"][type="checkbox"]')];
   const blocks = document.getElementById("split-blocks");
-  let highlighted;
-  let highlightTimer;
+  let clearHighlight = () => {};
   const showSelection = () => {
-    if (highlightTimer !== undefined) clearTimeout(highlightTimer);
-    if (highlighted) highlighted.classList.remove("split-highlight");
-    highlighted = undefined;
+    clearHighlight();
     const first = checks.find(c => c.checked && c.name === "own")
       ?? checks.find(c => c.checked && c.name === "shared");
     if (!first) return;
     const block = document.getElementById(first.value);
-    if (window.matchMedia("(max-width: 900px)").matches) {
+    const narrow = window.matchMedia("(max-width: 900px)").matches;
+    const scrollTarget = narrow ? document : blocks;
+    const nativeEnd = "onscrollend" in scrollTarget;
+    const position = () => narrow
+      ? `${window.scrollX},${window.scrollY}`
+      : `${blocks.scrollLeft},${blocks.scrollTop}`;
+    let lastPosition = position();
+    let active = true;
+    let quietTimer;
+    let removalTimer;
+    const cancelRemoval = () => {
+      clearTimeout(removalTimer);
+      removalTimer = undefined;
+    };
+    const finish = () => {
+      if (!active) return;
+      active = false;
+      clearTimeout(quietTimer);
+      cancelRemoval();
+      scrollTarget.removeEventListener("scroll", onScroll);
+      if (nativeEnd) scrollTarget.removeEventListener("scrollend", onScrollEnd);
+      block.classList.remove("split-highlight");
+    };
+    const onScrollEnd = () => {
+      if (!active) return;
+      lastPosition = position();
+      cancelRemoval();
+      removalTimer = setTimeout(finish, 1000);
+    };
+    const checkPosition = () => {
+      if (!active) return;
+      const current = position();
+      if (current !== lastPosition) {
+        lastPosition = current;
+        cancelRemoval();
+      } else if (removalTimer === undefined) {
+        removalTimer = setTimeout(finish, 1000);
+      }
+      quietTimer = setTimeout(checkPosition, 150);
+    };
+    const onScroll = () => {
+      if (!active) return;
+      lastPosition = position();
+      cancelRemoval();
+      clearTimeout(quietTimer);
+      quietTimer = setTimeout(checkPosition, 150);
+    };
+    clearHighlight = finish;
+    block.classList.add("split-highlight");
+    scrollTarget.addEventListener("scroll", onScroll, {passive: true});
+    if (nativeEnd) scrollTarget.addEventListener("scrollend", onScrollEnd);
+    // Poll even with native support: an already visible target may emit no events.
+    quietTimer = setTimeout(checkPosition, 150);
+    if (narrow) {
       block.scrollIntoView({behavior: "smooth", block: "start"});
     } else {
       blocks.scrollTo({
@@ -23,12 +73,6 @@
         behavior: "smooth",
       });
     }
-    highlighted = block;
-    block.classList.add("split-highlight");
-    highlightTimer = setTimeout(() => {
-      block.classList.remove("split-highlight");
-      highlighted = undefined;
-    }, 1000);
   };
   const count = () => {
     const total = name => checks.filter(c => c.name === name && c.checked).length;
