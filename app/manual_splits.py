@@ -12,7 +12,7 @@ from app.node_backup.primary import primary_catalog
 from app.row_builder import build_rows
 from app.row_writer import write_rows
 from app.split_projection import affected_activities, current_rows, preserve_method_data
-from app.split_rules import SplitError, manual_activity, review_document
+from app.split_rules import SplitError, editor_methods, manual_activity, review_document
 
 
 def automatic_items(notice, html, *, has_agents=False):
@@ -141,6 +141,7 @@ def split_view(connection, nid, *, method="", version="", form=None):
     current_document = review_document(bytes(notice["html"]).decode("utf-8"))
     document = review_document(html) if viewing_old else current_document
     stale = snapshot_id != notice["current_snapshot"]
+    editors = editor_methods(notice, html, items, stale=stale and not viewing_old)
     initial = {
         "target": [""],
         "parent": [""],
@@ -150,19 +151,19 @@ def split_view(connection, nid, *, method="", version="", form=None):
         "shared": [],
     }
     editing = next(
-        ((a, child) for a in items for child in a["methods"] if child["id"] == method),
+        (child for child in editors if child["id"] == method),
         None,
     )
     if method and editing is None:
         raise SplitError("選取的方法已不在這份公告。", 404)
     if editing:
-        a, child = editing
+        child = editing
         initial.update(
             target=[child["id"]],
-            parent=[a["id"]],
+            parent=[child["parent"]],
             method=[child["title"]],
-            own=child["sourceIds"] if not stale or viewing_old else [],
-            shared=child.get("sharedSourceIds", []) if not stale or viewing_old else [],
+            own=child["own"],
+            shared=child["shared"],
         )
     if form is not None:
         initial.update(form)
@@ -172,11 +173,9 @@ def split_view(connection, nid, *, method="", version="", form=None):
         for child in a["methods"]
     }
     used = {}
-    for a in items:
-        for child in a["methods"]:
-            for bid in child["sourceIds"] + child.get("sharedSourceIds", []):
-                if not stale or viewing_old:
-                    used.setdefault(bid, []).append(child["title"])
+    for child in editors:
+        for bid in child["own"] + child["shared"]:
+            used.setdefault(bid, []).append(child["title"])
     return {
         "notice": notice,
         "history": history,
@@ -188,6 +187,15 @@ def split_view(connection, nid, *, method="", version="", form=None):
         "stale": stale,
         "viewing_old": viewing_old,
         "form": initial,
+        "editor_data": editors,
+        "unmapped": next(
+            (
+                child["unmapped"]
+                for child in editors
+                if child["id"] == initial["target"][0]
+            ),
+            [],
+        ),
         "rule_methods": rules,
         "used": used,
         "existing": existing,

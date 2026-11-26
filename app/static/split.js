@@ -20,6 +20,15 @@
       form.elements.title.value = "";
       checks.forEach(c => { c.checked = (method[c.name] ?? []).includes(c.value); });
       document.getElementById("editing-label").textContent = `正在編輯：${method.title}`;
+      const warning = document.getElementById("unmapped-warning");
+      const missing = method.unmapped ?? [];
+      warning.hidden = missing.length === 0;
+      const list = warning.querySelector("ul");
+      list.replaceChildren(...missing.map(text => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+      }));
       count();
       form.elements.method.focus();
     });

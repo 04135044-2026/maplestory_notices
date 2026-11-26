@@ -1,9 +1,11 @@
 """Review regressions: agent-only bases and selective summary preservation."""
 
+import json
 from copy import deepcopy
 
 import pytest
 import sqlalchemy as sa
+from bs4 import BeautifulSoup
 from test_discovery import web as web
 from test_manual_splits import history, save
 from test_node_import import changed_backup
@@ -16,6 +18,97 @@ from app.import_node import import_backup
 from app.manual_splits import reapply_splits, split_view
 from app.periods import FIXED_NOW
 from app.split_projection import current_rows
+
+
+@pytest.mark.database
+def test_primary_edit_uses_real_page_checkboxes_and_can_save(web):
+    client, conn, _, _, _ = web
+    nid = "04d953778ec882e728f63a6b"
+    sid = current_rows(conn, nid)[0]["snapshot_id"]
+    conn.execute(
+        m.notice_registry.insert().values(
+            notice_id=nid,
+            snapshot_id=sid,
+            checked_at=FIXED_NOW,
+            attempts=1,
+            result={"outcome": "split", "activities": [], "matches": []},
+        )
+    )
+    page = BeautifulSoup(client.get(f"/discover/{nid}/split").text, "html.parser")
+    editors = json.loads(page.select_one("#split-data").string)
+    assert len(editors) == 14
+    available = {c["value"] for c in page.select('input[name="own"]')}
+    for editor in editors:
+        assert set(editor["own"] + editor["shared"]) <= available
+        assert not set(editor["own"]) & set(editor["shared"])
+        for bid in editor["own"] + editor["shared"]:
+            assert editor["title"] in page.select_one(f"#{bid} .block-use").get_text()
+    editor = next(e for e in editors if e["title"] == "設計師升級任務")
+    page = BeautifulSoup(
+        client.get(f"/discover/{nid}/split?method={editor['id']}").text, "html.parser"
+    )
+    own = [c["value"] for c in page.select('input[name="own"][checked]')]
+    shared = [c["value"] for c in page.select('input[name="shared"][checked]')]
+    assert set(own) == set(editor["own"])
+    assert set(shared) == set(editor["shared"]) and own
+    fields = {
+        c["name"]: c.get("value", "") for c in page.select("#split-editor input[name]")
+    }
+    fields.update(parent=editor["parent"], own=own, shared=shared)
+    response = client.post(
+        f"/discover/{nid}/split", data=fields, follow_redirects=False
+    )
+    assert response.status_code == 303, response.text
+    saved = history(conn, nid)[-1]["entries"][-1]["methods"][0]
+    assert saved["id"] == editor["id"] and saved["sourceIds"] == own
+
+
+@pytest.mark.database
+def test_primary_unmapped_warning_is_visible_without_javascript(web):
+    client, conn, _, _, _ = web
+    nid = "04d953778ec882e728f63a6b"
+    sid = current_rows(conn, nid)[0]["snapshot_id"]
+    snapshot = dict(
+        conn.execute(
+            sa.select(m.source_snapshots).where(m.source_snapshots.c.id == sid)
+        )
+        .mappings()
+        .one()
+    )
+    snapshot.update(
+        id=sid + "-unmapped",
+        filename="unmapped-test.html",
+        html=(
+            '<div class="content"><h1>公告</h1><div><h3>活動時間：</h3>'
+            "<p>共用期間</p></div><div><h3>公告</h3>"
+            '<p style="font-size:20pt;font-weight:700">【活動】</p>'
+            "<p>活動日期：2026/11/01</p><p>活動資格：101級</p>"
+            '<p style="font-size:15pt;font-weight:700">【方法】</p>'
+            "<p>可對應的段落</p><li>&lt;script&gt;無法對應&lt;/script&gt;</li></div>"
+            "<div><h3>注意事項</h3><p>注意事項內容</p></div></div>"
+        ).encode(),
+    )
+    conn.execute(m.source_snapshots.insert().values(**snapshot))
+    conn.execute(
+        m.notice_registry.insert().values(
+            notice_id=nid,
+            snapshot_id=snapshot["id"],
+            checked_at=FIXED_NOW,
+            attempts=1,
+            result={"outcome": "split", "activities": [], "matches": []},
+        )
+    )
+    editor = split_view(conn, nid)["editor_data"][0]
+    response = client.get(f"/discover/{nid}/split?method={editor['id']}")
+    page = BeautifulSoup(response.text, "html.parser")
+    warning = page.select_one("#unmapped-warning")
+    assert not warning.has_attr("hidden")
+    assert "這個方法的部分原文區塊無法對應，請重新核對勾選" in warning.get_text()
+    assert warning.select_one("li").get_text() == "<script>無法對應</script>"
+    assert warning.select_one("script") is None
+    assert json.loads(page.select_one("#split-data").string)[0]["unmapped"] == [
+        "<script>無法對應</script>"
+    ]
 
 
 def state(connection, nid):

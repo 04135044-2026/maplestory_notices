@@ -104,8 +104,8 @@ def table_cells(node):
     ]
 
 
-def review_blocks(html):
-    soup = soup_document(html)
+def review_blocks(html, *, soup=None):
+    soup = soup if soup is not None else soup_document(html)
     root = soup.select_one(".content, .bulletin_main") or soup.body
     result = []
     for node in root.select("h1,h2,h3,h4,h5,h6,p,table,ul,ol,img"):

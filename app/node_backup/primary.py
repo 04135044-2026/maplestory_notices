@@ -29,8 +29,8 @@ def node_text(node):
     return clean(copy.get_text())
 
 
-def primary_catalog(html):
-    soup = soup_document(html)
+def primary_catalog(html, *, soup=None, source_nodes=None):
+    soup = soup if soup is not None else soup_document(html)
     content = soup.select_one(".content, .bulletin_main")
     if content is None:
         raise ValueError("Primary HTML has no supported content container")
@@ -83,6 +83,8 @@ def primary_catalog(html):
                     "images": urls,
                     "beforeImages": leading,
                 }
+                if source_nodes is not None:
+                    source_nodes[block["id"]] = node
                 if node.name == "table":
                     block.update(rows=table_rows(node), cells=table_cells(node))
                 result.append(block)

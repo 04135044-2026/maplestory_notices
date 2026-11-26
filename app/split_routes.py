@@ -38,22 +38,6 @@ def install_splits(
                     if official_image_url(url)
                 ],
             }
-        # Keep the display-only projection out of the editor JSON.
-        view["editor_data"] = [
-            {
-                "id": child["id"],
-                "parent": a["id"],
-                "title": child["title"],
-                "own": child["sourceIds"]
-                if not view["stale"] or view["viewing_old"]
-                else [],
-                "shared": child.get("sharedSourceIds", [])
-                if not view["stale"] or view["viewing_old"]
-                else [],
-            }
-            for a in view["items"]
-            for child in a["methods"]
-        ]
         return templates.TemplateResponse(
             request=request,
             name="split.html",

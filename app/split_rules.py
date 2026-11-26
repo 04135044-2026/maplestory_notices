@@ -3,7 +3,8 @@
 import re
 from copy import deepcopy
 
-from app.node_backup.html import digest, fingerprint, review_blocks, unique
+from app.node_backup.html import OFFICIAL, digest, fingerprint, review_blocks, unique
+from app.node_backup.primary import primary_catalog
 
 
 class SplitError(ValueError):
@@ -17,6 +18,52 @@ def review_document(html):
         "fingerprint": digest(html),
         "blocks": [block for _, block in review_blocks(html)[1]],
     }
+
+
+def editor_methods(notice, html, items, *, stale=False):
+    """Map editor selections by node identity without changing catalog sources."""
+    soup, blocks = review_blocks(html)
+    available = {block["id"] for _, block in blocks}
+    mapping = {}
+    if notice["url"] == OFFICIAL and not stale:
+        source_nodes = {}
+        primary_catalog(html, soup=soup, source_nodes=source_nodes)
+        by_node = {id(node): block["id"] for node, block in blocks}
+        mapping = {
+            pid: by_node[id(node)]
+            for pid, node in source_nodes.items()
+            if id(node) in by_node
+        }
+    result = []
+
+    def mapped(ids, sources):
+        selected, missing = [], []
+        for source_id in ids:
+            bid = mapping.get(source_id, source_id)
+            if bid in available:
+                selected.append(bid)
+            else:
+                missing.append(sources.get(source_id, source_id))
+        return unique(selected), unique(missing)
+
+    for item in items:
+        sources = {s["id"]: s["text"] for s in item["sources"]}
+        for method in item["methods"]:
+            own, missing_own = mapped(method["sourceIds"] if not stale else [], sources)
+            shared, missing_shared = mapped(
+                method.get("sharedSourceIds", []) if not stale else [], sources
+            )
+            result.append(
+                {
+                    "id": method["id"],
+                    "parent": item["id"],
+                    "title": method["title"],
+                    "own": own,
+                    "shared": [bid for bid in shared if bid not in own],
+                    "unmapped": unique(missing_own + missing_shared),
+                }
+            )
+    return result
 
 
 def manual_activity(document, form, automatic, notice):
