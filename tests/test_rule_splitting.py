@@ -1,5 +1,6 @@
 """Initial rules use source structure; legacy outputs stay byte-for-byte equal."""
 
+import json
 from copy import deepcopy
 from urllib.parse import urlsplit
 
@@ -180,7 +181,9 @@ def test_frozen_intro_gameplay_and_boss_loot_are_owned_not_shared(
     items = split_notice(notice, html, "v1")
     activity = items[0]
     method = activity["methods"][0]
-    assert activity["title"] == first_activity
+    assert activity["title"] == title
+    assert len(activity["methods"]) == 1
+    assert items[1]["title"] == first_activity
     assert method["title"] == title
     expected = {
         b["id"]
@@ -194,6 +197,69 @@ def test_frozen_intro_gameplay_and_boss_loot_are_owned_not_shared(
         not expected & set(m["sharedSourceIds"]) for a in items for m in a["methods"]
     )
     assert method["id"] == activity["id"] + "-method-" + digest("\n" + title)
+
+
+# Captured from 8d8ab83, excluding the introductory method and its own sources.
+@pytest.mark.parametrize(
+    "nid,expected",
+    [
+        ("04d953778ec882e728f63a6b", "7dac2c2dfd30cba4d53d"),
+        ("54bc943242ab466c4a105ebd", "203892dc4cfcb1ba64bc"),
+        ("f76f9081f1688276a27f7c73", "d2ed2ba76b1a18f33d0c"),
+        ("1b246684202cb6b64fe7c54d", "d47f9845e737bf2972b0"),
+        ("e3c2d10f7e5ef056a05e4fbb", "bfde84e3ab7e3db8e363"),
+        ("c17f1cf13ac44878c99aee82", "b807d5a0278dde7ee7d9"),
+        ("59de6a986ab9dd1596095642", "e0951714718d5338366d"),
+        ("7a4846e574c96cbb1b1b479d", "5bdcefc9b1055d57a660"),
+        ("a46344f5cde61a6019a0fb0b", "67a03c626155ea54ccf3"),
+        ("dea42db1887a75e4447898a3", "c6fb9bc3f93c30da7772"),
+        ("3fdc8269d79a1516aa998371", "1e077e76abf4de7b4212"),
+    ],
+)
+def test_intro_has_its_own_activity_and_existing_children_are_unchanged(
+    frozen_backup, nid, expected
+):
+    notice, html = next((n, h) for n, h in cases(frozen_backup) if n["id"] == nid)
+    items = split_notice(notice, html, "v1")
+    main = items[0]
+    assert main["title"] == main["pageTitle"]
+    assert len(main["methods"]) == 1
+    assert main["methods"][0]["title"] == main["title"]
+    assert main["id"] == "beanfun-event-" + digest(notice["url"] + "\n" + main["title"])
+    assert main["methods"][0]["id"] == main["id"] + "-method-" + digest(
+        "\n" + main["title"]
+    )
+    children = [
+        {key: item[key] for key in ("id", "title", "methods", "sources")}
+        for item in items[1:]
+    ]
+    assert digest(json.dumps(children, ensure_ascii=False, sort_keys=True)) == expected
+
+
+@pytest.mark.parametrize("heading", ["Page", "ＰＡＧＥ"])
+def test_normalized_same_title_reuses_first_activity_and_prepends_main_method(heading):
+    html = (
+        '<div class="content"><h1>Page</h1><div><h3>Page</h3><p>開頭玩法</p>'
+        f'<p style="font-size:20pt;font-weight:bold">【{heading}】</p><p>原有玩法</p>'
+        '<p style="font-size:20pt;font-weight:bold">【子活動】</p><p>子玩法</p>'
+        "</div></div>"
+    )
+    notice = {
+        "id": "n",
+        "url": "https://example.invalid/event",
+        "kind": "version",
+        "title": "Page",
+    }
+    items = split_notice(notice, html, "v1")
+    assert [a["title"] for a in items] == [heading, "子活動"]
+    assert items[0]["methods"][0]["title"] == "Page"
+    own_text = {
+        b["text"]
+        for b in items[0]["sources"]
+        if b["id"] in items[0]["methods"][0]["sourceIds"]
+    }
+    assert "開頭玩法" in own_text
+    assert items[0]["id"] == "beanfun-event-" + digest(notice["url"] + "\n" + heading)
 
 
 @pytest.mark.parametrize("named", [False, True])

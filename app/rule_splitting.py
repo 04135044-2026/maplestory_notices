@@ -10,6 +10,7 @@ from app.node_backup.html import (
     ELIGIBILITY,
     OFFICIAL,
     clean,
+    comparable,
     digest,
     review_blocks,
     unique,
@@ -165,7 +166,11 @@ def split_initial(notice, html):
     # Add the main method after grouping so named activity IDs and boundaries
     # remain unchanged. Empty introductions never create an empty method.
     if named_sections and intro_content:
-        groups[0]["parts"].insert(0, {"title": title, "blocks": intro_content})
+        main = {"title": title, "blocks": intro_content}
+        if comparable(groups[0]["title"]).casefold() == comparable(title).casefold():
+            groups[0]["parts"].insert(0, main)
+        else:
+            groups.insert(0, {"title": title, "parts": [main]})
     result, owners = [], {}
     for group in groups:
         aid = "beanfun-event-" + digest(notice["url"] + "\n" + group["title"])
