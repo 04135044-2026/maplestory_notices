@@ -84,7 +84,13 @@
       .split-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr); gap: 1rem; align-items: start; }
       .split-sidebar { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow: auto; }
       .split-sidebar form { margin: .5rem 0; } .split-sidebar #split-editor { display: grid; }
-      .split-blocks article { margin-bottom: .5rem; } .block-use { margin-left: .5rem; }
+      .split-blocks { max-height: calc(100dvh - 2rem); overflow-y: auto; scrollbar-gutter: stable; }
+      .split-blocks article { margin-bottom: .5rem; }
+      .split-blocks article.split-highlight { outline: 3px solid #38865a; outline-offset: -3px; }
+      .block-use { margin: .5rem 0; } .block-use p { margin: .25rem 0; }
+      .split-blocks .block-choices { display: flex; gap: 1rem; align-items: center; }
+      .split-blocks .block-choices label { display: inline-flex; align-items: center; gap: .35em; width: auto; white-space: nowrap; }
+      .split-blocks .block-choices input[type="checkbox"] { width: 1em; height: 1em; flex: 0 0 auto; margin: 0; padding: 0; }
       @media (max-width: 900px) {
         .split-layout { display: flex; flex-direction: column; }
         .split-sidebar { order: -1; position: static; max-height: none; width: 100%; }

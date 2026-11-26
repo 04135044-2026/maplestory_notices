@@ -2,6 +2,7 @@
 
 import json
 from copy import deepcopy
+from urllib.parse import urlsplit
 
 import pytest
 import sqlalchemy as sa
@@ -18,6 +19,68 @@ from app.import_node import import_backup
 from app.manual_splits import reapply_splits, split_view
 from app.periods import FIXED_NOW
 from app.split_projection import current_rows
+
+
+@pytest.mark.database
+def test_primary_block_roles_checkbox_labels_and_edit_anchors(web):
+    client, conn, _, _, _ = web
+    nid = "04d953778ec882e728f63a6b"
+    sid = current_rows(conn, nid)[0]["snapshot_id"]
+    conn.execute(
+        m.notice_registry.insert().values(
+            notice_id=nid,
+            snapshot_id=sid,
+            checked_at=FIXED_NOW,
+            attempts=1,
+            result={"outcome": "split", "activities": [], "matches": []},
+        )
+    )
+    view = split_view(conn, nid)
+    page = BeautifulSoup(client.get(f"/discover/{nid}/split").text, "html.parser")
+    b2 = page.select_one("#B2")
+    usage = view["used"]["B2"]
+    assert b2.select_one(".block-use > p").get_text() == (
+        "方法內容：" + ("、".join(usage["own"]) if usage["own"] else "（無）")
+    )
+    details = b2.select_one(".block-use > details")
+    assert (
+        details.select_one("summary").get_text()
+        == f"共用條件：{len(usage['shared'])} 個方法"
+    )
+    assert not details.has_attr("open")
+    assert [li.get_text() for li in details.select("li")] == usage["shared"]
+    assert len(usage["shared"]) == 14
+    parents = {a["id"]: a["title"] for a in view["items"]}
+    participate = [e for e in view["editor_data"] if e["title"] == "參與方式"]
+    assert len(participate) > 1
+    for editor in participate:
+        assert f"參與方式（{parents[editor['parent']]}）" in usage["shared"]
+    for editor in view["editor_data"]:
+        selected = set(editor["own"] + editor["shared"])
+        first = next(
+            (b["id"] for b in view["document"]["blocks"] if b["id"] in selected), ""
+        )
+        href = page.select_one(f'a[data-method="{editor["id"]}"]')["href"]
+        assert href == f"/discover/{nid}/split?method={editor['id']}" + (
+            f"#{first}" if first else ""
+        )
+    editor = participate[0]
+    href = page.select_one(f'a[data-method="{editor["id"]}"]')["href"]
+    response = client.get(href)
+    edited = BeautifulSoup(response.text, "html.parser")
+    checked = edited.select('input[type="checkbox"][checked]')
+    # Fragments are handled by the browser, never sent in the HTTP request.
+    assert checked and urlsplit(href).fragment == checked[0]["value"]
+    for block in page.select("[data-block]"):
+        labels = block.select(".block-choices > label")
+        assert len(labels) == 2
+        assert [label.get_text() for label in labels] == ["方法內容", "共用條件"]
+        assert all(
+            label.select_one('input[type="checkbox"][form="split-editor"]') is not None
+            for label in labels
+        )
+        if block["id"] not in view["used"]:
+            assert block.select_one(".block-use") is None
 
 
 @pytest.mark.database

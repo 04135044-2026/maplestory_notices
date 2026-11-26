@@ -1,5 +1,6 @@
 """Append-only personal split versions and their replaceable source projection."""
 
+from collections import Counter
 from copy import deepcopy
 
 from sqlalchemy import func, select
@@ -208,9 +209,26 @@ def split_view(connection, nid, *, method="", version="", form=None):
         for child in a["methods"]
     }
     used = {}
+    names = Counter(child["title"] for child in editors)
+    activity_names = {a["id"]: a["title"] for a in items}
     for child in editors:
-        for bid in child["own"] + child["shared"]:
-            used.setdefault(bid, []).append(child["title"])
+        name = child["title"]
+        if names[name] > 1:
+            name += f"（{activity_names[child['parent']]}）"
+        for role in ("own", "shared"):
+            for bid in child[role]:
+                used.setdefault(bid, {"own": [], "shared": []})[role].append(name)
+    edit_anchors = {
+        child["id"]: next(
+            (
+                block["id"]
+                for block in document["blocks"]
+                if block["id"] in child["own"] or block["id"] in child["shared"]
+            ),
+            "",
+        )
+        for child in editors
+    }
     selected_editor = next(
         (child for child in editors if child["id"] == initial["target"][0]), {}
     )
@@ -238,6 +256,7 @@ def split_view(connection, nid, *, method="", version="", form=None):
         ),
         "rule_methods": rules,
         "used": used,
+        "edit_anchors": edit_anchors,
         "existing": existing,
         "agents": [a for a in existing if a["id"].startswith("agent-")],
     }

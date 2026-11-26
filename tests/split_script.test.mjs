@@ -11,20 +11,33 @@ function harness(own = ['B2'], shared = ['B1'], unmapped = [], hints = {}) {
   const list = {children:[], replaceChildren(...items) {this.children = items;}};
   const warning = {hidden:true, querySelector:()=>list};
   const summary = {...element(),hidden:true}, sharedOnly = {...element(),hidden:true};
-  const method = {value:'', focus() {this.focused = true;}};
+  const method = {value:'', focus(options) {this.focused = true; this.focusOptions = options;}};
   const form = {elements:{target:{value:''},parent:{value:''},title:{value:'New'},method}};
-  const checks = ['own','shared'].flatMap(name => ['B1','B2','B3'].map(value => ({...element(),name,value,checked:false})));
+  const checks = ['B1','B2','B3'].flatMap(value => ['own','shared'].map(name => ({...element(),name,value,checked:false})));
   const link = {...element(),dataset:{method:'stable-method'}};
   const methods = [{id:'stable-method',parent:'activity',title:'<b>Method</b>',own,shared,unmapped,...hints},
-    {id:'other-method',parent:'activity',title:'Other',own:['B1'],shared:[]}];
+    {id:'other-method',parent:'activity',title:'Other',own:['B1'],shared:[]},
+    {id:'empty-method',parent:'activity',title:'Empty',own:[],shared:[]}];
   const data = {textContent:JSON.stringify(methods)};
+  const blockElements = Object.fromEntries(['B1','B2','B3'].map((id,index) => {
+    const classes = new Set();
+    return [id,{classList:{add:name=>classes.add(name),remove:name=>classes.delete(name),contains:name=>classes.has(name)},
+      getBoundingClientRect:()=>({top:100 + index * 200})}];
+  }));
+  const scrolls = [];
+  const blocks = {scrollTop:50,getBoundingClientRect:()=>({top:100}),scrollTo:options=>scrolls.push(options)};
+  const timers = new Map();
+  let timerID = 0;
   const document = {
-    getElementById: id => ({'split-editor':form,'split-data':data,'selection-count':count,'editing-label':label,'clear-selections':clear,'unmapped-warning':warning,'summary-warning':summary,'shared-only-warning':sharedOnly})[id],
+    getElementById: id => ({'split-editor':form,'split-data':data,'selection-count':count,'editing-label':label,'clear-selections':clear,'unmapped-warning':warning,'summary-warning':summary,'shared-only-warning':sharedOnly,'split-blocks':blocks,...blockElements})[id],
     createElement: () => element(),
     querySelectorAll: selector => selector === '.split-edit' ? [link] : checks,
   };
-  vm.runInNewContext(source,{document});
-  return {form,checks,link,count,label,clear,warning,list,summary,sharedOnly};
+  vm.runInNewContext(source,{document,
+    setTimeout(fn,delay) {timers.set(++timerID,{fn,delay}); return timerID;},
+    clearTimeout(id) {timers.delete(id);},
+  });
+  return {form,checks,link,count,label,clear,warning,list,summary,sharedOnly,blockElements,scrolls,timers};
 }
 
 test('edit preselects method blocks, retains identity and counts both roles', () => {
@@ -37,7 +50,7 @@ test('edit preselects method blocks, retains identity and counts both roles', ()
   assert.equal(h.form.elements.method.value,'<b>Method</b>');
   assert.equal(h.form.elements.method.focused,true);
   assert.equal(h.form.elements.title.value,'');
-  assert.deepEqual(h.checks.filter(c=>c.checked).map(c=>[c.name,c.value]),[['own','B2'],['shared','B1']]);
+  assert.deepEqual(h.checks.filter(c=>c.checked).map(c=>[c.name,c.value]),[['shared','B1'],['own','B2']]);
   assert.match(h.count.textContent,/1 個方法內容、1 個共用條件/);
   assert.equal(h.label.textContent,'正在編輯：<b>Method</b>');
 });
@@ -57,6 +70,44 @@ test('stale-source edit receives no old selections', () => {
   h.checks.forEach(c=>{c.checked=true;});
   h.link.click({preventDefault(){}});
   assert.equal(h.checks.filter(c=>c.checked).length,0);
+  assert.equal(h.scrolls.length,0);
+  assert.equal(h.timers.size,0);
+});
+
+test('edit scrolls only the left panel to the first checked block and highlights for one second', () => {
+  const h = harness(['B2'], ['B1']);
+  h.link.click({preventDefault(){}});
+  assert.equal(h.scrolls.length,1);
+  assert.equal(h.scrolls[0].top,50);
+  assert.equal(h.scrolls[0].behavior,'smooth');
+  assert.equal(h.form.elements.method.focusOptions.preventScroll,true);
+  assert.equal(h.blockElements.B1.classList.contains('split-highlight'),true);
+  assert.equal(h.blockElements.B2.classList.contains('split-highlight'),false);
+  const timer = [...h.timers.values()][0];
+  assert.equal(timer.delay,1000);
+  timer.fn();
+  assert.equal(h.blockElements.B1.classList.contains('split-highlight'),false);
+});
+
+test('switching edit removes the old highlight and cancels its timer', () => {
+  const h = harness(['B3'], []);
+  h.link.click({preventDefault(){}});
+  assert.equal(h.blockElements.B3.classList.contains('split-highlight'),true);
+  h.link.dataset.method = 'other-method';
+  h.link.click({preventDefault(){}});
+  assert.equal(h.blockElements.B3.classList.contains('split-highlight'),false);
+  assert.equal(h.blockElements.B1.classList.contains('split-highlight'),true);
+  assert.equal(h.timers.size,1);
+});
+
+test('switching to a method without selected blocks clears highlighting without scrolling', () => {
+  const h = harness();
+  h.link.click({preventDefault(){}});
+  h.link.dataset.method = 'empty-method';
+  h.link.click({preventDefault(){}});
+  assert.equal(h.scrolls.length,1);
+  assert.equal(h.timers.size,0);
+  assert.ok(Object.values(h.blockElements).every(b=>!b.classList.contains('split-highlight')));
 });
 
 test('historical view without an editor performs no interactions', () => {

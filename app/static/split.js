@@ -4,6 +4,27 @@
   if (!form) return;
   const methods = JSON.parse(document.getElementById("split-data").textContent);
   const checks = [...document.querySelectorAll('input[form="split-editor"][type="checkbox"]')];
+  const blocks = document.getElementById("split-blocks");
+  let highlighted;
+  let highlightTimer;
+  const showSelection = () => {
+    if (highlightTimer !== undefined) clearTimeout(highlightTimer);
+    if (highlighted) highlighted.classList.remove("split-highlight");
+    highlighted = undefined;
+    const first = checks.find(c => c.checked);
+    if (!first) return;
+    const block = document.getElementById(first.value);
+    blocks.scrollTo({
+      top: blocks.scrollTop + block.getBoundingClientRect().top - blocks.getBoundingClientRect().top,
+      behavior: "smooth",
+    });
+    highlighted = block;
+    block.classList.add("split-highlight");
+    highlightTimer = setTimeout(() => {
+      block.classList.remove("split-highlight");
+      highlighted = undefined;
+    }, 1000);
+  };
   const count = () => {
     const total = name => checks.filter(c => c.name === name && c.checked).length;
     document.getElementById("selection-count").textContent = `已勾選 ${total("own")} 個方法內容、${total("shared")} 個共用條件`;
@@ -38,7 +59,8 @@
         return item;
       }));
       count();
-      form.elements.method.focus();
+      form.elements.method.focus({preventScroll: true});
+      showSelection();
     });
   });
   document.getElementById("clear-selections").addEventListener("click", event => {
