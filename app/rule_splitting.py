@@ -132,16 +132,20 @@ def split_initial(notice, html):
             section["blocks"].append(block)
     if not sections and not intro:
         return []
-    # Untitled introductory prose is shared; a page without named sections is
-    # itself the activity, including image-only source pages.
-    if sections:
-        shared += [{**b, "scope": "版本共用條件與說明"} for b in intro]
-    else:
-        sections = [{"title": title, "major": True, "blocks": intro}]
+    named_sections = bool(sections)
+    intro_conditions, intro_content = [], []
+    for block in intro:
+        if DATE.search(block["text"]) or ELIGIBILITY.search(block["text"]):
+            intro_conditions.append(block)
+        elif block["text"].strip() or block["images"]:
+            intro_content.append(block)
+    shared += [{**b, "scope": "版本共用條件與說明"} for b in intro_conditions]
+    if not named_sections and intro_content:
+        sections = [{"title": title, "major": True, "blocks": intro_content}]
     # Standalone notes in general server settings apply across the announcement;
     # named tasks, reward tables and their own caveats retain section ownership.
     for part in sections:
-        if re.search("基本設定|一般說明|共通規則", part["title"]):
+        if named_sections and re.search("基本設定|一般說明|共通規則", part["title"]):
             general = [b for b in part["blocks"] if b["text"].startswith("※")]
             ids = {b["id"] for b in general}
             shared += [{**b, "scope": "版本共用條件與說明"} for b in general]
@@ -158,6 +162,10 @@ def split_initial(notice, html):
             }
             groups.append(current)
         current["parts"].append(part)
+    # Add the main method after grouping so named activity IDs and boundaries
+    # remain unchanged. Empty introductions never create an empty method.
+    if named_sections and intro_content:
+        groups[0]["parts"].insert(0, {"title": title, "blocks": intro_content})
     result, owners = [], {}
     for group in groups:
         aid = "beanfun-event-" + digest(notice["url"] + "\n" + group["title"])
@@ -172,6 +180,9 @@ def split_initial(notice, html):
             sources.update({b["id"]: b for b in scoped})
             if mid in methods:
                 methods[mid]["sourceIds"] += [b["id"] for b in own]
+                methods[mid]["images"] = unique(
+                    methods[mid]["images"] + [u for b in own for u in b["images"]]
+                )
                 continue
             methods[mid] = {
                 "id": mid,
@@ -201,7 +212,10 @@ def split_initial(notice, html):
                         for b in blocks
                         if b["id"] in own_ids and DATE.search(b["text"])
                     ),
-                    next((b for b in shared if b["scope"] == "版本共用期間"), None),
+                    next(
+                        (b for b in intro_conditions if DATE.search(b["text"])),
+                        next((b for b in shared if b["scope"] == "版本共用期間"), None),
+                    ),
                 ),
                 "images": unique(u for b in blocks for u in b["images"]),
                 "sharedImages": unique(u for b in shared for u in b["images"]),
