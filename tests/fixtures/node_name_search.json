@@ -4844,6 +4844,18 @@
           null
         ],
         [
+          "method",
+          "agent-c206bf909997ea0c51d26569",
+          "agent-c206bf909997ea0c51d26569-6ca00f21d9c3be",
+          null
+        ],
+        [
+          "method",
+          "agent-203ebf2181e519b97a55b6d2",
+          "agent-203ebf2181e519b97a55b6d2-d9ac266b1c0606",
+          null
+        ],
+        [
           "activity",
           "beanfun-event-9cbf944896b98a0db237",
           null,
@@ -4912,6 +4924,18 @@
           null
         ],
         [
+          "method",
+          "agent-c206bf909997ea0c51d26569",
+          "agent-c206bf909997ea0c51d26569-6ca00f21d9c3be",
+          null
+        ],
+        [
+          "method",
+          "agent-203ebf2181e519b97a55b6d2",
+          "agent-203ebf2181e519b97a55b6d2-d9ac266b1c0606",
+          null
+        ],
+        [
           "activity",
           "beanfun-event-9cbf944896b98a0db237",
           null,
@@ -4923,8 +4947,22 @@
       "query": "",
       "status": "仍可領獎",
       "type": "",
-      "available": [],
-      "all": []
+      "available": [
+        [
+          "method",
+          "manual-7c98eaf8673a9121316c",
+          "beanfun-event-8315f5161ac8dfd68c07-method-3ea6f5723d757b05dbc3",
+          null
+        ]
+      ],
+      "all": [
+        [
+          "method",
+          "manual-7c98eaf8673a9121316c",
+          "beanfun-event-8315f5161ac8dfd68c07-method-3ea6f5723d757b05dbc3",
+          null
+        ]
+      ]
     },
     {
       "query": "",
@@ -4938,6 +4976,12 @@
       "status": "時間待確認",
       "type": "",
       "available": [
+        [
+          "method",
+          "manual-bdb89407d35fa88ba85f",
+          "manual-bdb89407d35fa88ba85f-method-6a37d08d72aca97d3d40",
+          null
+        ],
         [
           "activity",
           "agent-c206bf909997ea0c51d26569",
@@ -5204,6 +5248,12 @@
         ]
       ],
       "all": [
+        [
+          "method",
+          "manual-bdb89407d35fa88ba85f",
+          "manual-bdb89407d35fa88ba85f-method-6a37d08d72aca97d3d40",
+          null
+        ],
         [
           "activity",
           "agent-c206bf909997ea0c51d26569",
@@ -5518,6 +5568,66 @@
           null
         ],
         [
+          "method",
+          "agent-868f1d16cda82af98f9c7ddc",
+          "agent-868f1d16cda82af98f9c7ddc-3eea74dcc8b533",
+          null
+        ],
+        [
+          "method",
+          "agent-6e6281f58dc81eadc70fc854",
+          "agent-6e6281f58dc81eadc70fc854-929c346a786519",
+          null
+        ],
+        [
+          "method",
+          "agent-659c6e2f2f531b0c705d45ed",
+          "agent-659c6e2f2f531b0c705d45ed-4cd8d72ed3142a",
+          null
+        ],
+        [
+          "method",
+          "agent-6b124ae267d71979c0ddf6d5",
+          "agent-6b124ae267d71979c0ddf6d5-d778f1a01d995b",
+          null
+        ],
+        [
+          "method",
+          "agent-aee5618999ecf576f82469c7",
+          "agent-aee5618999ecf576f82469c7-2dc5568f7758f9",
+          null
+        ],
+        [
+          "method",
+          "agent-3eff4203f786fccf025414a8",
+          "agent-3eff4203f786fccf025414a8-512396a8d8458f",
+          null
+        ],
+        [
+          "method",
+          "agent-08d0dee94b5ede5ec4e5e3c5",
+          "agent-08d0dee94b5ede5ec4e5e3c5-224f4a7311ed52",
+          null
+        ],
+        [
+          "method",
+          "agent-c58d6e534ec1b95ea6deb92d",
+          "agent-c58d6e534ec1b95ea6deb92d-9f7f8c7fe6e568",
+          null
+        ],
+        [
+          "method",
+          "agent-e41e6d8a73d8be72cee52285",
+          "agent-e41e6d8a73d8be72cee52285-bfc1311e6a5585",
+          null
+        ],
+        [
+          "method",
+          "agent-f2ebfca918373ea69e66a172",
+          "agent-f2ebfca918373ea69e66a172-2df785567350b1",
+          null
+        ],
+        [
           "activity",
           "beanfun-event-c1d76032d18ca381e0fe",
           null,
@@ -5569,6 +5679,24 @@
           "activity",
           "beanfun-event-0af3dcb9b7fce17a6498",
           null,
+          null
+        ],
+        [
+          "method",
+          "agent-bf0801049a086a62cf6a4122",
+          "agent-bf0801049a086a62cf6a4122-2b7aeb11342c16",
+          null
+        ],
+        [
+          "method",
+          "agent-ca637c5386c81a2c06419dd1",
+          "agent-ca637c5386c81a2c06419dd1-4cd8d72ed3142a",
+          null
+        ],
+        [
+          "method",
+          "agent-c6243ba945c4124ab2da6e35",
+          "agent-c6243ba945c4124ab2da6e35-5f6117291b8e9c",
           null
         ]
       ],
@@ -5616,6 +5744,66 @@
           null
         ],
         [
+          "method",
+          "agent-868f1d16cda82af98f9c7ddc",
+          "agent-868f1d16cda82af98f9c7ddc-3eea74dcc8b533",
+          null
+        ],
+        [
+          "method",
+          "agent-6e6281f58dc81eadc70fc854",
+          "agent-6e6281f58dc81eadc70fc854-929c346a786519",
+          null
+        ],
+        [
+          "method",
+          "agent-659c6e2f2f531b0c705d45ed",
+          "agent-659c6e2f2f531b0c705d45ed-4cd8d72ed3142a",
+          null
+        ],
+        [
+          "method",
+          "agent-6b124ae267d71979c0ddf6d5",
+          "agent-6b124ae267d71979c0ddf6d5-d778f1a01d995b",
+          null
+        ],
+        [
+          "method",
+          "agent-aee5618999ecf576f82469c7",
+          "agent-aee5618999ecf576f82469c7-2dc5568f7758f9",
+          null
+        ],
+        [
+          "method",
+          "agent-3eff4203f786fccf025414a8",
+          "agent-3eff4203f786fccf025414a8-512396a8d8458f",
+          null
+        ],
+        [
+          "method",
+          "agent-08d0dee94b5ede5ec4e5e3c5",
+          "agent-08d0dee94b5ede5ec4e5e3c5-224f4a7311ed52",
+          null
+        ],
+        [
+          "method",
+          "agent-c58d6e534ec1b95ea6deb92d",
+          "agent-c58d6e534ec1b95ea6deb92d-9f7f8c7fe6e568",
+          null
+        ],
+        [
+          "method",
+          "agent-e41e6d8a73d8be72cee52285",
+          "agent-e41e6d8a73d8be72cee52285-bfc1311e6a5585",
+          null
+        ],
+        [
+          "method",
+          "agent-f2ebfca918373ea69e66a172",
+          "agent-f2ebfca918373ea69e66a172-2df785567350b1",
+          null
+        ],
+        [
           "activity",
           "beanfun-event-c1d76032d18ca381e0fe",
           null,
@@ -5667,6 +5855,24 @@
           "activity",
           "beanfun-event-0af3dcb9b7fce17a6498",
           null,
+          null
+        ],
+        [
+          "method",
+          "agent-bf0801049a086a62cf6a4122",
+          "agent-bf0801049a086a62cf6a4122-2b7aeb11342c16",
+          null
+        ],
+        [
+          "method",
+          "agent-ca637c5386c81a2c06419dd1",
+          "agent-ca637c5386c81a2c06419dd1-4cd8d72ed3142a",
+          null
+        ],
+        [
+          "method",
+          "agent-c6243ba945c4124ab2da6e35",
+          "agent-c6243ba945c4124ab2da6e35-5f6117291b8e9c",
           null
         ]
       ]

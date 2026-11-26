@@ -174,6 +174,17 @@ def search_catalog(
         return result
 
     for activity in activities:
+        if status and not query and not reward_type and not watched:
+            candidate = entry(activity)
+            if candidate["state"] == status:
+                candidates.append(candidate)
+            else:
+                candidates.extend(
+                    row
+                    for method in current_methods[activity["id"]]
+                    if (row := entry(activity, method))["state"] == status
+                )
+            continue
         activity_matches = needle in normalize_search(activity["title"])
         if not reward_type and activity_matches:
             candidate = entry(activity)

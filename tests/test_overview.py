@@ -461,6 +461,15 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                     assert all(row["state"] == status for row in expected)
                 html = BeautifulSoup(client.get("/", params=params).text, "html.parser")
                 links = html.select("a.activity-row")
+                if view is None:
+                    # Status-only results can include methods, which use the
+                    # existing result cards rather than the activity overview.
+                    assert status and any(r["kind"] == "method" for r in expected)
+                    assert not links
+                    assert [a["href"] for a in html.select("a.result-card")] == [
+                        r["url"] for r in expected
+                    ]
+                    continue
                 assert {a["data-activity-id"] for a in links} == {
                     r["activity_id"] for g in view["groups"] for r in g["children"]
                 }
