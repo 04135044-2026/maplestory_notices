@@ -94,7 +94,7 @@
       @media (max-width: 900px) {
         .split-layout { display: flex; flex-direction: column; }
         .split-sidebar { order: -1; position: static; max-height: none; width: 100%; }
-        .split-blocks { width: 100%; }
+        .split-blocks { width: 100%; max-height: none; overflow-y: visible; scrollbar-gutter: auto; }
         .manage-layout:has(> .method-evidence[open]) { grid-template-columns: minmax(0, 1fr); }
         .manage-layout > .method-evidence[open] { grid-column: 1; grid-row: auto; position: static; max-height: none; overflow: visible; }
         .manage-layout:has(> .method-evidence[open]) > .manage-fields { grid-column: 1; grid-row: auto; }

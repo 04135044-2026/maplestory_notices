@@ -5,7 +5,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../app/static/split.js', import.meta.url), 'utf8');
-function harness(own = ['B2'], shared = ['B1'], unmapped = [], hints = {}) {
+function harness(own = ['B2'], shared = ['B1'], unmapped = [], hints = {}, narrow = false) {
   const element = () => ({textContent:'', addEventListener(event, fn) { this[event] = fn; }});
   const count = element(), label = element(), clear = element();
   const list = {children:[], replaceChildren(...items) {this.children = items;}};
@@ -19,10 +19,12 @@ function harness(own = ['B2'], shared = ['B1'], unmapped = [], hints = {}) {
     {id:'other-method',parent:'activity',title:'Other',own:['B1'],shared:[]},
     {id:'empty-method',parent:'activity',title:'Empty',own:[],shared:[]}];
   const data = {textContent:JSON.stringify(methods)};
+  const pageScrolls = [];
   const blockElements = Object.fromEntries(['B1','B2','B3'].map((id,index) => {
     const classes = new Set();
     return [id,{classList:{add:name=>classes.add(name),remove:name=>classes.delete(name),contains:name=>classes.has(name)},
-      getBoundingClientRect:()=>({top:100 + index * 200})}];
+      getBoundingClientRect:()=>({top:100 + index * 200}),
+      scrollIntoView:options=>pageScrolls.push({id,options})}];
   }));
   const scrolls = [];
   const blocks = {scrollTop:50,getBoundingClientRect:()=>({top:100}),scrollTo:options=>scrolls.push(options)};
@@ -34,10 +36,11 @@ function harness(own = ['B2'], shared = ['B1'], unmapped = [], hints = {}) {
     querySelectorAll: selector => selector === '.split-edit' ? [link] : checks,
   };
   vm.runInNewContext(source,{document,
+    window:{matchMedia(query) {assert.equal(query,'(max-width: 900px)'); return {matches:narrow};}},
     setTimeout(fn,delay) {timers.set(++timerID,{fn,delay}); return timerID;},
     clearTimeout(id) {timers.delete(id);},
   });
-  return {form,checks,link,count,label,clear,warning,list,summary,sharedOnly,blockElements,scrolls,timers};
+  return {form,checks,link,count,label,clear,warning,list,summary,sharedOnly,blockElements,scrolls,timers,pageScrolls};
 }
 
 test('edit preselects method blocks, retains identity and counts both roles', () => {
@@ -74,19 +77,41 @@ test('stale-source edit receives no old selections', () => {
   assert.equal(h.timers.size,0);
 });
 
-test('edit scrolls only the left panel to the first checked block and highlights for one second', () => {
+test('desktop edit prioritizes method content over earlier shared blocks and highlights for one second', () => {
   const h = harness(['B2'], ['B1']);
   h.link.click({preventDefault(){}});
   assert.equal(h.scrolls.length,1);
-  assert.equal(h.scrolls[0].top,50);
+  assert.equal(h.scrolls[0].top,250);
   assert.equal(h.scrolls[0].behavior,'smooth');
   assert.equal(h.form.elements.method.focusOptions.preventScroll,true);
-  assert.equal(h.blockElements.B1.classList.contains('split-highlight'),true);
-  assert.equal(h.blockElements.B2.classList.contains('split-highlight'),false);
+  assert.equal(h.pageScrolls.length,0);
+  assert.equal(h.blockElements.B2.classList.contains('split-highlight'),true);
+  assert.equal(h.blockElements.B1.classList.contains('split-highlight'),false);
   const timer = [...h.timers.values()][0];
   assert.equal(timer.delay,1000);
   timer.fn();
-  assert.equal(h.blockElements.B1.classList.contains('split-highlight'),false);
+  assert.equal(h.blockElements.B2.classList.contains('split-highlight'),false);
+});
+
+test('desktop edit without method content falls back to the first shared block in page order', () => {
+  const h = harness([], ['B3','B1']);
+  h.link.click({preventDefault(){}});
+  assert.equal(h.scrolls[0].top,50);
+  assert.equal(h.blockElements.B1.classList.contains('split-highlight'),true);
+  assert.equal(h.pageScrolls.length,0);
+});
+
+for (const own of [['B3','B2'], []]) test(`narrow screen uses page scrolling with own-first selection: ${own}`, () => {
+  const h = harness(own, ['B3','B1'], [], {}, true);
+  h.link.click({preventDefault(){}});
+  const target = own.length ? 'B2' : 'B1';
+  assert.equal(h.scrolls.length,0);
+  assert.equal(h.pageScrolls.length,1);
+  assert.equal(h.pageScrolls[0].id,target);
+  assert.equal(h.pageScrolls[0].options.block,'start');
+  assert.equal(h.pageScrolls[0].options.behavior,'smooth');
+  assert.equal(h.blockElements[target].classList.contains('split-highlight'),true);
+  assert.equal(h.form.elements.method.focusOptions.preventScroll,true);
 });
 
 test('switching edit removes the old highlight and cancels its timer', () => {

@@ -11,13 +11,18 @@
     if (highlightTimer !== undefined) clearTimeout(highlightTimer);
     if (highlighted) highlighted.classList.remove("split-highlight");
     highlighted = undefined;
-    const first = checks.find(c => c.checked);
+    const first = checks.find(c => c.checked && c.name === "own")
+      ?? checks.find(c => c.checked && c.name === "shared");
     if (!first) return;
     const block = document.getElementById(first.value);
-    blocks.scrollTo({
-      top: blocks.scrollTop + block.getBoundingClientRect().top - blocks.getBoundingClientRect().top,
-      behavior: "smooth",
-    });
+    if (window.matchMedia("(max-width: 900px)").matches) {
+      block.scrollIntoView({behavior: "smooth", block: "start"});
+    } else {
+      blocks.scrollTo({
+        top: blocks.scrollTop + block.getBoundingClientRect().top - blocks.getBoundingClientRect().top,
+        behavior: "smooth",
+      });
+    }
     highlighted = block;
     block.classList.add("split-highlight");
     highlightTimer = setTimeout(() => {

@@ -22,6 +22,42 @@ from app.split_projection import current_rows
 
 
 @pytest.mark.database
+@pytest.mark.parametrize(
+    "nid", ["04d953778ec882e728f63a6b", "718f1389679bbf00245aebc0"]
+)
+def test_primary_and_challenger_anchors_prioritize_method_content(web, nid):
+    client, conn, _, _, _ = web
+    sid = current_rows(conn, nid)[0]["snapshot_id"]
+    conn.execute(
+        m.notice_registry.insert().values(
+            notice_id=nid,
+            snapshot_id=sid,
+            checked_at=FIXED_NOW,
+            attempts=1,
+            result={"outcome": "split", "activities": [], "matches": []},
+        )
+    )
+    view = split_view(conn, nid)
+    page = BeautifulSoup(client.get(f"/discover/{nid}/split").text, "html.parser")
+    assert len(view["editor_data"]) == 14
+    anchors = []
+    for editor in view["editor_data"]:
+        role = "own" if editor["own"] else "shared"
+        selected = set(editor[role])
+        boxes = [
+            c for c in page.select(f'input[name="{role}"]') if c["value"] in selected
+        ]
+        href = page.select_one(f'a[data-method="{editor["id"]}"]')["href"]
+        anchor = urlsplit(href).fragment
+        assert boxes and anchor == boxes[0]["value"]
+        anchors.append(anchor)
+    assert set(anchors) != {"B2"}
+    assert any(
+        e["own"] and view["edit_anchors"][e["id"]] != "B2" for e in view["editor_data"]
+    )
+
+
+@pytest.mark.database
 def test_primary_block_roles_checkbox_labels_and_edit_anchors(web):
     client, conn, _, _, _ = web
     nid = "04d953778ec882e728f63a6b"
@@ -56,7 +92,7 @@ def test_primary_block_roles_checkbox_labels_and_edit_anchors(web):
     for editor in participate:
         assert f"參與方式（{parents[editor['parent']]}）" in usage["shared"]
     for editor in view["editor_data"]:
-        selected = set(editor["own"] + editor["shared"])
+        selected = set(editor["own"] or editor["shared"])
         first = next(
             (b["id"] for b in view["document"]["blocks"] if b["id"] in selected), ""
         )

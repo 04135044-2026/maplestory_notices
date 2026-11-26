@@ -223,7 +223,7 @@ def split_view(connection, nid, *, method="", version="", form=None):
             (
                 block["id"]
                 for block in document["blocks"]
-                if block["id"] in child["own"] or block["id"] in child["shared"]
+                if block["id"] in (child["own"] or child["shared"])
             ),
             "",
         )
