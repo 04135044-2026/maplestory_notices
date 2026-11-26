@@ -10,6 +10,7 @@ from app import models as m
 from app.discovery import OUTCOMES, published_date, run_import
 from app.node_backup.html import OFFICIAL, fingerprint
 from app.notice_list import collect_announcements
+from app.notice_rules import pin_rules
 from app.official_http import announcement_url
 from app.source_tracking import database_tracking
 
@@ -115,6 +116,7 @@ def enqueue(connection, candidates, tracking, run_id, now):
                 },
             )
         )
+        pin_rules(connection, [nid], "v1")
         values = {
             "notice_id": nid,
             "run_id": run_id,
@@ -368,6 +370,56 @@ def discovery_view(connection, kind="version", page=1):
         .where(m.split_versions.c.notice_id == m.notices.c.id)
         .exists()
         .label("has_manual_split"),
+        select(func.count(m.activities.c.id))
+        .select_from(
+            m.activities.join(
+                m.activity_versions,
+                (m.activity_versions.c.activity_id == m.activities.c.id)
+                & (m.activity_versions.c.snapshot_id == m.activities.c.snapshot_id)
+                & (
+                    m.activity_versions.c.source_fingerprint
+                    == m.activities.c.source_fingerprint
+                )
+                & (
+                    m.activity_versions.c.result_fingerprint
+                    == m.activities.c.result_fingerprint
+                ),
+            )
+        )
+        .where(
+            m.activities.c.notice_id == m.notices.c.id,
+            m.activity_versions.c.payload["method_ids"] != [],
+        )
+        .correlate(m.notices)
+        .scalar_subquery()
+        .label("activity_count"),
+        select(
+            func.coalesce(
+                func.sum(
+                    func.jsonb_array_length(m.activity_versions.c.payload["method_ids"])
+                ),
+                0,
+            )
+        )
+        .select_from(
+            m.activities.join(
+                m.activity_versions,
+                (m.activity_versions.c.activity_id == m.activities.c.id)
+                & (m.activity_versions.c.snapshot_id == m.activities.c.snapshot_id)
+                & (
+                    m.activity_versions.c.source_fingerprint
+                    == m.activities.c.source_fingerprint
+                )
+                & (
+                    m.activity_versions.c.result_fingerprint
+                    == m.activities.c.result_fingerprint
+                ),
+            )
+        )
+        .where(m.activities.c.notice_id == m.notices.c.id)
+        .correlate(m.notices)
+        .scalar_subquery()
+        .label("method_count"),
     ).select_from(source)
     if kind != "all":
         query = query.where(m.notices.c.kind == kind)

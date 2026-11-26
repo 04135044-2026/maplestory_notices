@@ -26,6 +26,15 @@ notices = sa.Table(
     sa.Column("kind", sa.Text, nullable=False),
 )
 
+notice_rule_versions = sa.Table(
+    "notice_rule_versions",
+    metadata,
+    identifier("notice_id", primary_key=True),
+    sa.Column("rule_version", sa.Text, nullable=False),
+    sa.ForeignKeyConstraint(["notice_id"], ["notices.id"]),
+    sa.CheckConstraint("rule_version IN ('node', 'v1')", name="known_rule_version"),
+)
+
 source_snapshots = sa.Table(
     "source_snapshots",
     metadata,

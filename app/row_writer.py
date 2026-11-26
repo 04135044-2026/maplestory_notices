@@ -4,6 +4,7 @@ from sqlalchemy import case, func
 from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
+from app.notice_rules import pin_rules
 
 
 def write_rows(connection, rows):
@@ -14,6 +15,7 @@ def write_rows(connection, rows):
             "correction_versions",
             "split_versions",
             "watch_sources",
+            "notice_rule_versions",
         )
     ):
         raise ValueError("Source row writes cannot include personal data")
@@ -101,3 +103,7 @@ def write_rows(connection, rows):
             else:
                 statement = statement.on_conflict_do_nothing()
             connection.execute(statement)
+            if table.name == "notices":
+                pin_rules(
+                    connection, [r["id"] for r in values[start : start + 100]], "node"
+                )

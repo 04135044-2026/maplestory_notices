@@ -25,7 +25,16 @@ def editor_methods(notice, html, items, *, stale=False):
     soup, blocks = review_blocks(html)
     available = {block["id"] for _, block in blocks}
     mapping = {}
-    if notice["url"] == OFFICIAL and not stale:
+    if (
+        notice["url"] == OFFICIAL
+        and not stale
+        and any(
+            bid.startswith("P")
+            for a in items
+            for child in a["methods"]
+            for bid in child["sourceIds"] + child.get("sharedSourceIds", [])
+        )
+    ):
         source_nodes = {}
         primary_catalog(html, soup=soup, source_nodes=source_nodes)
         by_node = {id(node): block["id"] for node, block in blocks}

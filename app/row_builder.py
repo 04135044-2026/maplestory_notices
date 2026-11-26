@@ -142,6 +142,7 @@ def build_rows(
             "method_versions",
             "imported_split_reviews",
             "watch_sources",
+            "notice_rule_versions",
         }
     }
     rejected = []

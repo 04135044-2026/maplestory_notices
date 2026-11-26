@@ -18,12 +18,20 @@ from app.corrections import append_version
 from app.import_node import import_backup
 from app.manual_splits import split_view
 from app.node_backup.html import fingerprint
+from app.notice_rules import pin_rules
 
 
 @pytest.fixture
 def split_web(web, monkeypatch):
     client, connection, backup, fake, app = web
     monkeypatch.setattr(connection, "commit", lambda: None)
+    # These legacy regression scenarios predate rule versioning. Preserve their
+    # Node baseline; new-generation personal splits have separate coverage.
+    nid = fingerprint(URL)[:24]
+    connection.execute(
+        m.notices.insert().values(id=nid, url=URL, title="Source", kind="version")
+    )
+    pin_rules(connection, [nid], "node")
     fake.responses = [
         reply(
             '<article class="bulletin_main"><h1>Source</h1>'
@@ -31,7 +39,6 @@ def split_web(web, monkeypatch):
         )
     ]
     assert post(client).status_code == 303
-    nid = fingerprint(URL)[:24]
     assert "人工拆分" in client.get("/discover/" + nid).text
     return client, connection, backup, fake, app, nid
 

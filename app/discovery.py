@@ -11,12 +11,12 @@ from sqlalchemy import case, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
-from app.node_backup.catalog import split_event
-from app.node_backup.html import DATE, OFFICIAL, fingerprint, review_blocks
-from app.node_backup.primary import primary_catalog
+from app.node_backup.html import fingerprint, review_blocks
+from app.notice_rules import pin_rules
 from app.official_http import OfficialFormatError, OfficialHTTPError, fetch_announcement
 from app.row_builder import build_rows
 from app.row_writer import write_rows
+from app.rule_splitting import split_notice
 
 logger = logging.getLogger(__name__)
 CHANGE = re.compile("延期|延長|提前|更正|勘誤|調整|補償|異常|修復|修正|問題|取消|暫停")
@@ -64,7 +64,7 @@ def published_date(value):
         return None
 
 
-def prepare_notice(url, detail, checked_at, snapshot_name=None):
+def prepare_notice(url, detail, checked_at, snapshot_name=None, *, rule_version="node"):
     nid = fingerprint(url)[:24]
     title, html = detail["title"], detail["html"]
     kind = classification(url, title)
@@ -72,19 +72,7 @@ def prepare_notice(url, detail, checked_at, snapshot_name=None):
     notice = {"id": nid, "url": url, "title": title, "kind": kind}
     if not review_blocks(html)[1]:
         raise OfficialFormatError("官方來源缺少可核對的內容。")
-    if url == OFFICIAL:
-        items = primary_catalog(html)
-        for item in items:
-            item["local"] = [
-                s for s in item["sources"] if s.get("scope") == "活動共用條件與說明"
-            ]
-            item["date"] = next(
-                (s for s in item["local"] if DATE.search(s["text"])), None
-            )
-    elif kind == "version" and urlsplit(url).hostname != "maplestory.beanfun.com":
-        items = split_event(html, notice)
-    else:
-        items = []
+    items = split_notice(notice, html, rule_version, allow_bulletin=False)
     for item in items:
         item["discoverySnapshot"] = name
     rows, _ = build_rows(
@@ -190,10 +178,18 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
     nid = fingerprint(url)[:24]
     old = (
         connection.execute(
-            select(m.notices.c.title, m.notices.c.kind, m.notice_registry)
+            select(
+                m.notices.c.title,
+                m.notices.c.kind,
+                m.notice_registry,
+                m.notice_rule_versions.c.rule_version,
+            )
             .select_from(
                 m.notices.outerjoin(
                     m.notice_registry, m.notices.c.id == m.notice_registry.c.notice_id
+                ).outerjoin(
+                    m.notice_rule_versions,
+                    m.notices.c.id == m.notice_rule_versions.c.notice_id,
                 )
             )
             .where(m.notices.c.id == nid)
@@ -229,6 +225,10 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
             set_={"url": url, "title": title, "kind": kind},
         )
     )
+    rule_version = (old["rule_version"] or "node") if old else "v1"
+    pin_rules(connection, [nid], rule_version)
+    if not error:
+        prepared = prepare_notice(url, detail, checked_at, rule_version=rule_version)
     activities = current_activities(connection) if not error else None
     matches = (
         related_matches(detail["html"], activities)
@@ -292,7 +292,13 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
                 and name
                 != next(iter(prepared[0]["source_snapshots"].values()))["filename"]
             ):
-                prepared = prepare_notice(url, detail, checked_at, snapshot_name=name)
+                prepared = prepare_notice(
+                    url,
+                    detail,
+                    checked_at,
+                    snapshot_name=name,
+                    rule_version=rule_version,
+                )
         sid = fingerprint([nid, name, sha])
         connection.execute(
             insert(m.source_snapshots)
@@ -463,7 +469,10 @@ def run_import(transactions, url, http, clock, candidate=None):
                 "title": candidate.get("title") or detail["title"],
                 "date": candidate.get("date") or detail.get("date"),
             }
-        prepared = prepare_notice(url, detail, checked_at)
+        # Pin the rule choice under the write lock before running any rules.
+        # Only source validation happens here, outside the write transaction.
+        if not review_blocks(detail["html"])[1]:
+            raise OfficialFormatError("官方來源缺少可核對的內容。")
     except Exception as cause:
         logger.exception("Official notice fetch/preparation failed")
         error = capture_failure(cause)
