@@ -94,6 +94,15 @@ def citation_pair(metrics):
     )
 
 
+def full_refusals(rows, level, prefix=""):
+    return sum(
+        not r.get("error")
+        and (r["response"].get("refused") is True or not r["response"].get("facts"))
+        for r in rows
+        if r["level"] == level and not r["answerable"] and r["id"].startswith(prefix)
+    )
+
+
 def recovery(root, current):
     replays = []
     for path in sorted(root.glob("*/recovery-history.jsonl")):
@@ -177,17 +186,36 @@ def report(root, node):
             "rejection_breakdown": rejection_breakdown(rows),
             "generation": attempts(rows),
             "recovery": recovery(root / provider, rows),
+            "full_refusals": {
+                "answer": full_refusals(rows, "answer"),
+                "pipeline": {
+                    p: full_refusals(rows, "pipeline", p) for p in ("q", "s", "h", "")
+                },
+            },
         }
     comparison["node"] = json.loads(node.read_text(encoding="utf-8"))["metrics"][
         "answer"
     ]
+    node_details = node.with_name("details.jsonl")
+    comparison["node_full_refusals"] = (
+        full_refusals(
+            [
+                json.loads(line)
+                for line in node_details.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ],
+            "answer",
+        )
+        if node_details.exists()
+        else None
+    )
     lines = [
         "# Issue 30: player QA evaluation",
         "",
         "## Single-activity answers",
         "",
         "| Provider | Pre-registered micro / macro | Corrected micro / macro | "
-        "Incomplete ratio | Traps /2 | Errors |",
+        "Incomplete ratio | Traps (full refusals) | Errors |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",
     ]
     for provider in ("gemini", "codex", "node"):
@@ -201,17 +229,24 @@ def report(root, node):
             if provider != "node"
             else "n/a (unchanged Node baseline)"
         )
+        full = (
+            comparison["node_full_refusals"]
+            if provider == "node"
+            else comparison[provider]["full_refusals"]["answer"]
+        )
         lines.append(
             f"| {provider} | {citation_pair(metrics)} | "
             f"{corrected_pair} | "
             f"{number(metrics['incomplete_ratio'])} | "
-            f"{metrics['correct_rejections']} | {metrics['errors']} |"
+            f"{metrics['correct_rejections']}/{metrics['unanswerable']} "
+            f"(full refusal {full if full is not None else 'n/a'}) | "
+            f"{metrics['errors']} |"
         )
     lines += [
         "",
         "## Complete pipeline",
         "",
-        "| Provider | Original /2 | Supplement /16 | QA /4 | Total /22 | "
+        "| Provider | Original traps | Supplement traps | QA traps | Total traps | "
         "Full refusal | Partial + incomplete | Pre-registered micro / macro | "
         "Corrected micro / macro | Errors |",
         "| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |",
@@ -221,13 +256,16 @@ def report(root, node):
         groups = metrics["trap_groups"]
         ids = metrics["false_rejection_ids"]
         split = comparison[provider]["rejection_breakdown"]
+        full = comparison[provider]["full_refusals"]["pipeline"]
         assert set(ids) == set(
             split["full_refusal_ids"] + split["partial_incomplete_ids"]
         )
         lines.append(
-            f"| {provider} | {groups['q']['rejected']} | "
-            f"{groups['s']['rejected']} | {groups['h']['rejected']} | "
-            f"{metrics['correct_rejections']} | {len(split['full_refusal_ids'])} | "
+            f"| {provider} | {groups['q']['rejected']}/2 (full refusal {full['q']}) | "
+            f"{groups['s']['rejected']}/16 (full refusal {full['s']}) | "
+            f"{groups['h']['rejected']}/4 (full refusal {full['h']}) | "
+            f"{metrics['correct_rejections']}/22 (full refusal {full['']}) | "
+            f"{len(split['full_refusal_ids'])} | "
             f"{len(split['partial_incomplete_ids'])} | "
             f"{citation_pair(metrics)} | "
             f"{citation_pair(comparison[provider]['corrected_metrics']['pipeline'])} | "

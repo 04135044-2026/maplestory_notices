@@ -81,6 +81,48 @@ def rows(path):
     return [json.loads(s) for s in path.read_text(encoding="utf-8").splitlines() if s]
 
 
+@pytest.mark.parametrize("failed_again", [False, True])
+def test_evaluator_timeout_replays_once_and_keeps_original(
+    tmp_path, runner, monkeypatch, failed_again
+):
+    args, calls, model = setup_run(
+        tmp_path, runner, monkeypatch, [answer() for _ in range(4)]
+    )
+    assert runner.evaluate(args) == 0
+    saved = rows(args.output / "details.jsonl")
+    saved[0].update(
+        response={},
+        error={"code": "TimeoutError", "message": "timed out"},
+        elapsed_seconds=4745,
+    )
+    original = saved[0].copy()
+    from eval.qa_recovery import replace_rows
+
+    replace_rows(args.output / "details.jsonl", saved)
+    model.outputs.extend(
+        [ModelError(503) for _ in range(3)] if failed_again else [answer()]
+    )
+    calls.clear()
+    args.resume = True
+    assert runner.evaluate(args) == int(failed_again)
+    assert calls == ["question-0"]
+    replay = next(r for r in rows(args.output / "details.jsonl") if r["id"] == "h0")
+    assert replay["recovery_round"] == replay["recovery_limit"] == 1
+    assert rows(args.output / "recovery-history.jsonl")[0]["previous"] == original
+    assert runner.evaluate(args) == int(failed_again) and calls == ["question-0"]
+
+
+def test_transport_retry_requires_no_response_and_no_generation_trace(tmp_path):
+    state = Recovery(tmp_path, [])
+    base = {"error": {"code": "URLError"}, "response": {}, "recovery_round": 0}
+    assert state.eligible(base)
+    assert not state.eligible({**base, "response": {"facts": []}})
+    assert not state.eligible(
+        {**base, "response": {"trace": {"generation_attempts": []}}}
+    )
+    assert not state.eligible({**base, "recovery_round": 1})
+
+
 def test_three_quota_questions_stop_without_details_and_resume_in_order(
     tmp_path, runner, monkeypatch
 ):

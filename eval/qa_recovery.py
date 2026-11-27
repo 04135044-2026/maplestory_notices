@@ -34,6 +34,13 @@ def attempts(row):
     return row.get("response", {}).get("trace", {}).get("generation_attempts", [])
 
 
+def evaluator_transport_failure(row):
+    return (row.get("error") or {}).get("code") in {
+        "TimeoutError",
+        "URLError",
+    } and not row.get("response")
+
+
 def service_failure(row):
     history = attempts(row)
     return (
@@ -117,7 +124,10 @@ class Recovery:
         )
 
     def eligible(self, row):
-        return service_failure(row) and row.get("recovery_round", 0) < 2
+        limit = row.get("recovery_limit", 1 if evaluator_transport_failure(row) else 2)
+        return (service_failure(row) or evaluator_transport_failure(row)) and row.get(
+            "recovery_round", 0
+        ) < limit
 
     def save(self):
         replace_rows(self.output / "details.jsonl", self.details)
@@ -156,6 +166,12 @@ class Recovery:
         self.details.append(row)
 
     def accept(self, row):
+        previous = self.previous((row["id"], row["mode"]))
+        if previous is not None:
+            if evaluator_transport_failure(previous):
+                row["recovery_limit"] = 1
+            elif "recovery_limit" in previous:
+                row["recovery_limit"] = previous["recovery_limit"]
         if quota_failure(row):
             old = self.previous((row["id"], row["mode"]))
             self.pending.append(row)

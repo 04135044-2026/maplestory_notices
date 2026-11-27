@@ -172,6 +172,13 @@ are not assumed to be service failures. No question text or gold is inspected.
 Replaced failures remain in `recovery-history.jsonl` with the original result
 and round number. Successful responses and terminal errors are in `details.jsonl`.
 
+Decision 5 (2026-11-27): 評估端造成的傳輸逾時或連線錯誤（系統沒有收到任何回應，也沒有生成 trace），視同沒有產出，可以補跑。
+This exception depends only on error type and absence of any response, never on
+the question or its score. Evaluator `TimeoutError` / `URLError` gets exactly one
+additional question attempt. Its original row remains in recovery-history;
+the one-replay limit persists even if the replay fails with a different error.
+Any received response, including malformed output, is excluded from this rule.
+
 **Paid-run recovery revision (qa-recovery-v2, fixed before the fresh run):**
 Three consecutive output-free service failures whose last attempted model has
 only 429 attempts stop the entire provider run, including across dataset

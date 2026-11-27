@@ -135,3 +135,20 @@ def test_complete_report_has_both_scores_and_rejection_categories(reporting, tmp
     assert markdown.count("Pre-registered micro / macro") == 2
     assert markdown.count("Corrected micro / macro") == 2
     assert "Full refusal | Partial + incomplete" in markdown
+    assert "22/22 (full refusal 22)" in markdown
+    assert result["gemini"]["full_refusals"]["pipeline"][""] == 22
+
+
+def test_full_refusals_exclude_partial_answers_and_errors(reporting):
+    records = [
+        question("h1", {"facts": [], "refused": True}, answerable=False),
+        question(
+            "h2",
+            {"facts": [{"block_ids": ["b"]}], "incomplete": True},
+            answerable=False,
+        ),
+        question("h3", {}, answerable=False, error={"code": "TimeoutError"}),
+        question("q1", {"facts": [], "refused": True}),
+    ]
+    assert reporting.full_refusals(records, "pipeline") == 1
+    assert reporting.full_refusals(records, "pipeline", "h") == 1
