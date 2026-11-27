@@ -18,8 +18,19 @@ class SearchRequest(BaseModel):
     mode: str
 
 
+class AnswerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(max_length=500)
+    activity_id: str
+
+
+class PipelineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(max_length=500)
+
+
 def create_adapter(
-    engine, embeddings, info, model_revision, composition, *, threshold=None
+    engine, embeddings, info, model_revision, composition, *, threshold=None, qa=None
 ):
     info = dict(info)
     if any(mode.startswith("hybrid:") for mode in info.get("modes", [info["mode"]])):
@@ -97,11 +108,37 @@ def create_adapter(
             },
         }
 
-    @app.post("/eval/answer")
+    def generate(request, activity_id=None):
+        if qa is None:
+            return JSONResponse(
+                {"error": {"code": "UNSUPPORTED_OPERATION"}}, status_code=501
+            )
+        from app.player_qa import GenerationFailed
+
+        try:
+            return qa.answer(request.question, activity_id)
+        except GenerationFailed as exc:
+            return JSONResponse(
+                {
+                    "error": {"code": "GENERATION_FAILED"},
+                    "trace": {"generation_attempts": exc.attempts},
+                },
+                status_code=502,
+            )
+
+    def answer(request: AnswerRequest):
+        return generate(request, request.activity_id)
+
+    def pipeline(request: PipelineRequest):
+        return generate(request)
+
     @app.post("/eval/organize")
     def unsupported():
         return JSONResponse(
             {"error": {"code": "UNSUPPORTED_OPERATION"}}, status_code=501
         )
+
+    app.post("/eval/answer")(unsupported if qa is None else answer)
+    app.post("/eval/pipeline")(unsupported if qa is None else pipeline)
 
     return app

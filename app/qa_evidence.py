@@ -1,0 +1,97 @@
+"""Current official blocks for activity or method question contexts."""
+
+import sqlalchemy as sa
+
+from app import models as m
+
+
+def evidence(connection, *, activity_id=None, methods=None):
+    current = sa.and_(
+        m.activities.c.id == m.activity_versions.c.activity_id,
+        m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id,
+        m.activities.c.source_fingerprint == m.activity_versions.c.source_fingerprint,
+        m.activities.c.result_fingerprint == m.activity_versions.c.result_fingerprint,
+    )
+    activities = (
+        connection.execute(
+            sa.select(
+                m.activities,
+                m.activity_versions.c.id.label("version_id"),
+                m.activity_versions.c.note_context,
+                m.activity_versions.c.payload,
+            ).join(m.activity_versions, current)
+        )
+        .mappings()
+        .all()
+    )
+    catalog = {r["id"]: dict(r) for r in activities}
+    titles = dict(
+        connection.execute(sa.select(m.methods.c.id, m.methods.c.title)).all()
+    )
+    selected = (
+        methods
+        if methods is not None
+        else [{"activity_id": activity_id, "method_id": None}]
+    )
+    blocks = (
+        connection.execute(
+            sa.select(
+                m.activity_blocks.c.activity_id,
+                m.activity_blocks.c.activity_version_id,
+                m.original_blocks,
+            ).select_from(
+                m.activity_blocks.join(
+                    m.original_blocks,
+                    m.activity_blocks.c.block_id == m.original_blocks.c.id,
+                )
+            )
+        )
+        .mappings()
+        .all()
+    )
+    links = connection.execute(sa.select(m.method_blocks)).mappings().all()
+    result = []
+    for target in selected:
+        aid, mid = target["activity_id"], target["method_id"]
+        activity = catalog.get(aid)
+        if activity is None or (
+            mid is not None and mid not in activity["payload"].get("method_ids", [])
+        ):
+            continue
+        # No summary or agent fallback text is ever promoted to official evidence.
+        if activity["needs_reanalysis"]:
+            continue
+        allowed = {
+            r["source_id"]
+            for r in links
+            if r["activity_id"] == aid
+            and r["method_id"] == mid
+            and r["activity_version_id"] == activity["version_id"]
+            and r["role"] in {"own", "shared"}
+        }
+        values = [
+            r
+            for r in blocks
+            if r["activity_id"] == aid
+            and r["activity_version_id"] == activity["version_id"]
+            and (activity_id is not None or r["source_id"] in allowed)
+        ]
+        order = (activity["note_context"] or {}).get("source_order", [])
+        values.sort(
+            key=lambda r: (
+                order.index(r["source_id"]) if r["source_id"] in order else len(order),
+                r["id"],
+            )
+        )
+        result.append(
+            {
+                "activity_id": aid,
+                "method_id": mid,
+                "activity_name": activity["title"],
+                "method_name": titles.get(mid),
+                "blocks": [
+                    {k: r[k] for k in ("id", "source_id", "text")} for r in values
+                ],
+            }
+        )
+    return result

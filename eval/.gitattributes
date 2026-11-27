@@ -1,3 +1,4 @@
 # Preserve frozen question files' exact bytes and SHA-256 on every platform.
 questions.jsonl -text
 questions-traps-supplement.jsonl -text
+questions-traps-qa.jsonl -text

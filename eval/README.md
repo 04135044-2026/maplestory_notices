@@ -158,6 +158,148 @@ Stop the Node adapter with Ctrl+C, or `DELETE /eval/session`. This removes only 
 
 The frozen `node-baseline-2026-11-23-final` result also retains an `implementation/` source archive matching its recorded implementation/scorer hashes. A subsequent change isolates raw organization-generation framing from player-question framing; it affects only the optional organization rerun path, which the baseline did not execute. The recorded baseline hashes identify the code actually used, not an unexecuted revision.
 
+## Issue 30: player answers and complete pipeline (evaluation only)
+
+**Recovery policy revised before the November 27 runs (qa-recovery-v1):**
+For Python player QA only, `GENERATION_FAILED` requests with no model output
+are retried for HTTP 429/503/504, timeouts, or connection failures, based solely
+on sanitized attempt traces. Each question gets at most two additional rounds,
+persisted across resumes. A malformed model reply, invalid citation, refusal,
+or incomplete answer remains scored and is never retried. The original Codex
+transport's 180-second 502 timeout is recognized from its recorded trace;
+new transport failures retain the sanitized connection error code. Other 502s
+are not assumed to be service failures. No question text or gold is inspected.
+Replaced failures remain in `recovery-history.jsonl` with the original result
+and round number. Successful responses and terminal errors are in `details.jsonl`.
+
+**Paid-run recovery revision (qa-recovery-v2, fixed before the fresh run):**
+Three consecutive output-free service failures whose last attempted model has
+only 429 attempts stop the entire provider run, including across dataset
+boundaries. Earlier models may have 503, 504 or other eligible service failures;
+primary 503 plus fallback 429 therefore counts. Any model output, including a
+malformed response, prevents quota classification. These attempts go to
+`quota-stops.jsonl` with UTC time, group, question IDs and attempt traces; they
+are absent from scored details and consume no recovery round. Up to two pending
+429 results are checkpointed in `quota-pending.jsonl` so an interrupted process
+can continue the stop decision. An isolated 429 consumes a round normally.
+`quota-tail.jsonl` also preserves a streak at a completed dataset boundary;
+restarting the process does not reset that streak. Pending responses take
+precedence over their older failed result when deciding which questions to skip.
+Resume after the provider's quota resets; do not rotate keys, change the model
+chain, or alter qa-v1. A stop leaves `integrity.json` marked incomplete.
+
+The old Gemini run (five output-free failures, no fallback) is archived in full
+as `gemini-aborted-<UTC timestamp>`; the new Gemini run starts afresh using
+`gemini-3.8-flash` with `gemini-3.6-flash` as fallback, both configured by the
+maintainer in `.env`. The interval is recorded in each manifest. If fallback
+answers dominate, results primarily describe 3.6-flash.
+
+After paid API access was enabled, the entire interrupted free-tier run (24
+fallback answers, no primary answers) is archived as
+`gemini-free-tier-<UTC timestamp>`. None of those answers enters the fresh paid
+83-question run. The model chain, qa-v1 prompt, fixed corpus and clock stay the
+same; the limiter reads the current interval from `.env`. All code and tests,
+including reporting, are frozen before the paid run begins; no mid-run upgrades.
+
+The existing Codex run is backed up in full before the recovery-policy upgrade.
+A private `recovery-upgrade.json` records the before/after implementation and
+runner hashes. Only the approved recovery runner, resume normalization, and
+sanitized trace fields change; prompt, evidence, retrieval, scoring rules,
+model, clock, frozen inputs and all existing details remain unchanged. Previous
+implementation archives and configurations remain in the backup. Subsequent
+`--resume` requires the exact upgraded identity again; there is no general
+override for changed configurations. New detail rows record their implementation
+hash explicitly. The original Node baseline and other evaluation modes retain
+their original no-retry policy.
+
+The pipeline uses name-first e5-small block retrieval without a distance cutoff.
+Only the first five distinct methods supply context: their current official own
+and shared blocks, in source order, activity/method names and the fixed clock.
+Activity-only hits do not become methods. Agent fallback text cannot be cited.
+Single-activity answers receive all current official activity blocks instead.
+The adapter validates model block IDs against the supplied canonical blocks and
+maps valid IDs to their stored source IDs; invalid IDs remain explicitly invalid,
+never guessed. No website endpoint or database migration is added.
+
+Frozen QA traps: `questions-traps-qa.jsonl` is a byte-identical copy of the approved
+four-question draft, SHA-256
+`2f496fbbbeaad8a1dcc20c1644d7e314b7260981e41f06780eba688e8e0f5c30`.
+The original 63-question and supplemental 16-question hashes remain unchanged.
+
+**Scoring rules fixed before model evaluation (qa-v1):** `--level answer` keeps
+the existing 25-question source-pair precision, incomplete ratio and rejection
+rules unchanged. New `--level pipeline` selects the 38 original search questions,
+the 16 supplemental search traps, or h001–h004 from their separate frozen files;
+only the question is sent to `POST /eval/pipeline`. Missing expected ID arrays in
+QA traps become empty scorer-side arrays; question file bytes are not rewritten.
+All 36 answerable pipeline questions contribute to macro citation precision,
+including zero for no citations. Micro sums correct/total distinct canonical
+`(activity_id, block_id)` citations over those questions. A citation is correct if
+its block belongs to an expected method or its canonical activity/source pair is
+expected. Repeated blocks cannot inflate precision; different method associations
+of the same shared block are grouped and any expected association suffices.
+Invalid block IDs count as incorrect citations. Precision measures provenance,
+not factual entailment. False rejection means incomplete, explicit refusal or
+empty facts on an answerable question. The same signals earn trap rejection only
+on successful requests. Errors never earn rejection credit. Trap counts split
+q054/q055, s*, h*. A wrong answer for diagnostics is an error, false rejection,
+zero correct citations or citation precision below one; record whether any
+expected method was in the retrieved five. This does not grade answer completeness.
+
+**Citation correction registered before the paid rerun:** the Python system now
+returns only citations of facts it actually supplies; refusals have none, and
+discarded facts contribute no public citations. The unchanged model citations,
+including invalid IDs, are retained in `trace.model_citations` for audit.
+`qa_report.py` reports two citation columns using the unchanged answer/pipeline
+scorers: pre-registered (the old full model citation list) and corrected (only
+blocks of supplied facts, empty on refusal). Codex's saved responses are corrected
+offline without rerunning generation or editing details. New Gemini responses
+already follow the corrected policy; their pre-registered column is reconstructed
+from the trace. Node's frozen baseline is displayed unchanged, with corrected
+shown as not applicable. This fixes the tested system, not the scoring rules,
+and changes no model output. Both micro and macro appear in each citation column.
+
+The existing false-rejection total is also split, on answerable pipeline questions
+with successful requests, into full refusal (explicit refusal or no supplied
+facts) and partial answer with incomplete=true (supplied facts, no refusal).
+Errors remain separate; both categories list their IDs. Their union is exactly
+the original false-rejection set. These categories do not grade factual entailment.
+
+Providers explicitly opt in via `python -m app.qa_eval --provider gemini|codex`.
+Install with `uv sync --locked --extra retrieval --extra qa`. Gemini reads only
+local `.env`: `GEMINI_API_KEY`, `GEMINI_MODEL`; optional comma-separated
+`GEMINI_FALLBACK_MODELS` and `QA_REQUEST_INTERVAL` (default 15 seconds between
+attempt starts). Never put credentials in command arguments or result files.
+Only actual model names/versions are recorded. Each 429/503/504 receives two retries
+before LangChain `with_fallbacks` tries configured models
+in order. Nontransient failures do not silently switch providers. Every attempt
+records sanitized status, duration, model and usage. Failed completed questions
+are retained by `--resume`, not selectively rerun. Codex is disabled unless
+explicitly selected; it uses the original Node ChatGPT-login transport and
+`gpt-6.1-sol`, wrapped as a custom LangChain ChatModel.
+
+The fresh paid run uses 30- and 60-second backoffs (previously 1 and 2 seconds).
+Numeric `retry_after` / `retry_delay` hints or numeric `Retry-After` headers can
+increase this delay, up to 120 seconds; malformed, negative or nonfinite hints
+fall back to the exponential delay. HTTP-date hints are not interpreted.
+Only the chosen numeric delay enters the trace, never headers or exception text.
+The QA runner's per-request HTTP timeout is 1800 seconds to accommodate retries
+through both models. The limiter independently preserves the `.env` interval.
+
+```powershell
+uv run --extra retrieval --extra qa python -m app.qa_eval --provider gemini --state eval/results/python-vector-28-final/state.json --output eval/results/python-qa-30/gemini
+uv run --extra retrieval --extra qa python -m app.qa_eval --provider codex --state eval/results/python-vector-28-final/state.json --output eval/results/python-qa-30/codex
+```
+
+Add `--resume` only to resume the same implementation, frozen files and provider
+configuration. Both commands reuse only the retained private maple_test cache,
+with read-only transactions, no rebuilding, generation tuning or gold in the
+server. `/eval/info` records the configuration; `/eval/answer` retains its v1
+question/activity contract; `/eval/pipeline` rejects activity/gold IDs. Structured
+facts contain text and block IDs, incomplete/refused flags and a reason. Private
+trace also records the provided blocks, retrieved five, top-one distance,
+prompt version, actual answering model and all attempts. Raw results stay ignored.
+
 ## HTTP contract, version 1
 
 Implement this contract on the future Python system to reuse the scorer:
