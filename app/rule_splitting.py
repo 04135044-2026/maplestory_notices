@@ -40,14 +40,14 @@ def split_notice(
         ):
             return split_event(html, notice)
         return []
-    if version != "v1":
+    if version not in {"v1", "v2"}:
         raise ValueError("Unsupported split rule version")
     if (
         notice["kind"] != "version"
         or urlsplit(notice["url"]).hostname == "maplestory.beanfun.com"
     ):
         return []
-    return split_initial(notice, html)
+    return split_initial(notice, html, horizontal=version == "v2")
 
 
 def heading(node, block):
@@ -95,11 +95,67 @@ def normalize_roles(items, owners):
     return items
 
 
-def split_initial(notice, html):
+SECTION_DATE = re.compile(r"^活動(?:日期|時間|期間)")
+
+
+def section_has_date(part):
+    return any(SECTION_DATE.search(b["text"]) for b in part["blocks"])
+
+
+def horizontal_groups(sections, title):
+    """Use separators as boundaries while preserving the initial heading test."""
+    if not any(section_has_date(part) for part in sections):
+        return [{"title": title, "parts": list(sections)}]
+    groups, current, segment = [], None, None
+    for part in sections:
+        independent = any(DATE.search(b["text"]) for b in part["blocks"]) and any(
+            ELIGIBILITY.search(b["text"]) for b in part["blocks"]
+        )
+        boundary = part["segment"] != segment
+        dated_child = (
+            current is not None
+            and not boundary
+            and not section_has_date(current["parts"][0])
+            and section_has_date(part)
+        )
+        if (
+            current is None
+            or boundary
+            and (part["major"] or independent)
+            or dated_child
+        ):
+            current = {
+                "title": part["title"]
+                if part["major"] or independent or dated_child
+                else title,
+                "parts": [],
+            }
+            groups.append(current)
+        current["parts"].append(part)
+        segment = part["segment"]
+    return groups
+
+
+def group_has_content(group):
+    return any(
+        b["images"] or b["id"] != part.get("heading_id") and b["text"].strip()
+        for part in group["parts"]
+        for b in part["blocks"]
+    )
+
+
+def split_initial(notice, html, *, horizontal=False):
     soup, pairs = review_blocks(html)
     root = soup.select_one(".content, .bulletin_main")
     if root is None:
         return []
+    horizontal = horizontal and root.find("hr") is not None
+    segments, number = {}, 0
+    if horizontal:
+        for node in root.descendants:
+            if getattr(node, "name", None) == "hr":
+                number += 1
+            segments[id(node)] = number
     title = event_title(soup) or clean(notice["title"]).strip("【】")
     shared, intro, sections = [], [], []
     section = None
@@ -125,6 +181,8 @@ def split_initial(notice, html):
             continue
         found = heading(node, block)
         if found:
+            if horizontal:
+                found.update(segment=segments[id(node)], heading_id=block["id"])
             sections.append(found)
             section = found
         elif section is None:
@@ -143,6 +201,8 @@ def split_initial(notice, html):
     shared += [{**b, "scope": "版本共用條件與說明"} for b in intro_conditions]
     if not named_sections and intro_content:
         sections = [{"title": title, "major": True, "blocks": intro_content}]
+        if horizontal:
+            sections[0]["segment"] = 0
     # Standalone notes in general server settings apply across the announcement;
     # named tasks, reward tables and their own caveats retain section ownership.
     for part in sections:
@@ -152,7 +212,7 @@ def split_initial(notice, html):
             shared += [{**b, "scope": "版本共用條件與說明"} for b in general]
             part["blocks"] = [b for b in part["blocks"] if b["id"] not in ids]
     groups, current = [], None
-    for part in sections:
+    for part in [] if horizontal else sections:
         independent = any(DATE.search(b["text"]) for b in part["blocks"]) and any(
             ELIGIBILITY.search(b["text"]) for b in part["blocks"]
         )
@@ -163,6 +223,8 @@ def split_initial(notice, html):
             }
             groups.append(current)
         current["parts"].append(part)
+    if horizontal:
+        groups = horizontal_groups(sections, title)
     # Add the main method after grouping so named activity IDs and boundaries
     # remain unchanged. Empty introductions never create an empty method.
     if named_sections and intro_content:
@@ -171,6 +233,8 @@ def split_initial(notice, html):
             groups[0]["parts"].insert(0, main)
         else:
             groups.insert(0, {"title": title, "parts": [main]})
+    if horizontal:
+        groups = [group for group in groups if group_has_content(group)]
     result, owners = [], {}
     for group in groups:
         aid = "beanfun-event-" + digest(notice["url"] + "\n" + group["title"])
@@ -197,6 +261,12 @@ def split_initial(notice, html):
                 "sharedSourceIds": [b["id"] for b in shared],
                 "images": unique(u for b in own for u in b["images"]),
             }
+            if horizontal:
+                period = next(
+                    (b for b in own if b["text"].startswith("活動期間")), None
+                )
+                if period:
+                    methods[mid]["dateSourceId"] = period["id"]
         if not methods:
             continue
         blocks = list(sources.values())
