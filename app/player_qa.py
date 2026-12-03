@@ -115,11 +115,11 @@ class Generator:
         self.limiter = limiter or RateLimiter()
         self.sleep, self.retries = sleep, retries
 
-    def generate(self, messages):
+    def generate(self, messages, *, schema=Answer):
         attempts = []
 
         def wrapper(provider, name, model, fallback):
-            structured = model.with_structured_output(Answer, include_raw=True)
+            structured = model.with_structured_output(schema, include_raw=True)
 
             def invoke(value):
                 for retry in range(self.retries + 1):
@@ -147,7 +147,7 @@ class Generator:
                         )
                         if output.get("parsing_error") or output.get("parsed") is None:
                             raise ValueError("Invalid structured output")
-                        answer = Answer.model_validate(output["parsed"])
+                        answer = schema.model_validate(output["parsed"])
                         return answer, attempt["actual_model"]
                     except Exception as exc:
                         status = http_status(exc)

@@ -335,4 +335,147 @@ An unanswerable answer question earns rejection credit only for `incomplete: tru
 
 ## Organization evaluation
 
+### Issue 32: org-v1 (registered before the formal run)
+
+**Mid-run policy amendment, approved by the maintainer after the HTTP 402 stop
+(org-402-v1):** This was added during execution, not pre-registered before the
+original calls. Only a failed HTTP 402 attempt with absolutely no model output
+is a payment/quota pause. Any output, including malformed output, keeps the
+original scoring/recovery rules. On the first output-free 402, do not retry or
+switch to a fallback; immediately stop the entire run. Generator already treats
+402 as nontransient, and the organization-only recovery layer archives it as a
+pause instead of a scored failure. Resume only after the maintainer confirms
+the service balance is fixed (confirmation received for this interruption).
+
+The original four 402 rows are preserved verbatim as row objects in four
+append-only quota-stops.jsonl events and count as four quota stops. They return
+to pending without consuming a recovery round. Future output-free 402 events
+are appended and fsynced; prior quota records are never overwritten. The 115
+successful methods and one received-but-unparseable output remain unchanged and
+are never rerun. Models, org-v1, org-input-v2, sources and sampling seed 32 stay
+unchanged. All original attempts also remain in attempts.jsonl.
+
+There is no general changed-code resume override. A one-time upgrade validates
+the exact interrupted identity
+`c6e49fb88b368f869c38d4097fd892d51856a0a5d3c11104156d471fc1700049`,
+all non-implementation settings, and changes only organization_eval.py,
+organization_recovery.py and this README. The concrete before/after file hashes,
+source diff, original state/HTTP configuration/details, new implementation
+archive and retained-result hashes are recorded under recovery-402-upgrade/.
+Only the implementation identity field in the HTTP resume configuration changes;
+normal --resume still rejects every other configuration mismatch. This amendment
+does not change the QA runner's existing recovery policy or any quality score.
+
+**Input correction, registered before the replacement run (org-input-v2):**
+A code audit during the first run found that review blocks store images as an
+images array, while their database kind can still be text. Merely forwarding kind
+therefore omitted explicit image locations on 178 source blocks. The first run
+is retained as python-organization-32-input-v1-missing-image-markers and excluded
+in full from the formal comparison. The replacement run adds image_positions
+(one-based positions within the cited parent block) for every supplied block,
+and labels image-only blocks as image. It sends no image URLs or image content.
+No prompt or scoring rule changes: org-v1 remains byte-identical. This correction
+comes from inspecting input construction and source metadata, not model quality.
+All 17 notices are run afresh; no successful outputs from the old input are reused.
+
+Run from the repository root:
+
+```powershell
+uv run --extra qa python -m app.organization_eval --output eval/results/python-organization-32
+# Continue only the identical implementation, prompt, models and interval:
+uv run --extra qa python -m app.organization_eval --output eval/results/python-organization-32 --resume
+```
+
+This command verifies the original question and expanded snapshot hashes above,
+the issue08 manifest (`89b0a952f2be752440f9e95e1ebd4e7d65b97848222b7422ad616d3c045bc965`)
+and calls (`e266c03603f9da184241e7e91a98359808cdd29d3a4a92b885649084ad03622e`).
+It selects exactly the manifest's 17 version imports, retaining each source ID,
+snapshot filename and HTML SHA-256 in `state.json`. No frozen file is rewritten.
+It creates a random private schema in maple_test using existing migrations,
+re-splits these sources with initial rule `v1` (ignoring saved agent structure),
+and persists source/split rows only there. Generation never writes summaries to
+maple_py or serves the website. The schema is retained for reproducibility.
+Personal corrections and watches are counted using read-only maple_py transactions;
+no migrations run against maple_py. Active latest corrections are counted per
+activity/method/field, and saved watches per identity, for agent activities in
+these same 17 notices. They would lose their old identities under rule splitting.
+
+`app.organization.PROMPT` is org-v1, written from the issue/spec only and frozen
+before formal calls; no prompt tuning uses the evaluation notices. There were no
+earlier prompt versions or development model calls on these 17 notices.
+The manifest pins prompt and implementation hashes, model chain and interval.
+Each request contains one method's own/shared current official blocks in source
+order, following qa_evidence, plus notice/activity/method names. Textual tables
+are included and citeable; images provide their block position only. Compared
+with Node, input splitting, method granularity and table inclusion all differ.
+Therefore differences cannot be attributed solely to the model. Only 17 notices
+are evaluated, and Gemini aliases may change their underlying model versions.
+
+Structured output uses the existing fact-kind set (16 actual keys in
+note_fields.py, including uncertain), plus model complete and a player-facing
+missing_information explanation. Reward names alone belong in reward; quantity,
+chance and conditions remain separate facts. Any fact citing even one block ID
+outside the supplied set is rejected as a whole, with raw output, bad IDs and
+rejected facts retained. No citation guessing is performed. All date facts retain
+their parse result, including failures, using periods.date_range. Method timelines
+use the existing agent-style period labels and periods.timeline/activity_state
+at `2026-10-22T04:00:00.000Z`, without inventing years or precision.
+
+**Frozen scoring definitions:** A method succeeds when structured output parses;
+its accepted facts may still be partial. A method is complete only when the model
+self-reports complete, no facts were rejected, no accepted fact is uncertain, and
+no labelled period block was omitted. Labelled periods match Node's participation,
+claim and opening prefixes and require a slash date, Chinese month/day, or 永久;
+the matching kind must cite that exact block. Only blocks supplied to the method
+are checked. A notice is complete only if splitting yielded methods and every
+method succeeded and is complete; failed if no methods succeeded (including split
+failure); partial otherwise. timed_out is a separate boolean flag if any final
+method failure has a timeout attempt (504 or a timeout exception), never a fourth
+state. Successful recovery removes the final timeout flag but retains history.
+
+The report shows notice complete/partial/failed, split failures separately and
+timeout counts, alongside Node 0/14/3 and 2 timeouts. Method metrics include
+success ratio, model-self-complete ratio, uncertain-method count, date-citation
+ratio, time-uncertain count/ratio, invalid IDs per method and rejected-fact ratio.
+Date citation means an accepted period fact cites a supplied block containing a
+date (or 永久). Ratios of methods use all split methods, including failures;
+output-free failures count as time uncertain. Rejected-fact ratio divides rejected
+facts by all structured facts returned by successful methods. A date citation is
+provenance evidence, not an entailment score. Node methods are reconstructed from
+published organization of exactly these 17 sources, including records not imported
+because their original model metadata was missing; never use the full-corpus 119.
+Its method success and model-self-complete rates and rejected-fact rate cannot be
+reconstructed for unpublished outputs and must be read as unavailable, not quality
+comparisons. Raw Node methods support the same period and citation calculations.
+
+The existing Generator handles Gemini primary/fallback, retry/backoff and sanitized
+attempt usage/duration. The unchanged qa-recovery-v2 policy is applied per method:
+only output-free service errors can receive two additional rounds; received
+malformed output or citation rejections never trigger a rerun. Three consecutive
+terminal-model 429 failures stop the run. Pending quota rows, stops, original
+replaced failures and recovery rounds persist under methods/, across resumes.
+Resume never selectively reruns successful or malformed outputs. Quota stops
+leave integrity incomplete and require resuming after quota resets. No Codex
+control is run. Credentials come only from .env and never enter trace/config.
+
+The HTTP v1 endpoint POST /eval/organize accepts only source_id and returns the
+notice state, timeout flag, per-method raw/accepted/rejected output and trace.
+eval/run.py --level organization --organization rerun performs just this separate
+evaluation, leaving search/answer/pipeline scoring unchanged. Each method is
+checkpointed immediately; source responses are reassembled from those checkpoints
+on resume. Organization HTTP calls have a long timeout for serial method batches;
+individual Gemini calls retain their configured 120-second timeout.
+
+**Frozen quality sampling:** sort notices by source ID and methods by method ID;
+use Python random.Random(32) to choose one method per nonempty notice, then sample
+remaining methods without replacement until 20 total. Include failed methods;
+do not select by scores or reward names. A split-failed notice has no method and
+is listed separately. review-sample.json and review-sample.md retain each selected
+method's complete supplied text blocks and output side by side for Claude. Claude
+checks reward/cost confusion, period kinds, readable missing-data explanations,
+official aliases and whether citations support facts. Record findings in issue32
+Comments; do not convert them into a score. Implementation cannot mark that
+independent review complete. comparison.json also tracks source presence and
+accepted reward facts for 江湖‧曉之陣方塊椅桌面擺飾 and 樂豆點.
+
 `--organization reuse` reads the 17-source organization baseline and its provenance hashes from `/eval/info`: complete 0, partial 14, failed 3, including 2 timeouts. It performs no new notice analysis. For a future system, `--organization rerun` calls `/eval/organize` once for each of the 17 frozen sources and counts the returned states/timeouts. This option is supported but is not used for the frozen Node baseline. `skip` omits this separate evaluation line.

@@ -91,7 +91,7 @@ def evaluate(args):
     )
     level = args.level
     questions = [q for q in all_questions if level == "all" or q["level"] == level]
-    if not questions:
+    if not questions and level != "organization":
         raise ValueError("No questions match the selected level")
     if level == "search" and args.organization == "rerun":
         raise ValueError(
@@ -277,7 +277,8 @@ def evaluate(args):
         for source in info["organization_sources"]:
             organized.append(
                 request_json(
-                    args.base_url, "/eval/organize", {"source_id": source["id"]}
+                    args.base_url, "/eval/organize", {"source_id": source["id"]},
+                    timeout=86400,
                 )
             )
         organization = {
@@ -339,7 +340,7 @@ def main():
         default=["keyword", "vector", "semantic"],
     )
     parser.add_argument(
-        "--level", choices=["all", "search", "answer", "pipeline"], default="all"
+        "--level", choices=["all", "search", "answer", "pipeline", "organization"], default="all"
     )
     parser.add_argument(
         "--organization", choices=["reuse", "rerun", "skip"], default="reuse"
