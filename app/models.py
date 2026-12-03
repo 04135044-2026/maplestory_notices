@@ -333,6 +333,80 @@ facts = sa.Table(
     ),
 )
 
+facts.append_constraint(
+    sa.UniqueConstraint(
+        "id",
+        "activity_version_id",
+        "activity_id",
+        "snapshot_id",
+        name="uq_facts_summary_binding",
+    )
+)
+
+method_summaries = sa.Table(
+    "method_summaries",
+    metadata,
+    identifier(primary_key=True),
+    identifier("run_id", nullable=False),
+    identifier("method_id", nullable=False),
+    identifier("activity_version_id", nullable=False),
+    identifier("activity_id", nullable=False),
+    identifier("snapshot_id", nullable=False),
+    sa.Column("input_hash", sa.String(64), nullable=False),
+    sa.Column("split_hash", sa.String(64), nullable=False),
+    sa.Column("prompt_version", sa.Text, nullable=False),
+    sa.Column("prompt_hash", sa.String(64), nullable=False),
+    sa.Column("status", sa.Text, nullable=False),
+    sa.Column("input", JSONB, nullable=False),
+    sa.Column("fact_ids", JSONB, nullable=False),
+    sa.Column("missing_information", sa.Text, nullable=False),
+    sa.Column("trace", JSONB, nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("status IN ('generated', 'no_text')", name="summary_status"),
+    sa.ForeignKeyConstraint(
+        ["run_id", "snapshot_id"], ["processing_runs.id", "processing_runs.snapshot_id"]
+    ),
+    sa.ForeignKeyConstraint(
+        ["method_id", "activity_version_id", "activity_id"],
+        [
+            "method_versions.method_id",
+            "method_versions.activity_version_id",
+            "method_versions.activity_id",
+        ],
+    ),
+)
+
+fact_sources = sa.Table(
+    "fact_sources",
+    metadata,
+    identifier("fact_id", primary_key=True),
+    identifier("source_id", primary_key=True),
+    identifier("activity_version_id", nullable=False),
+    identifier("activity_id", nullable=False),
+    identifier("snapshot_id", nullable=False),
+    sa.Column("position", sa.Integer, nullable=False),
+    sa.UniqueConstraint("fact_id", "position"),
+    sa.CheckConstraint("position >= 0", name="citation_position"),
+    sa.ForeignKeyConstraint(
+        ["fact_id", "activity_version_id", "activity_id", "snapshot_id"],
+        [
+            "facts.id",
+            "facts.activity_version_id",
+            "facts.activity_id",
+            "facts.snapshot_id",
+        ],
+    ),
+    sa.ForeignKeyConstraint(
+        ["activity_id", "activity_version_id", "snapshot_id", "source_id"],
+        [
+            "activity_blocks.activity_id",
+            "activity_blocks.activity_version_id",
+            "activity_blocks.snapshot_id",
+            "activity_blocks.source_id",
+        ],
+    ),
+)
+
 rewards = sa.Table(
     "rewards",
     metadata,

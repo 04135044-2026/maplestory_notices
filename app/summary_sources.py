@@ -4,7 +4,8 @@ import sqlalchemy as sa
 
 from app import models as m
 from app.notice_rules import effective_rule
-from app.summary_content import fingerprint
+from app.summary_content import fingerprint, prepare_input
+from app.summary_store import current_summary
 from app.summary_tables import model_block_text
 
 
@@ -74,18 +75,23 @@ def contexts_from_rows(notices, activities, versions, methods, links, blocks):
                     "snapshot_id": activity["snapshot_id"],
                     "rule_version": "v2",
                     "blocks": source,
-                    "split_hash": fingerprint(
-                        [
-                            activity["id"],
-                            mid,
-                            [
-                                (r["role"], b["text"])
-                                for r, b in zip(selected, source, strict=True)
-                            ],
-                        ]
-                    ),
                 }
             )
+    for context in result:
+        roles = {
+            r["source_id"]: r["role"]
+            for r in links
+            if r["method_id"] == context["method_id"]
+            and r["activity_version_id"] == context["activity_version_id"]
+        }
+        sent = prepare_input(context)["input"]["blocks"]
+        context["split_hash"] = fingerprint(
+            [
+                context["activity_id"],
+                context["method_id"],
+                [(roles[b["id"]], b["text"]) for b in sent],
+            ]
+        )
     return sorted(
         result, key=lambda c: (c["notice_id"], c["activity_id"], c["method_id"])
     )
@@ -154,7 +160,7 @@ def load_contexts(connection, notice_ids):
     )
     contexts = contexts_from_rows(notices, activities, versions, methods, links, blocks)
     for context in contexts:
-        context["has_summary"] = bool(
+        context["has_summary"] = bool(current_summary(connection, context)) or bool(
             connection.scalar(
                 sa.select(sa.func.count())
                 .select_from(m.facts)

@@ -155,6 +155,16 @@ def split_view(connection, nid, *, method="", version="", form=None):
             .group_by(m.facts.c.activity_id, m.facts.c.method_id)
         )
     }
+    if notice.get("rule_version") == "v2":
+        from app.summary_sources import load_contexts
+        from app.summary_store import current_summary
+
+        for context in load_contexts(connection, [nid]):
+            summary = current_summary(connection, context)
+            if summary:
+                fact_counts[(context["activity_id"], context["method_id"])] = len(
+                    summary["facts"]
+                )
     html = bytes(snapshot["html"]).decode("utf-8")
     entries = deepcopy(selected["entries"]) if selected else []
     has_agents = any(a["id"].startswith("agent-") for a in existing)
@@ -175,7 +185,7 @@ def split_view(connection, nid, *, method="", version="", form=None):
             condition = "儲存後" if changed else "改變名稱或勾選的區塊後儲存，"
             editor["summary_warning"] = (
                 f"這個方法目前有 {count} 條摘要。{condition}摘要會移除，"
-                "在第 2 階段重新整理前不會恢復。"
+                "需要重新產生並套用摘要後才會恢復。"
             )
         editor["shared_only_warning"] = (
             "這個方法原本只有共用條件，儲存前至少要勾選一個方法內容。"

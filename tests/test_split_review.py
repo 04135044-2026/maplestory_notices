@@ -154,7 +154,7 @@ def test_current_summary_hints_and_shared_only_form(web, profile):
     condition = "儲存後" if profile == "primary" else "改變名稱或勾選的區塊後儲存，"
     expected = (
         f"這個方法目前有 {count} 條摘要。{condition}摘要會移除，"
-        "在第 2 階段重新整理前不會恢復。"
+        "需要重新產生並套用摘要後才會恢復。"
     )
     assert editor["summary_warning"] == expected
     page = BeautifulSoup(

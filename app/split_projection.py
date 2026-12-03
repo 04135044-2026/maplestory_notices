@@ -177,6 +177,14 @@ def preserve_method_data(connection, rows, old):
         ]
         for name in ("activity_blocks", "method_blocks", "facts", "rewards", "periods")
     }
+    # org-v2 summaries keep their own input binding, never enter official hashes.
+    from app.summary_store import available
+
+    if available(connection):
+        summary_runs = set(connection.scalars(select(m.method_summaries.c.run_id)))
+        history["facts"] = [
+            r for r in history["facts"] if r["run_id"] not in summary_runs
+        ]
     preserved = 0
     for aid, version in versions.items():
         prior = previous.get(aid)

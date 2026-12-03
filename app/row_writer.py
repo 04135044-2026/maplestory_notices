@@ -17,6 +17,8 @@ def write_rows(connection, rows):
             "watch_sources",
             "notice_rule_versions",
             "notice_rule_upgrades",
+            "method_summaries",
+            "fact_sources",
         )
     ):
         raise ValueError("Source row writes cannot include personal data")
