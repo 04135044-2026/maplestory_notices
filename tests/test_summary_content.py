@@ -1,5 +1,6 @@
 """Synthetic org-v2 contracts; no network or real model calls."""
 
+import hashlib
 from copy import deepcopy
 
 import pytest
@@ -8,12 +9,18 @@ from test_player_qa import FakeChat, generator
 
 from app.organization import PROMPT as ORG_V1
 from app.summary_content import (
+    PROMPT,
+    PROMPT_FROZEN_SHA256,
     STANDARD_CLAUSES,
     SummaryOutput,
     clause_kind,
     prepare_input,
     summarize_method,
 )
+
+
+def test_reviewed_org_v2_prompt_is_frozen():
+    assert hashlib.sha256(PROMPT.encode()).hexdigest() == PROMPT_FROZEN_SHA256
 
 
 @pytest.mark.parametrize("kind,text", list(STANDARD_CLAUSES.items()))
