@@ -245,7 +245,7 @@ def test_vector_migration_only_adds_owned_table_and_downgrades(imported):
         }
 
     counts = audit()
-    command.upgrade(config, "head")
+    command.upgrade(config, "0014_retrieval_vectors")
     assert set(sa.inspect(conn).get_table_names(schema=schema)) == set(before) | {
         "retrieval_vectors"
     }
