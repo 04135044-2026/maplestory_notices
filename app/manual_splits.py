@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
 from app.node_backup.html import OFFICIAL, merge_manual, reconcile
+from app.notice_rules import effective_rule
 from app.row_builder import build_rows
 from app.row_writer import write_rows
 from app.rule_splitting import split_notice
@@ -23,7 +24,11 @@ def automatic_items(notice, html, *, has_agents=False):
 
 def combine(notice, html, entries, *, has_agents=False):
     items = automatic_items(notice, html, has_agents=has_agents)
-    if has_agents or notice["url"] == OFFICIAL or notice.get("rule_version") == "v1":
+    if (
+        has_agents
+        or notice["url"] == OFFICIAL
+        or notice.get("rule_version") in {"v1", "v2"}
+    ):
         return merge_manual(items, deepcopy(entries))
     result = reconcile(items, deepcopy(entries))
     # Preserve inferred periods; manual assignments override every other owner.
@@ -55,9 +60,7 @@ def split_view(connection, nid, *, method="", version="", form=None):
                 m.source_snapshots.c.id.label("current_snapshot"),
                 m.source_snapshots.c.html,
                 m.source_snapshots.c.captured_at.label("current_at"),
-                func.coalesce(m.notice_rule_versions.c.rule_version, "node").label(
-                    "rule_version"
-                ),
+                effective_rule().label("rule_version"),
             )
             .outerjoin(
                 m.notice_registry, m.notice_registry.c.notice_id == m.notices.c.id
@@ -441,9 +444,7 @@ def reapply_splits(connection, now, nid=None):
             m.notices.c.url,
             m.notices.c.title,
             m.notices.c.kind,
-            func.coalesce(m.notice_rule_versions.c.rule_version, "node").label(
-                "rule_version"
-            ),
+            effective_rule().label("rule_version"),
         )
         .join(latest, latest.c.id == m.split_versions.c.id)
         .join(m.notices, m.notices.c.id == m.split_versions.c.notice_id)

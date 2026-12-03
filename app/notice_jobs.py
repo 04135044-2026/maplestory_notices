@@ -116,7 +116,7 @@ def enqueue(connection, candidates, tracking, run_id, now):
                 },
             )
         )
-        pin_rules(connection, [nid], "v1")
+        pin_rules(connection, [nid], "v2")
         values = {
             "notice_id": nid,
             "run_id": run_id,

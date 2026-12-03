@@ -21,6 +21,7 @@ from app.manual_splits import reapply_splits, split_view
 from app.node_backup.html import fingerprint
 from app.notice_jobs import discovery_view
 from app.notice_list import discovery_window
+from app.notice_rules import pin_rules, record_upgrade
 from app.periods import FIXED_NOW
 
 
@@ -36,24 +37,32 @@ def test_queued_new_notice_is_pinned_to_initial_rules_before_first_fetch(queue_w
     http.responses[candidate["urlLink"]] = [reply(HTML)]
     assert action(client).status_code == 303
     nid = fingerprint(candidate["urlLink"])[:24]
-    assert choices(conn)[nid] == "v1"
-    assert split_view(conn, nid)["notice"]["rule_version"] == "v1"
+    assert choices(conn)[nid] == "v2"
+    assert split_view(conn, nid)["notice"]["rule_version"] == "v2"
 
 
 @pytest.mark.database
-def test_new_rule_choice_and_ids_survive_updates_manual_projection_and_node_replay(web):
+@pytest.mark.parametrize("initial", ["v1", "v2"])
+def test_new_rule_choice_and_ids_survive_updates_manual_projection_and_node_replay(
+    web, initial
+):
     client, conn, backup, fake, _ = web
     initial_choices = choices(conn)
     assert initial_choices and set(initial_choices.values()) == {"node"}
     nid = fingerprint(URL)[:24]
+    if initial == "v1":
+        conn.execute(
+            m.notices.insert().values(id=nid, url=URL, title="Legacy", kind="version")
+        )
+        pin_rules(conn, [nid], "v1")
     fake.responses = [reply(HTML), reply(HTML.replace("測試硬幣", "新硬幣"))]
     assert post(client).status_code == 303
-    assert choices(conn)[nid] == "v1"
+    assert choices(conn)[nid] == initial
     first = split_view(conn, nid)
     ids = [(a["id"], [m["id"] for m in a["methods"]]) for a in first["items"]]
     assert post(client).status_code == 303
     current = split_view(conn, nid)
-    assert current["notice"]["rule_version"] == "v1"
+    assert current["notice"]["rule_version"] == initial
     assert [(a["id"], [m["id"] for m in a["methods"]]) for a in current["items"]] == ids
     editor = current["editor_data"][0]
     assert (
@@ -71,13 +80,13 @@ def test_new_rule_choice_and_ids_survive_updates_manual_projection_and_node_repl
     personal = list(conn.execute(sa.select(m.split_versions)).mappings())
     reapply_splits(conn, FIXED_NOW, nid)
     import_backup(conn, backup)
-    assert choices(conn) == {**initial_choices, nid: "v1"}
+    assert choices(conn) == {**initial_choices, nid: initial}
     assert list(conn.execute(sa.select(m.split_versions)).mappings()) == personal
     assert any(e["title"] == "人工調整" for e in split_view(conn, nid)["editor_data"])
     fake.responses = [reply(HTML.replace("測試硬幣", "再次更新"))]
     assert post(client).status_code == 303
     updated = split_view(conn, nid)
-    assert updated["stale"] and updated["notice"]["rule_version"] == "v1"
+    assert updated["stale"] and updated["notice"]["rule_version"] == initial
     assert (
         save(
             client,
@@ -90,7 +99,29 @@ def test_new_rule_choice_and_ids_survive_updates_manual_projection_and_node_repl
         ).status_code
         == 303
     )
-    assert not split_view(conn, nid)["stale"] and choices(conn)[nid] == "v1"
+    assert not split_view(conn, nid)["stale"] and choices(conn)[nid] == initial
+
+
+@pytest.mark.database
+def test_append_only_upgrade_survives_official_update_manual_rebuild_and_node_import(
+    web,
+):
+    client, conn, backup, fake, _ = web
+    nid = fingerprint(URL)[:24]
+    conn.execute(
+        m.notices.insert().values(id=nid, url=URL, title="Old", kind="version")
+    )
+    pin_rules(conn, [nid], "v1")
+    assert record_upgrade(conn, nid, FIXED_NOW) == nid
+    before = list(conn.execute(sa.select(m.notice_rule_upgrades)).mappings())
+    fake.responses = [reply(HTML)]
+    assert post(client).status_code == 303
+    assert choices(conn)[nid] == "v1"
+    assert split_view(conn, nid)["notice"]["rule_version"] == "v2"
+    reapply_splits(conn, FIXED_NOW, nid)
+    import_backup(conn, backup)
+    assert split_view(conn, nid)["notice"]["rule_version"] == "v2"
+    assert list(conn.execute(sa.select(m.notice_rule_upgrades)).mappings()) == before
 
 
 @pytest.mark.database

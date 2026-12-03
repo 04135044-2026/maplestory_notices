@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
 from app.node_backup.html import fingerprint, review_blocks
-from app.notice_rules import pin_rules
+from app.notice_rules import effective_rule, pin_rules
 from app.official_http import OfficialFormatError, OfficialHTTPError, fetch_announcement
 from app.row_builder import build_rows
 from app.row_writer import write_rows
@@ -182,7 +182,7 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
                 m.notices.c.title,
                 m.notices.c.kind,
                 m.notice_registry,
-                m.notice_rule_versions.c.rule_version,
+                effective_rule().label("rule_version"),
             )
             .select_from(
                 m.notices.outerjoin(
@@ -225,7 +225,7 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
             set_={"url": url, "title": title, "kind": kind},
         )
     )
-    rule_version = (old["rule_version"] or "node") if old else "v1"
+    rule_version = (old["rule_version"] or "node") if old else "v2"
     pin_rules(connection, [nid], rule_version)
     if not error:
         prepared = prepare_notice(url, detail, checked_at, rule_version=rule_version)

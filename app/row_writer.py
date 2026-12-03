@@ -16,6 +16,7 @@ def write_rows(connection, rows):
             "split_versions",
             "watch_sources",
             "notice_rule_versions",
+            "notice_rule_upgrades",
         )
     ):
         raise ValueError("Source row writes cannot include personal data")

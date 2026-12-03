@@ -33,7 +33,25 @@ notice_rule_versions = sa.Table(
     identifier("notice_id", primary_key=True),
     sa.Column("rule_version", sa.Text, nullable=False),
     sa.ForeignKeyConstraint(["notice_id"], ["notices.id"]),
-    sa.CheckConstraint("rule_version IN ('node', 'v1')", name="known_rule_version"),
+    sa.CheckConstraint(
+        "rule_version IN ('node', 'v1', 'v2')", name="known_rule_version"
+    ),
+)
+
+notice_rule_upgrades = sa.Table(
+    "notice_rule_upgrades",
+    metadata,
+    identifier("notice_id", primary_key=True),
+    sa.Column("from_version", sa.Text, nullable=False),
+    sa.Column("to_version", sa.Text, nullable=False),
+    sa.Column(
+        "upgraded_at",
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    ),
+    sa.ForeignKeyConstraint(["notice_id"], ["notices.id"]),
+    sa.CheckConstraint("from_version = 'v1' AND to_version = 'v2'", name="v1_to_v2"),
 )
 
 source_snapshots = sa.Table(
