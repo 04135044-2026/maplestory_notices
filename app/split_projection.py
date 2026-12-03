@@ -12,6 +12,23 @@ from app import models as m
 from app.node_backup.html import fingerprint
 
 
+def retired_item(prior, notice):
+    """Keep the historical activity address with an empty current projection."""
+    return {
+        "id": prior["id"],
+        "title": prior["title"],
+        "pageTitle": notice["title"],
+        "officialUrl": notice["url"],
+        "template": "manual-v1",
+        "sources": [],
+        "local": [],
+        "images": [],
+        "sharedImages": [],
+        "methods": [],
+        "dates": None,
+    }
+
+
 def current_rows(connection, nid):
     return [
         dict(r)

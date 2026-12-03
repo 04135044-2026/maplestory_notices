@@ -9,6 +9,11 @@
 {% block title %}{{ note.title }} · 活動筆記{% endblock %}
 {% block content %}
 <nav class="activity-nav"><a href="/">← 返回</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a></nav>
+{% if not note.methods %}
+<h1>{{ note.title }}</h1>
+<p role="status">這個活動已不在目前版本，內容可能已併入同公告的其他活動。</p>
+{% if not read_only %}<div class="note-toolbar"><a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
+{% else %}
 {{ state_badge(note) }}<h1>{{ note.title }}</h1>
 {% if not read_only %}<div class="note-toolbar">{% if watch is defined %}{{ watch_controls(watch, request.url.path, read_only) }}{% endif %}<a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
 {% if note.needs_reanalysis %}<p role="status">這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據</p>{% endif %}
@@ -29,4 +34,5 @@
 </article>
 {% endfor %}
 <script src="/note-images.js" defer></script>
+{% endif %}
 {% endblock %}

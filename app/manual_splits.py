@@ -12,7 +12,12 @@ from app.notice_rules import effective_rule
 from app.row_builder import build_rows
 from app.row_writer import write_rows
 from app.rule_splitting import split_notice
-from app.split_projection import affected_activities, current_rows, preserve_method_data
+from app.split_projection import (
+    affected_activities,
+    current_rows,
+    preserve_method_data,
+    retired_item,
+)
 from app.split_rules import SplitError, editor_methods, manual_activity, review_document
 
 
@@ -282,21 +287,7 @@ def project_split(connection, notice, snapshot, entries, now, *, previous_entrie
     for prior in old:
         if prior["id"] in affected and prior["id"] not in active:
             retired.add(prior["id"])
-            items.append(
-                {
-                    "id": prior["id"],
-                    "title": prior["title"],
-                    "pageTitle": notice["title"],
-                    "officialUrl": notice["url"],
-                    "template": "manual-v1",
-                    "sources": [],
-                    "local": [],
-                    "images": [],
-                    "sharedImages": [],
-                    "methods": [],
-                    "dates": None,
-                }
-            )
+            items.append(retired_item(prior, notice))
     untouched_facts = connection.scalar(
         select(func.count())
         .select_from(m.facts)

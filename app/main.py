@@ -359,7 +359,7 @@ def create_app(
     ):
         note = note_result(connection, activity_id, for_display=True)
         context = {"note": note}
-        if not app.state.read_only:
+        if not app.state.read_only and note["methods"]:
             targets, saved = watch_data(connection)
             context["watch"] = watch_view(targets[activity_id], saved)
         return templates.TemplateResponse(
