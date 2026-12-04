@@ -74,7 +74,7 @@ uv run python -m app.period_recalculate --output .scratch/periods/plan.jsonl
 uv run python -m app.period_recalculate --activity-id ACTIVITY_ID --output .scratch/periods/applied.jsonl --apply
 ```
 
-可用 `--database maple_test` 指定測試庫、重複 `--activity-id` 限定活動。寫入只替換目前版本的期間，使用鎖 `160012`，單活動失敗完整回復，重跑無變更；期間 ID 隨內容重建。摘要輸入／拆分雜湊、方法 ID、引用、關注及個人修正不變。正式庫尚未套用工單 38 的期間試算，需另經階段 4 核准。
+可用 `--database maple_test` 指定測試庫、重複 `--activity-id` 限定活動。寫入只替換目前版本的期間，使用鎖 `160012`，單活動失敗完整回復，重跑無變更；期間 ID 隨內容重建。摘要輸入／拆分雜湊、方法 ID、引用、關注及個人修正不變。工單 38 已於 2026/12/04 經維護者核准，在備份與讀取驗證後，限定套用海澤爾的委託、狂信者的資格、動量通行證PLUS 共 9 筆期間；套用後試算零變更，75 個摘要仍有效，其餘資料表比對相同。
 
 ### 工程重點
 
