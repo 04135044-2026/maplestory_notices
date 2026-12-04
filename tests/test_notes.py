@@ -79,7 +79,11 @@ def test_all_notes_against_actual_node_player_renderer(imported, record_property
     stats = Counter()
     for expected in GOLDEN["entries"]:
         actual = activity_note(
-            connection, expected["id"], now=FIXED_NOW, for_display=True
+            connection,
+            expected["id"],
+            now=FIXED_NOW,
+            for_display=True,
+            supplement_notice=False,
         )
         stats["empty_headers_hidden"] += not actual["display"]["summary_rows"]
         assert hashed(actual["title"]) == expected["title_hash"]

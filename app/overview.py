@@ -57,6 +57,9 @@ def activity_deadline(row):
         return endpoint("claim")
     if state == "已結束":
         points = [p for p in (endpoint("participation"), endpoint("claim")) if p]
+        if not points and row.get("announcement_period"):
+            point = row["announcement_period"]["end"]
+            return {**point, "label": "結束於"}
         return max(points, key=deadline_key) if points else None
     return None
 
@@ -129,6 +132,12 @@ def group_activities(rows, deadline_for=activity_deadline, *, status="", now=Non
                 "show_state": row["state"] != state or row["expiring_soon"] != expiring,
             }
 
+        hidden_ended = (
+            [r for r in display_children if r["state"] == "已結束"]
+            if not status and not ended
+            else []
+        )
+        visible = [r for r in display_children if r not in hidden_ended]
         groups.append(
             {
                 "notice_id": notice_id,
@@ -141,9 +150,11 @@ def group_activities(rows, deadline_for=activity_deadline, *, status="", now=Non
                 "catalog_order": first["catalog_order"],
                 "single": len(children) == 1 and not expand_methods,
                 "method_group": expand_methods,
-                "activity_count": 1 if expand_methods else len(display_children),
+                "activity_count": 1 if expand_methods else len(visible),
+                "visible_count": len(visible),
+                "ended_children": [child_row(row) for row in hidden_ended],
                 "first_activity_id": first["activity_id"],
-                "children": [child_row(row) for row in display_children],
+                "children": [child_row(row) for row in visible],
             }
         )
 
@@ -154,7 +165,9 @@ def group_activities(rows, deadline_for=activity_deadline, *, status="", now=Non
         exact = point.get("exact") if point else None
         reverse = -1 if group["state"] == "已結束" else 1
         return (
-            STATE_PRIORITY.index(group["state"]),
+            0
+            if group["state"] in {"進行中", "仍可領獎"}
+            else STATE_PRIORITY.index(group["state"]),
             point is None,
             day * reverse,
             exact * reverse if exact is not None else float("inf"),

@@ -5,6 +5,7 @@ from collections import defaultdict
 from sqlalchemy import select
 
 from app import models as m
+from app.notice_periods import announcement_period, with_announcement
 from app.overview import STATE_PRIORITY
 from app.periods import (
     activity_state,
@@ -33,6 +34,7 @@ def search_catalog(
     for_display=False,
     watched=False,
     include_watches=True,
+    supplement_notice=True,
 ):
     """Return matching activities, methods and verified rewards; execute SELECTs only.
 
@@ -53,19 +55,23 @@ def search_catalog(
     status = status if status in STATUSES else ""
     reward_type = reward_type if reward_type in REWARD_TYPES else ""
     needle = normalize_search(query)
-    current = m.activities.join(
-        m.activity_versions,
-        (m.activities.c.id == m.activity_versions.c.activity_id)
-        & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
-        & (
-            m.activities.c.source_fingerprint
-            == m.activity_versions.c.source_fingerprint
+    current = (
+        m.activities.join(
+            m.activity_versions,
+            (m.activities.c.id == m.activity_versions.c.activity_id)
+            & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
+            & (
+                m.activities.c.source_fingerprint
+                == m.activity_versions.c.source_fingerprint
+            )
+            & (
+                m.activities.c.result_fingerprint
+                == m.activity_versions.c.result_fingerprint
+            ),
         )
-        & (
-            m.activities.c.result_fingerprint
-            == m.activity_versions.c.result_fingerprint
-        ),
-    ).join(m.notices, m.activities.c.notice_id == m.notices.c.id)
+        .join(m.notices, m.activities.c.notice_id == m.notices.c.id)
+        .join(m.source_snapshots, m.activities.c.snapshot_id == m.source_snapshots.c.id)
+    )
     activities = list(
         connection.execute(
             select(
@@ -73,6 +79,7 @@ def search_catalog(
                 m.activity_versions.c.id.label("version_id"),
                 m.activity_versions.c.payload,
                 m.notices.c.title.label("notice_title"),
+                m.source_snapshots.c.html.label("notice_html"),
             )
             .select_from(current)
             .where(m.activity_versions.c.payload["method_ids"] != [])
@@ -83,6 +90,14 @@ def search_catalog(
         raise ValueError("Replay the Node backup to restore catalog ordering")
     if not activities:
         return []
+    announcements = {}
+    if supplement_notice:
+        for activity in activities:
+            sid = activity["snapshot_id"]
+            if sid not in announcements:
+                announcements[sid] = announcement_period(
+                    bytes(activity["notice_html"]).decode("utf-8")
+                )
     versions = [a["version_id"] for a in activities]
     methods = {
         row["id"]: row for row in connection.execute(select(m.methods)).mappings()
@@ -115,7 +130,8 @@ def search_catalog(
 
     def entry(activity, method=None, reward=None):
         mid = method["id"] if method else None
-        dates = periods[(activity["id"], mid)]
+        whole = announcements.get(activity["snapshot_id"])
+        dates = with_announcement(periods[(activity["id"], mid)], whole)
         state = activity_state(dates, now)
         participation, claim = dates["participation"], dates["claim"]
         end = participation.get("end")
@@ -141,6 +157,7 @@ def search_catalog(
                 else None
             ),
             "state": state,
+            "announcement_period": whole,
             "expiring_soon": expiring_soon(dates, state, now),
             "needs_reanalysis": activity["needs_reanalysis"],
             "participation": participation,

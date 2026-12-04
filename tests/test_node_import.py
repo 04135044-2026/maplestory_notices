@@ -426,14 +426,14 @@ def test_all_database_states_match_imported_timelines_at_fixed_clock(imported):
     connection, backup, _ = imported
     checked = 0
     for item in load_catalog(backup):
-        assert database_state(connection, item["id"], FIXED_NOW) == activity_state(
-            timeline(item), FIXED_NOW
-        )
+        assert database_state(
+            connection, item["id"], FIXED_NOW, supplement_notice=False
+        ) == activity_state(timeline(item), FIXED_NOW)
         for method in item["methods"]:
             if method["kind"] != "method":
                 continue
             assert database_state(
-                connection, item["id"], FIXED_NOW, method["id"]
+                connection, item["id"], FIXED_NOW, method["id"], supplement_notice=False
             ) == activity_state(timeline(item, method), FIXED_NOW), method["id"]
             checked += 1
     assert checked == 207

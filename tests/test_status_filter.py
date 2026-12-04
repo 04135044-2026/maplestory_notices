@@ -206,20 +206,27 @@ def test_fixed_claim_method_html_api_escaping_read_only_and_query_counts(
 def test_all_added_reference_methods_match_only_their_own_state(imported):
     connection, *_ = imported
     parents = {
-        r["activity_id"]: r["state"] for r in search_catalog(connection, now=FIXED_NOW)
+        r["activity_id"]: r["state"]
+        for r in search_catalog(connection, now=FIXED_NOW, supplement_notice=False)
     }
     counts = {}
     for case in GOLDEN["cases"]:
         if not case["status"] or case["query"] or case["type"]:
             continue
-        rows = search_catalog(connection, status=case["status"], now=FIXED_NOW)
+        rows = search_catalog(
+            connection, status=case["status"], now=FIXED_NOW, supplement_notice=False
+        )
         methods = [r for r in rows if r["kind"] == "method"]
         counts[case["status"]] = len(methods)
         for row in methods:
             assert parents[row["activity_id"]] != case["status"]
             assert (
                 database_state(
-                    connection, row["activity_id"], FIXED_NOW, row["method_id"]
+                    connection,
+                    row["activity_id"],
+                    FIXED_NOW,
+                    row["method_id"],
+                    supplement_notice=False,
                 )
                 == case["status"]
             )

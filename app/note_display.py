@@ -2,6 +2,8 @@
 
 import re
 
+from app.periods import period_text
+
 FACT_CATEGORIES = (
     ("參加資格",),
     ("參加期間", "領獎期間", "領獎期限", "開領時間", "效果到期"),
@@ -107,6 +109,8 @@ def present_note(note, source_order, period_sources=None):
         add("版本共用資格", shared)
     for period in note["periods"]:
         add(period["label"], period)
+    if note.get("announcement_period"):
+        add("整篇公告的活動時間", {"text": period_text(note["announcement_period"])})
     for rule in note["makeup"]:
         add("補完規則", rule)
 

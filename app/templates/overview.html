@@ -8,8 +8,8 @@
 {% macro overview_groups(groups) -%}
 {% for group in groups %}
 {% if group.single %}<div class="overview-single" data-notice-id="{{ group.notice_id }}">{{ activity_row(group.children[0]) }}</div>
-{% else %}<section class="overview-group" data-notice-id="{{ group.notice_id }}"><div class="overview-heading"><h2>{{ group.title }}</h2><div class="overview-meta">{{ state_badge(group) }}<span>共 {{ group.children|length }} {% if group.method_group %}項{% else %}個活動{% endif %}</span>{% if group.deadline_text %}<span class="deadline">{{ group.deadline_label }} · {{ group.deadline_text }}</span>{% endif %}</div></div>
-<ul class="activity-list">{% for row in group.children %}<li>{{ activity_row(row, row.show_state) }}</li>{% endfor %}</ul></section>{% endif %}
+{% else %}<section class="overview-group" data-notice-id="{{ group.notice_id }}"><div class="overview-heading"><h2>{{ group.title }}</h2><div class="overview-meta">{{ state_badge(group) }}<span>共 {{ group.visible_count|default(group.children|length) }} {% if group.method_group %}項{% else %}個活動{% endif %}</span>{% if group.deadline_text %}<span class="deadline">{{ group.deadline_label }} · {{ group.deadline_text }}</span>{% endif %}</div></div>
+<ul class="activity-list">{% for row in group.children %}<li>{{ activity_row(row, row.show_state) }}</li>{% endfor %}</ul>{% if group.ended_children %}<details class="ended-children"><summary>已結束 {{ group.ended_children|length }} 項</summary><ul class="activity-list">{% for row in group.ended_children %}<li>{{ activity_row(row) }}</li>{% endfor %}</ul></details>{% endif %}</section>{% endif %}
 {% endfor %}
 {%- endmacro %}
 <div class="activity-overview">{{ overview_groups(overview.current) }}

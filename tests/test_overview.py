@@ -13,6 +13,7 @@ from test_node_import import imported_store as imported_store
 
 from app.main import create_app, search_connection, templates
 from app.node_backup.catalog import load_catalog
+from app.notice_periods import with_announcement
 from app.overview import (
     STATE_PRIORITY,
     activity_deadline,
@@ -172,8 +173,8 @@ def test_group_deadlines_ignore_ended_children_until_every_child_has_ended():
     group = grouped(rows)["groups"][0]
     assert group["state"] == "進行中" and group["expiring_soon"]
     assert group["deadline"] == point("2026-02-02")
-    assert [r["activity_id"] for r in group["children"]] == ["old", "future", "active"]
-    assert [r["show_state"] for r in group["children"]] == [True, True, False]
+    assert [r["activity_id"] for r in group["children"]] == ["future", "active"]
+    assert [r["show_state"] for r in group["children"]] == [True, False]
     assert rows == before
     for row in rows:
         row["state"] = "已結束"
@@ -222,11 +223,11 @@ def test_groups_sort_by_state_deadline_recent_end_missing_date_and_catalog_order
         activity("ended-missing", notice_id="ended-missing", state="已結束"),
     ]
     assert [g["notice_id"] for g in grouped(rows)["groups"]] == [
+        "claim",
         "near-first",
         "near-second",
         "late",
         "missing",
-        "claim",
         "ended-new",
         "ended-old",
         "ended-missing",
@@ -389,7 +390,10 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                 if m["kind"] == "method"
             ]
             for method in row["overview_methods"]:
-                dates = timelines[(row["activity_id"], method["method_id"])]
+                dates = with_announcement(
+                    timelines[(row["activity_id"], method["method_id"])],
+                    row["announcement_period"],
+                )
                 assert method["state"] == activity_state(dates, clock)
                 assert method["expiring_soon"] == expiring_soon(
                     dates, method["state"], clock
@@ -408,7 +412,14 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
             )["groups"]
         }
         assert len(rows) == 75 and len(groups) == 23
-        assert sum(g["activity_count"] for g in groups) == 75
+        assert (
+            sum(
+                g["activity_count"]
+                + (0 if g["method_group"] else len(g["ended_children"]))
+                for g in groups
+            )
+            == 75
+        )
         reports.append(
             {
                 "now_utc": clock.isoformat(),
@@ -471,9 +482,14 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                     ]
                     continue
                 assert {a["data-activity-id"] for a in links} == {
-                    r["activity_id"] for g in view["groups"] for r in g["children"]
+                    r["activity_id"]
+                    for g in view["groups"]
+                    for r in [*g["children"], *g["ended_children"]]
                 }
-                assert len(links) == sum(len(g["children"]) for g in view["groups"])
+                assert len(links) == sum(
+                    len(g["children"]) + len(g["ended_children"])
+                    for g in view["groups"]
+                )
                 if status == "已結束":
                     assert not html.select(".ended-overview")
                 for g in view["groups"]:
@@ -491,9 +507,11 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                         )
                     assert [
                         a["data-activity-id"] for a in container.select(".activity-row")
-                    ] == [r["activity_id"] for r in g["children"]]
+                    ] == [
+                        r["activity_id"] for r in [*g["children"], *g["ended_children"]]
+                    ]
                     assert [a["href"] for a in container.select(".activity-row")] == [
-                        r["url"] for r in g["children"]
+                        r["url"] for r in [*g["children"], *g["ended_children"]]
                     ]
                     for child in g["children"]:
                         link = container.select_one(

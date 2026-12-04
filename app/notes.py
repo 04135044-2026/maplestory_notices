@@ -16,6 +16,7 @@ from app.corrections import (
 from app.images import attach_images
 from app.note_display import TABLE_KINDS, ordered_originals, present_note
 from app.note_fields import AGENT_LABELS
+from app.notice_periods import announcement_period, with_announcement
 from app.notice_rules import effective_rule
 from app.periods import _restore_timelines, activity_state, expiring_soon, period_text
 from app.summary_sources import contexts_from_rows
@@ -40,7 +41,15 @@ PERIOD_LABELS = {
 }
 
 
-def activity_note(connection, activity_id, *, now, for_display=False, for_manage=False):
+def activity_note(
+    connection,
+    activity_id,
+    *,
+    now,
+    for_display=False,
+    for_manage=False,
+    supplement_notice=True,
+):
     """Optionally attach an HTML-only projection without additional queries."""
     current = (
         connection.execute(
@@ -53,6 +62,7 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
                 m.notices.c.url.label("official_url"),
                 m.notices.c.title.label("notice_title"),
                 effective_rule().label("rule_version"),
+                m.source_snapshots.c.html.label("notice_html"),
             )
             .join(
                 m.activity_versions,
@@ -68,6 +78,10 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
                 ),
             )
             .join(m.notices, m.activities.c.notice_id == m.notices.c.id)
+            .join(
+                m.source_snapshots,
+                m.activities.c.snapshot_id == m.source_snapshots.c.id,
+            )
             .outerjoin(
                 m.notice_rule_versions,
                 m.notices.c.id == m.notice_rule_versions.c.notice_id,
@@ -176,8 +190,14 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
             )
         ]
 
+    whole = (
+        announcement_period(bytes(current["notice_html"]).decode("utf-8"))
+        if supplement_notice
+        else None
+    )
+
     def status(scope):
-        value = periods[(activity_id, scope)]
+        value = with_announcement(periods[(activity_id, scope)], whole)
         state = activity_state(value, now)
         return {"state": state, "expiring_soon": expiring_soon(value, state, now)}
 
@@ -328,6 +348,13 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
         "makeup": [cited(v) for v in context["makeup"]],
         "related_notices": context.get("related_notices", []),
         "periods": display_periods("activity"),
+        "announcement_period": whole
+        if any(
+            activity_state(with_announcement(values, whole), now)
+            != activity_state(values, now)
+            for values in periods.values()
+        )
+        else None,
         "methods": sections,
     }
     attach_images(

@@ -300,7 +300,7 @@ def compare(point, now):
     return None if today == point["date"] else -1 if today < point["date"] else 1
 
 
-def activity_state(periods, now):
+def _activity_state(periods, now):
     participation, claim, opening = (
         periods.get(k, {}) for k in ("participation", "claim", "opening")
     )
@@ -332,6 +332,41 @@ def activity_state(periods, now):
             return "時間待確認"
         return "已結束"
     return "時間待確認"
+
+
+def activity_state(periods, now):
+    """Keep explicit timelines authoritative; expire unknowns from the notice."""
+    state = _activity_state(periods, now)
+    participation = periods.get("participation", {})
+    whole = periods.get("announcement")
+    if (
+        state != "時間待確認"
+        or not whole
+        or participation.get("start")
+        or participation.get("end")
+        or participation.get("permanent")
+        or participation.get("phases")
+        or any(
+            periods.get(k, {}).get(side)
+            for k in ("claim", "opening")
+            for side in ("start", "end")
+        )
+    ):
+        return state
+    if compare(whole.get("end"), now) != 1:
+        return state
+    claim, opening = periods.get("claim", {}), periods.get("opening", {})
+    unreadable = (claim.get("source") and not claim.get("end")) or (
+        opening.get("source") and not opening.get("start")
+    )
+    deadline = (
+        datetime.fromtimestamp(whole["end"]["exact"] / 1000, TAIPEI).date()
+        if whole["end"].get("exact") is not None
+        else date.fromisoformat(whole["end"]["date"])
+    )
+    if unreadable and (now.astimezone(TAIPEI).date() - deadline).days < 30:
+        return state
+    return "已結束"
 
 
 FIXED_NOW = datetime(2026, 10, 22, 4, tzinfo=UTC)
@@ -397,7 +432,9 @@ def database_timelines(connection, *, require_search=False):
     )
 
 
-def database_timeline(connection, activity_id, method_id=None):
+def database_timeline(
+    connection, activity_id, method_id=None, *, supplement_notice=True
+):
     """Load current periods. Source presence is context, not verified evidence."""
     from app import models as m
 
@@ -405,17 +442,33 @@ def database_timeline(connection, activity_id, method_id=None):
         m.periods.c.activity_id == activity_id,
         m.periods.c.method_id == method_id,
     )
-    result = _restore_timelines(connection.execute(query).mappings()).get(
-        (activity_id, method_id)
-    )
+    if supplement_notice:
+        query = query.add_columns(m.source_snapshots.c.html.label("notice_html")).join(
+            m.source_snapshots, m.activities.c.snapshot_id == m.source_snapshots.c.id
+        )
+    rows = list(connection.execute(query).mappings())
+    result = _restore_timelines(rows).get((activity_id, method_id))
     if not result:
         raise LookupError("No current periods for this activity or method")
+    if supplement_notice:
+        from app.notice_periods import announcement_period, with_announcement
+
+        result = with_announcement(
+            result, announcement_period(bytes(rows[0]["notice_html"]).decode("utf-8"))
+        )
     return result
 
 
-def database_state(connection, activity_id, now, method_id=None):
+def database_state(
+    connection, activity_id, now, method_id=None, *, supplement_notice=True
+):
     """Compute state at the supplied clock using only current database periods."""
-    return activity_state(database_timeline(connection, activity_id, method_id), now)
+    return activity_state(
+        database_timeline(
+            connection, activity_id, method_id, supplement_notice=supplement_notice
+        ),
+        now,
+    )
 
 
 def expiring_soon(periods, state, now):

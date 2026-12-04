@@ -114,7 +114,12 @@ def test_node_golden_result_sets_and_relative_order(imported):
     assert all(e["reason"] == "missing_model" for e in GOLDEN["exceptions"])
     for case in GOLDEN["cases"]:
         rows = search_catalog(
-            connection, case["query"], case["status"], case["type"], now=FIXED_NOW
+            connection,
+            case["query"],
+            case["status"],
+            case["type"],
+            now=FIXED_NOW,
+            supplement_notice=False,
         )
         actual = [identity(row) for row in rows]
         expected = [row for row in case["all"] if row not in exceptions]
