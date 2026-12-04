@@ -47,7 +47,15 @@ def split_notice(
         or urlsplit(notice["url"]).hostname == "maplestory.beanfun.com"
     ):
         return []
-    return split_initial(notice, html, horizontal=version == "v2")
+    items = split_initial(notice, html, horizontal=version == "v2")
+    if version == "v2":
+        from app.period_reference import reference_date
+
+        reference = reference_date(html, notice.get("published_date"))
+        for item in items:
+            item["period_rule"] = "v2"
+            item["period_reference"] = reference
+    return items
 
 
 def heading(node, block):

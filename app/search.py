@@ -71,6 +71,9 @@ def search_catalog(
         )
         .join(m.notices, m.activities.c.notice_id == m.notices.c.id)
         .join(m.source_snapshots, m.activities.c.snapshot_id == m.source_snapshots.c.id)
+        .outerjoin(
+            m.notice_registry, m.activities.c.notice_id == m.notice_registry.c.notice_id
+        )
     )
     activities = list(
         connection.execute(
@@ -80,6 +83,7 @@ def search_catalog(
                 m.activity_versions.c.payload,
                 m.notices.c.title.label("notice_title"),
                 m.source_snapshots.c.html.label("notice_html"),
+                m.notice_registry.c.published_date,
             )
             .select_from(current)
             .where(m.activity_versions.c.payload["method_ids"] != [])
@@ -96,7 +100,8 @@ def search_catalog(
             sid = activity["snapshot_id"]
             if sid not in announcements:
                 announcements[sid] = announcement_period(
-                    bytes(activity["notice_html"]).decode("utf-8")
+                    bytes(activity["notice_html"]).decode("utf-8"),
+                    activity["published_date"],
                 )
     versions = [a["version_id"] for a in activities]
     methods = {

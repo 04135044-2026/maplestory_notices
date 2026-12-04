@@ -69,7 +69,13 @@ def prepare_notice(url, detail, checked_at, snapshot_name=None, *, rule_version=
     title, html = detail["title"], detail["html"]
     kind = classification(url, title)
     name = snapshot_name or "discovered-" + fingerprint([url, html]) + ".html"
-    notice = {"id": nid, "url": url, "title": title, "kind": kind}
+    notice = {
+        "id": nid,
+        "url": url,
+        "title": title,
+        "kind": kind,
+        "published_date": published_date(detail.get("date")),
+    }
     if not review_blocks(html)[1]:
         raise OfficialFormatError("官方來源缺少可核對的內容。")
     items = split_notice(notice, html, rule_version, allow_bulletin=False)

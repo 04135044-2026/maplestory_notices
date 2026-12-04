@@ -13,6 +13,7 @@ from app.config import Settings, postgres_url
 from app.db import create_database
 from app.notice_jobs import write_lock
 from app.notice_rules import record_upgrade
+from app.periods import timeline
 from app.row_builder import build_rows
 from app.row_writer import write_rows
 from app.rule_splitting import split_notice
@@ -154,6 +155,23 @@ def plan_notice(connection, nid):
         html = bytes(snapshot["html"]).decode("utf-8")
         before = split_notice(notice, html, version)
         after = split_notice(notice, html, "v2")
+
+    def content(items):
+        return [
+            {
+                **{
+                    k: v
+                    for k, v in item.items()
+                    if k not in {"period_rule", "period_reference"}
+                },
+                "timelines": [
+                    timeline(item),
+                    *[timeline(item, method) for method in item["methods"]],
+                ],
+            }
+            for item in items
+        ]
+
     return {
         "notice_id": nid,
         "title": notice["title"],
@@ -161,7 +179,7 @@ def plan_notice(connection, nid):
         "to_version": "v2",
         "eligible": not reasons,
         "skip_reasons": reasons,
-        "content_changed": before != after,
+        "content_changed": content(before) != content(after),
         "before": describe(before),
         "after": describe(after),
         "snapshot_id": snapshot["id"] if snapshot else None,

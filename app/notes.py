@@ -62,6 +62,7 @@ def activity_note(
                 m.notices.c.url.label("official_url"),
                 m.notices.c.title.label("notice_title"),
                 effective_rule().label("rule_version"),
+                m.notice_registry.c.published_date,
                 m.source_snapshots.c.html.label("notice_html"),
             )
             .join(
@@ -78,6 +79,10 @@ def activity_note(
                 ),
             )
             .join(m.notices, m.activities.c.notice_id == m.notices.c.id)
+            .outerjoin(
+                m.notice_registry,
+                m.activities.c.notice_id == m.notice_registry.c.notice_id,
+            )
             .join(
                 m.source_snapshots,
                 m.activities.c.snapshot_id == m.source_snapshots.c.id,
@@ -191,7 +196,9 @@ def activity_note(
         ]
 
     whole = (
-        announcement_period(bytes(current["notice_html"]).decode("utf-8"))
+        announcement_period(
+            bytes(current["notice_html"]).decode("utf-8"), current["published_date"]
+        )
         if supplement_notice
         else None
     )

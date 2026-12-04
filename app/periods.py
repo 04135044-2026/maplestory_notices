@@ -4,8 +4,11 @@ import re
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
-PHASE = re.compile(
+LEGACY_PHASE = re.compile(
     r"^第[一二三四五六七八九十\d]+波[：:]\s*(?=(?:\d{4}/)?\d{1,2}/\d{1,2})"
+)
+PHASE = re.compile(
+    r"^[\s└]*第[一二三四五六七八九十\d]+波[：:]\s*(?=(?:\d{4}/)?\d{1,2}/\d{1,2})"
 )
 
 SOURCE_DATE = re.compile(r"(?:(\d{4})/)?(\d{1,2})/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?")
@@ -99,6 +102,18 @@ def timeline(item, method=None, *, strict_scope=True):
         else None
     )
     source_years = years if bounds else []
+    modern = item.get("period_rule") == "v2" and not item.get("id", "").startswith(
+        "agent-"
+    )
+
+    def parse(source, limits=bounds):
+        value = date_range(source, source_years, limits)
+        if modern and not bounds and not (value.get("start") or value.get("end")):
+            from app.period_reference import inferred_range
+
+            return inferred_range(source, item.get("period_reference"))
+        return value
+
     own = [s for s in sources if s["id"] in method["sourceIds"]] if method else local
 
     def normalized(s):
@@ -174,7 +189,7 @@ def timeline(item, method=None, *, strict_scope=True):
     if permanent:
         participation = {"source": selected, "permanent": True}
     elif selected:
-        participation = date_range(selected, source_years, bounds)
+        participation = parse(selected)
     elif item.get("template") == "beanfun-event-layout-v1" and not item.get(
         "noSharedPeriod"
     ):
@@ -214,11 +229,13 @@ def timeline(item, method=None, *, strict_scope=True):
     ):
         phases = []
         for source in own[own.index(selected) + 1 :]:
-            if not PHASE.search(source["text"]):
+            if not (PHASE if modern else LEGACY_PHASE).search(source["text"]):
                 break
-            phases.append(date_range(source, source_years, bounds))
+            phases.append(parse(source))
         if phases and all(p.get("start") and p.get("end") for p in phases):
             participation = {"source": selected, "phases": phases}
+            if modern:
+                participation["phase_rule"] = "v2"
             if all(
                 not i
                 or (
@@ -249,7 +266,7 @@ def timeline(item, method=None, *, strict_scope=True):
         else bounds
     )
     claim = (
-        date_range(local_claim, source_years, deadline_bounds)
+        parse(local_claim, deadline_bounds)
         if local_claim
         else {**(base or {}).get("claim", {"source": None})}
     )
@@ -263,7 +280,7 @@ def timeline(item, method=None, *, strict_scope=True):
     ):
         claim["start"] = participation["start"]
     opening = (
-        date_range(local_open, source_years, bounds)
+        parse(local_open)
         if local_open
         else {"source": None}
         if local_claim and claim.get("start")
@@ -284,7 +301,7 @@ def timeline(item, method=None, *, strict_scope=True):
                 for s in own
             )
         ),
-        "effect": date_range(effect, source_years, deadline_bounds),
+        "effect": parse(effect, deadline_bounds),
     }
 
 
@@ -306,6 +323,22 @@ def _activity_state(periods, now):
     )
     if participation.get("permanent"):
         return "進行中"
+    phases = participation.get("phases", [])
+    if (
+        phases
+        and participation.get("phase_rule") == "v2"
+        and not participation.get("start")
+    ):
+        for phase in phases:
+            if compare(phase.get("start"), now) in (0, 1) and compare(
+                phase.get("end"), now
+            ) in (-1, 0):
+                return "進行中"
+        if compare(phases[0].get("start"), now) == -1:
+            return "尚未開始"
+        if compare(phases[-1].get("end"), now) != 1:
+            return "尚未開始"
+        participation = {**participation, "end": phases[-1]["end"]}
     start, end = (
         compare(participation.get("start"), now),
         compare(participation.get("end"), now),
@@ -443,8 +476,19 @@ def database_timeline(
         m.periods.c.method_id == method_id,
     )
     if supplement_notice:
-        query = query.add_columns(m.source_snapshots.c.html.label("notice_html")).join(
-            m.source_snapshots, m.activities.c.snapshot_id == m.source_snapshots.c.id
+        query = (
+            query.add_columns(
+                m.source_snapshots.c.html.label("notice_html"),
+                m.notice_registry.c.published_date,
+            )
+            .join(
+                m.source_snapshots,
+                m.activities.c.snapshot_id == m.source_snapshots.c.id,
+            )
+            .outerjoin(
+                m.notice_registry,
+                m.activities.c.notice_id == m.notice_registry.c.notice_id,
+            )
         )
     rows = list(connection.execute(query).mappings())
     result = _restore_timelines(rows).get((activity_id, method_id))
@@ -454,7 +498,10 @@ def database_timeline(
         from app.notice_periods import announcement_period, with_announcement
 
         result = with_announcement(
-            result, announcement_period(bytes(rows[0]["notice_html"]).decode("utf-8"))
+            result,
+            announcement_period(
+                bytes(rows[0]["notice_html"]).decode("utf-8"), rows[0]["published_date"]
+            ),
         )
     return result
 
@@ -535,6 +582,15 @@ def period_text(period):
     if period.get("permanent"):
         return "常駐活動"
     if period.get("phases"):
+        if period.get("phase_rule") == "v2":
+            return "；".join(
+                re.sub(r"^[\s└]*|[：:]\s*$", "", PHASE.search(p["source"]["text"])[0])
+                + " "
+                + p["start"]["date"].replace("-", "/")
+                + " ～ "
+                + p["end"]["date"].replace("-", "/")
+                for p in period["phases"]
+            )
         return "；".join(
             (
                 PHASE.search((p.get("source") or {}).get("text", ""))[0]
