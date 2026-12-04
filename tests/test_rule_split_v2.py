@@ -45,9 +45,17 @@ def coverage(items):
     }
 
 
+def split_content(items):
+    # Period inference metadata does not change splitting or summary inputs.
+    return [
+        {k: v for k, v in item.items() if k not in {"period_rule", "period_reference"}}
+        for item in items
+    ]
+
+
 def test_without_horizontal_separator_output_is_exactly_v1():
     body = section("Normal", dated()) + section("Encore", dated("2026/04/01"))
-    assert split(body) == split(body, "v1")
+    assert split_content(split(body)) == split_content(split(body, "v1"))
     assert split("<hr>" + body, "v1") == split(body, "v1")
 
 
@@ -143,4 +151,6 @@ def test_hr_outside_announcement_does_not_change_v1():
     html = "<hr>" + page(
         section("First", "<p>玩法</p>") + section("Other", "<p>玩法</p>")
     )
-    assert split_notice(NOTICE, html, "v2") == split_notice(NOTICE, html, "v1")
+    assert split_content(split_notice(NOTICE, html, "v2")) == split_content(
+        split_notice(NOTICE, html, "v1")
+    )

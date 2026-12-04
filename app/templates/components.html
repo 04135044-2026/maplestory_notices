@@ -6,7 +6,7 @@
 {% macro image_figure(image, deferred=false, show_verified=true) -%}
 <figure class="official-image"{% if image.method_id %} data-method-id="{{ image.method_id }}"{% endif %}>
 <a href="{{ image.src }}" target="_blank" rel="noopener noreferrer"><img {% if deferred %}data-src{% else %}src{% endif %}="{{ image.src }}" alt="{{ image.alt|default(image.caption) }}" loading="lazy"></a>
-<figcaption>{{ image.caption }}</figcaption>
+<figcaption>{{ image.caption }}{% if image.official_url %} · <a class="image-official-link" href="{{ image.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a>{% endif %}</figcaption>
 {% if show_verified and image.verified_text %}<details class="verified-image-text"><summary>已核對的圖片文字</summary><pre>{{ image.verified_text.text }}</pre></details>{% endif %}
 </figure>
 {%- endmacro %}

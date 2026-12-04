@@ -29,9 +29,11 @@
 <dl>{% for group in view.groups %}<dt class="fact-label">{{ group.label }}</dt><dd>{% if group.periods %}<ul class="period-list">{% for period in group.periods %}<li>{{ period.text }}</li>{% endfor %}</ul>{% endif %}{% if group.table_reference %}<p>見下方官方表格</p>{% endif %}{% if group.facts %}<ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul>{% endif %}</dd>{% endfor %}</dl>
 {% if view.empty_message %}<p>{{ view.empty_message }}</p>{% endif %}
 {% if view.image_hint %}<p class="image-hint">ⓘ 部分內容可能在圖片中，請查看圖片或官方公告。</p>{% endif %}
-{% for table in view.tables %}<details class="summary-table"{% if table.open %} open{% endif %}><summary>官方表格</summary>{{ original(table.source) }}</details>{% endfor %}
+{% if view.dated %}<section class="date-benefits">{% for source in view.dated.prelude %}{{ original(source, false) }}{% endfor %}{% for day in view.dated.groups %}<section class="date-benefit" data-date="{{ day.date }}" data-source-id="{{ day.source_id }}"><h4>{{ day.label }}</h4>{% for source in day.sources %}<div data-source-id="{{ source.source_id }}">{{ original(source, false) }}</div>{% endfor %}</section>{% endfor %}</section>{% endif %}
+{% for table in view.tables %}{% for source in table.prose %}<div class="table-prose" data-source-id="{{ source.source_id }}">{{ original(source, false) }}</div>{% endfor %}<details class="summary-table"{% if table.open %} open{% endif %}><summary>{{ table.caption.text if table.caption else '官方表格' }}</summary>{{ original(table.source) }}</details>{% endfor %}
 {% if view.missing %}<details class="missing-data"><summary>資料缺漏（{{ view.missing|length }}）</summary><ul class="fact-list">{% for fact in view.missing %}{{ fact_item(fact) }}{% endfor %}</ul></details>{% endif %}
 {% for image in method.images %}{{ image_figure(image) }}{% endfor %}
+{% if method.collapsed_images %}<details class="method-images"><summary>官方圖片（{{ method.collapsed_images|length }}）</summary>{% for image in method.collapsed_images %}{{ image_figure(image, true) }}{% endfor %}</details>{% endif %}
 {% if method.summary_pending %}{{ sources_block(view.originals, '官方原文', 'official-originals') }}{% else %}{{ sources_block(view.originals, '本段官方原文', 'method-originals') }}{% endif %}
 </article>
 {% endfor %}

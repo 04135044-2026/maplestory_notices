@@ -1,8 +1,13 @@
 """Pure HTML presentation of a note; the JSON facts remain unchanged."""
 
 import re
+from functools import lru_cache
 
+from app.date_groups import date_groups
+from app.node_backup.html import review_blocks
 from app.periods import period_text
+from app.rule_splitting import heading
+from app.summary_content import clause_kind
 
 FACT_CATEGORIES = (
     ("參加資格",),
@@ -61,35 +66,83 @@ def rule_eligibility(sources, prefix="活動資格", preferred_source_ids=()):
     return None
 
 
+@lru_cache(maxsize=128)
+def heading_ids(html):
+    return frozenset(
+        block["id"] for node, block in review_blocks(html)[1] if heading(node, block)
+    )
+
+
 def table_projection(method, source_order):
+    if not method.get("org_summary"):
+        return set(), []
+    sources = method.get("own_sources")
+    if sources is None:
+        sources = ordered_originals(
+            [s for f in method["facts"] for s in f.get("evidences", [])], source_order
+        )
+    tables = [s for s in sources if s.get("kind") == "table"]
+    table_ids = {s["source_id"] for s in tables}
     candidates = [
         f
         for f in method["facts"]
         if not f["manual"]
-        and f.get("kind") in TABLE_KINDS
-        and f.get("evidences")
-        and all(s.get("kind") == "table" for s in f["evidences"])
+        and f.get("kind") not in {"limits", "eligibility", "payment", "uncertain"}
+        and any(s["source_id"] in table_ids for s in f.get("evidences", []))
     ]
-    if (
-        not method.get("org_summary")
-        or method.get("table_fact_count", len(candidates)) <= 5
-    ):
-        return set(), []
-    tables = ordered_originals(
-        [s for f in candidates for s in f["evidences"]], source_order
-    )
-    return {f["id"] for f in candidates}, [
-        {
-            "source": source,
-            "open": len(
-                source["structure"].get("cells")
-                or source["structure"].get("rows")
-                or []
-            )
-            <= 10,
-        }
-        for source in tables
-    ]
+    hidden = {f["id"] for f in candidates}
+    remaining = {
+        s["source_id"]
+        for f in method["facts"]
+        if f.get("id") not in hidden
+        for s in f.get("evidences", [f.get("evidence")])
+        if s
+    }
+    entries, captions = [], set()
+    for source in tables:
+        index = sources.index(source)
+        previous = sources[index - 1] if index else None
+        caption = (
+            previous
+            if previous
+            and previous.get("kind") in {"text", "paragraph"}
+            and previous["text"].strip()
+            and not previous.get("heading")
+            and not previous.get("images")
+            else None
+        )
+        if caption:
+            captions.add(caption["source_id"])
+        entries.append(
+            {
+                "source": source,
+                "caption": caption,
+                "prose": [],
+                "open": len(
+                    source["structure"].get("cells")
+                    or source["structure"].get("rows")
+                    or []
+                )
+                <= 40,
+            }
+        )
+    placed = set(captions) | remaining
+    for entry in entries:
+        tid = entry["source"]["source_id"]
+        references = [
+            s
+            for f in candidates
+            if any(s["source_id"] == tid for s in f["evidences"])
+            for s in f["evidences"]
+            if s.get("kind") != "table"
+            and not s.get("heading")
+            and s["source_id"] not in table_ids
+        ]
+        for source in ordered_originals(references, source_order):
+            if source["source_id"] not in placed:
+                entry["prose"].append(source)
+                placed.add(source["source_id"])
+    return hidden, entries
 
 
 def present_note(note, source_order, period_sources=None):
@@ -130,6 +183,11 @@ def present_note(note, source_order, period_sources=None):
         ]
         groups, missing, duplicates = {}, [], []
         hidden, tables = table_projection(method, source_order)
+        dated = (
+            date_groups(method.get("own_sources", []), method.get("participation", {}))
+            if method.get("is_v2")
+            else None
+        )
         rule_sources = method.get("rule_sources", [])
         own = set(method.get("own_source_ids", []))
         eligibility = rule_eligibility(rule_sources, preferred_source_ids=own)
@@ -154,10 +212,9 @@ def present_note(note, source_order, period_sources=None):
                 "periods"
             ].append(period)
         for fact in method["facts"]:
+            if dated and not fact["manual"]:
+                continue
             if fact.get("id") in hidden:
-                groups.setdefault(fact["label"], {"periods": [], "facts": []})[
-                    "table_reference"
-                ] = True
                 continue
             if (
                 qualifications
@@ -191,8 +248,10 @@ def present_note(note, source_order, period_sources=None):
                     "facts"
                 ].append(fact)
         missing_text = method.get("missing_information", "")
-        if missing_text and not any(
-            f["text"].strip() == missing_text.strip() for f in missing
+        if (
+            missing_text
+            and not dated
+            and not any(f["text"].strip() == missing_text.strip() for f in missing)
         ):
             missing.append({"text": missing_text, "label": "待確認", "manual": False})
         # Stable sorting keeps first-seen labels within each category; facts retain
@@ -202,14 +261,16 @@ def present_note(note, source_order, period_sources=None):
         )
         views[method["id"]] = {
             "groups": [{"label": label, **groups[label]} for label in labels],
-            "tables": tables,
-            "image_hint": method.get("has_images", False),
+            "tables": [] if dated else tables,
+            "dated": dated,
+            "image_hint": method.get("has_images", False) and not method.get("is_v2"),
             "empty_message": (
                 "官方公告沒有這個項目的其他說明。"
                 if method.get("summary_status") == "no_text"
                 and not method.get("has_images")
                 else "活動摘要尚未完成"
                 if method["summary_pending"]
+                and not dated
                 and method.get("summary_status") != "no_text"
                 else ""
             ),
@@ -220,7 +281,9 @@ def present_note(note, source_order, period_sources=None):
             ),
             # A fact represented by a period row still contributes its evidence.
             "originals": ordered_originals(
-                method["originals"]
+                method.get("rule_sources", [])
+                if dated
+                else method["originals"]
                 if method["summary_pending"]
                 else [
                     s
@@ -230,6 +293,10 @@ def present_note(note, source_order, period_sources=None):
                 source_order,
             ),
         }
+        if dated:
+            views[method["id"]]["originals"].sort(
+                key=lambda s: bool(clause_kind(s["text"]))
+            )
     return {
         "summary_rows": rows,
         "summary_originals": ordered_originals(

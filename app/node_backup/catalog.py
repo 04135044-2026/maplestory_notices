@@ -18,7 +18,7 @@ from app.node_backup.html import (
 )
 from app.node_backup.primary import primary_catalog
 from app.note_fields import AGENT_LABELS as LABELS
-from app.periods import PHASE
+from app.periods import LEGACY_PHASE as PHASE
 
 DATE_LABELS = {
     "participation": "活動日期",

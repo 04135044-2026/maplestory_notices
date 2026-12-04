@@ -14,7 +14,7 @@ from app.corrections import (
     histories,
 )
 from app.images import attach_images
-from app.note_display import TABLE_KINDS, ordered_originals, present_note
+from app.note_display import TABLE_KINDS, heading_ids, ordered_originals, present_note
 from app.note_fields import AGENT_LABELS
 from app.notice_periods import announcement_period, with_announcement
 from app.notice_rules import effective_rule
@@ -139,6 +139,10 @@ def activity_note(
             "structure": row["structure"],
         }
     is_v2 = current["rule_version"] == "v2" and not activity_id.startswith("agent-")
+    if is_v2:
+        headings = heading_ids(bytes(current["notice_html"]).decode("utf-8"))
+        for source in evidence.values():
+            source["heading"] = source["source_id"] in headings
     summary_ready = is_v2 and available(connection)
     facts_query = select(m.facts).where(m.facts.c.activity_version_id == vid)
     if summary_ready:
@@ -311,6 +315,24 @@ def activity_note(
                     if r["method_id"] == mid and r["role"] == "own"
                 ],
                 "org_summary": summary is not None,
+                "is_v2": is_v2,
+                "participation": periods.get((activity_id, mid), {}).get(
+                    "participation", {}
+                ),
+                "own_sources": [
+                    s
+                    for s in fallback
+                    if s["source_id"]
+                    in {
+                        evidence[r["source_id"]]["source_id"]
+                        for r in links
+                        if r["method_id"] == mid
+                        and r["role"] == "own"
+                        and r["source_id"] in evidence
+                    }
+                ]
+                if is_v2
+                else [],
                 "table_fact_count": sum(
                     f["kind"] in TABLE_KINDS
                     and all(evidence[sid]["kind"] == "table" for sid in f["source_ids"])
@@ -371,6 +393,7 @@ def activity_note(
         image_records,
         template=current["payload"]["template"],
         links=links,
+        is_v2=is_v2,
     )
     if for_manage:
         active = {section["id"] for section in sections}
@@ -420,6 +443,10 @@ def activity_note(
                 ],
                 context["source_order"],
             )
+            if view.get("dated"):
+                from app.summary_content import clause_kind
+
+                view["originals"].sort(key=lambda s: bool(clause_kind(s["text"])))
         note["display"]["summary_originals"] = ordered_originals(
             [
                 *note["display"]["summary_originals"],

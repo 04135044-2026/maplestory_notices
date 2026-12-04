@@ -40,7 +40,9 @@ def image_urls(value):
             yield from image_urls(nested)
 
 
-def attach_images(note, context, evidence, records, *, template=None, links=()):
+def attach_images(
+    note, context, evidence, records, *, template=None, links=(), is_v2=False
+):
     """Match Node's own-image/placed order while retaining shared activity images."""
     placed = set()
     shop_images = set(context["shop_images"])
@@ -52,6 +54,12 @@ def attach_images(note, context, evidence, records, *, template=None, links=()):
     elif template == "beanfun-event-layout-v1":
         shop_methods = {
             method["id"] for method in note["methods"] if "商店" in method["title"]
+        }
+    if is_v2:
+        shop_methods = {
+            method["id"]
+            for method in note["methods"]
+            if "商店" in note["title"] or "商店" in method["title"]
         }
     for mid in shop_methods:
         shop_images.update(context["method_images"].get(mid, []))
@@ -77,7 +85,8 @@ def attach_images(note, context, evidence, records, *, template=None, links=()):
             verified = None
         return {
             "url": url,
-            "src": "/images/" + sha if sha else url,
+            "src": url if is_v2 else "/images/" + sha if sha else url,
+            "official_url": note.get("official_url") if is_v2 else None,
             "sha256": sha,
             "caption": record.get("appearance") or "官方原圖",
             "method_id": method_id,
@@ -114,9 +123,32 @@ def attach_images(note, context, evidence, records, *, template=None, links=()):
         return result
 
     for method in note["methods"]:
-        method["images"] = take(
-            context["method_images"].get(method["id"], []), method["id"]
+        own_urls = list(
+            dict.fromkeys(
+                url
+                for link in links
+                if link["method_id"] == method["id"] and link["role"] == "own"
+                for url in image_urls(
+                    (evidence.get(link["source_id"]) or {}).get("structure", {})
+                )
+            )
         )
+        method["images"] = take(
+            list(
+                dict.fromkeys(
+                    context["method_images"].get(method["id"], [])
+                    + (own_urls if is_v2 else [])
+                )
+            ),
+            method["id"],
+        )
+        if is_v2:
+            method["collapsed_images"] = [
+                image
+                for url in own_urls
+                if url not in placed and (image := descriptor(url, method["id"]))
+            ]
+            placed.update(image["url"] for image in method["collapsed_images"])
     note["images"] = take(context["images"])
     # Enrich all evidence before the HTML projection deduplicates source objects.
     for source in evidence.values():
@@ -127,3 +159,9 @@ def attach_images(note, context, evidence, records, *, template=None, links=()):
         ]
         for image in source["images"]:
             image["alt"] = source.get("text") or image["caption"]
+    if is_v2:
+        # Every own image has one visible entry point, including the originals.
+        for source in evidence.values():
+            source["images"] = [
+                image for image in source["images"] if image["url"] not in placed
+            ]

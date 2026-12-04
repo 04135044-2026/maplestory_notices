@@ -78,6 +78,10 @@ def test_unreadable_claims_wait_thirty_days(kind):
     dates = with_announcement(periods, whole)
     assert activity_state(dates, NOW) == "時間待確認"
     assert activity_state(dates, NOW + timedelta(days=1)) == "已結束"
+    expired = {"start": point("2026-01-01"), "end": whole["end"]}
+    known = with_announcement({**periods, "participation": expired}, whole)
+    assert activity_state(known, NOW) == "時間待確認"
+    assert activity_state(known, NOW + timedelta(days=1)) == "已結束"
 
 
 def test_current_and_claim_groups_share_deadline_order_and_mixed_children_collapse():

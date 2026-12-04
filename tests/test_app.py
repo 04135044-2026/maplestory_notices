@@ -79,7 +79,15 @@ def test_mid_query_database_failure_logs_original_traceback_and_safe_response(
     connection = MagicMock(spec=Connection)
     engine.connect.return_value.__enter__.return_value = connection
     first_select = MagicMock()
-    first_select.mappings.return_value = [{"catalog_order": 0, "version_id": "version"}]
+    first_select.mappings.return_value = [
+        {
+            "catalog_order": 0,
+            "version_id": "version",
+            "snapshot_id": "snapshot",
+            "notice_html": b"",
+            "published_date": None,
+        }
+    ]
     internal = "private query failure postgresql://private:secret@localhost/private"
     error = OperationalError("SELECT methods", {}, RuntimeError(internal))
     connection.execute.side_effect = [first_select, error]

@@ -44,19 +44,20 @@ def table_fact(i, kind="reward", sources=None, **extra):
 
 
 @pytest.mark.parametrize("count", [5, 6])
-def test_table_threshold_preserves_json_and_originals(count):
+def test_all_tables_preserve_json_and_originals_without_threshold(count):
     note = note_with([table_fact(i) for i in range(count)], org_summary=True)
     before = deepcopy(note)
     page = render(note, ["T"])
-    assert len(page.select(".summary-table")) == int(count == 6)
-    assert len(page.select(".note-fact")) == (5 if count == 5 else 0)
-    assert page.get_text().count("見下方官方表格") == int(count == 6)
+    assert len(page.select(".summary-table")) == 1
+    assert len(page.select(".note-fact")) == 0
+    assert "見下方官方表格" not in page.get_text()
+    assert not page.select(".fact-label")
     assert len(page.select('.method-originals [data-source-id="T"]')) == 1
     assert note == before
 
 
-def test_mixed_citations_and_other_kinds_stay_listed_in_order():
-    t, u = table("T", 11), table("U", 10)
+def test_mixed_citations_are_hidden_except_protected_kinds():
+    t, u = table("T", 41), table("U", 40)
     text = {**source("P"), "kind": "paragraph"}
     facts = [table_fact(i, sources=[u, t]) for i in range(6)]
     facts += [table_fact("mixed", sources=[t, text])]
@@ -82,14 +83,10 @@ def test_mixed_citations_and_other_kinds_stay_listed_in_order():
     assert not page.select(".summary-table script")
     visible = {f["data-fact-id"] for f in page.select(".note-fact")}
     assert visible == {
-        "mixed",
         "limits",
-        "steps",
         "uncertain",
         "eligibility",
         "payment",
-        "overview",
-        "unit",
     }
     assert "〔同格〕" not in page.get_text()
 
@@ -274,6 +271,8 @@ def test_table_projection_does_not_change_api_facts_or_select_count(summary_db):
             data = client.get("/api/activities/" + aid).json()
             method = next(v for v in data["methods"] if v["id"] == context["method_id"])
             assert [f["text"] for f in method["facts"]] == [f["text"] for f in facts]
-            assert client.get("/activities/" + aid).text.count("見下方官方表格") == 1
+            page = client.get("/activities/" + aid).text
+            assert "見下方官方表格" not in page
+            assert 'class="summary-table"' in page
     finally:
         sa.event.remove(conn, "before_cursor_execute", capture)

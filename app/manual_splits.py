@@ -34,7 +34,14 @@ def combine(notice, html, entries, *, has_agents=False):
         or notice["url"] == OFFICIAL
         or notice.get("rule_version") in {"v1", "v2"}
     ):
-        return merge_manual(items, deepcopy(entries))
+        result = merge_manual(items, deepcopy(entries))
+        if notice.get("rule_version") == "v2" and not has_agents:
+            from app.period_reference import reference_date
+
+            reference = reference_date(html, notice.get("published_date"))
+            for item in result:
+                item.update(period_rule="v2", period_reference=reference)
+        return result
     result = reconcile(items, deepcopy(entries))
     # Preserve inferred periods; manual assignments override every other owner.
     for entry in entries:
@@ -66,6 +73,7 @@ def split_view(connection, nid, *, method="", version="", form=None):
                 m.source_snapshots.c.html,
                 m.source_snapshots.c.captured_at.label("current_at"),
                 effective_rule().label("rule_version"),
+                m.notice_registry.c.published_date,
             )
             .outerjoin(
                 m.notice_registry, m.notice_registry.c.notice_id == m.notices.c.id

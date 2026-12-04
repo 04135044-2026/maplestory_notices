@@ -106,9 +106,13 @@ def timeline(item, method=None, *, strict_scope=True):
         "agent-"
     )
 
+    infer_years = modern and bool(
+        re.search(r"1900/.*2100/", (version or {}).get("text", ""))
+    )
+
     def parse(source, limits=bounds):
         value = date_range(source, source_years, limits)
-        if modern and not bounds and not (value.get("start") or value.get("end")):
+        if infer_years and not bounds and not (value.get("start") or value.get("end")):
             from app.period_reference import inferred_range
 
             return inferred_range(source, item.get("period_reference"))
@@ -224,11 +228,12 @@ def timeline(item, method=None, *, strict_scope=True):
             participation["source"] = transfer
     if (
         selected
-        and selected in own
+        and (selected in own or modern and not method and selected == item.get("date"))
         and re.fullmatch(r"活動(?:日期|時間)[：:]", selected["text"])
     ):
         phases = []
-        for source in own[own.index(selected) + 1 :]:
+        phase_sources = own if selected in own else sources
+        for source in phase_sources[phase_sources.index(selected) + 1 :]:
             if not (PHASE if modern else LEGACY_PHASE).search(source["text"]):
                 break
             phases.append(parse(source))
@@ -375,8 +380,14 @@ def activity_state(periods, now):
     if (
         state != "時間待確認"
         or not whole
-        or participation.get("start")
-        or participation.get("end")
+        or (
+            (participation.get("start") or participation.get("end"))
+            and not (
+                participation.get("start")
+                and participation.get("end")
+                and compare(participation["end"], now) == 1
+            )
+        )
         or participation.get("permanent")
         or participation.get("phases")
         or any(
@@ -583,7 +594,7 @@ def period_text(period):
         return "常駐活動"
     if period.get("phases"):
         if period.get("phase_rule") == "v2":
-            return "；".join(
+            return "\n".join(
                 re.sub(r"^[\s└]*|[：:]\s*$", "", PHASE.search(p["source"]["text"])[0])
                 + " "
                 + p["start"]["date"].replace("-", "/")

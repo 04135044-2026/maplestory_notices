@@ -56,7 +56,10 @@ def test_modern_phase_prefixes_and_gaps(second, connected):
     ]
     item = {
         "id": "a",
-        "sources": sources,
+        "sources": [
+            {"id": "V", "text": "1900/01/01 ~ 2100/12/31", "scope": "版本共用期間"},
+            *sources,
+        ],
         "local": sources,
         "period_rule": "v2",
         "period_reference": date(2026, 12, 1),
@@ -68,6 +71,11 @@ def test_modern_phase_prefixes_and_gaps(second, connected):
     )
     assert activity_state(periods, datetime(2027, 1, 22, 4, tzinfo=UTC)) == "進行中"
     assert "第一波 2026/12/02 ～ 2027/01/12" in period_text(periods["participation"])
+    item.update(local=[], date=sources[0])
+    assert timeline(item)["participation"] == periods["participation"]
+    assert (
+        timeline(item, {"sourceIds": []})["participation"] == periods["participation"]
+    )
     item.pop("period_rule")
     assert not timeline(item)["participation"].get("phases")
 
