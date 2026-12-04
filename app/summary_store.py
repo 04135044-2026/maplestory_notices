@@ -36,45 +36,68 @@ def citation_map(old, current):
 
 
 def current_summary(connection, context):
-    if not available(connection):
-        return None
-    prepared = prepare_input(context)
-    summary = (
+    return current_summaries(connection, [context]).get(context["method_id"])
+
+
+def current_summaries(connection, contexts):
+    """Resolve all current method summaries with a fixed query count."""
+    if not contexts or not available(connection):
+        return {}
+    summaries = list(
         connection.execute(
             sa.select(m.method_summaries)
             .where(
-                m.method_summaries.c.method_id == context["method_id"],
-                m.method_summaries.c.activity_id == context["activity_id"],
-                m.method_summaries.c.input_hash == prepared["input_hash"],
-                m.method_summaries.c.split_hash == context["split_hash"],
+                m.method_summaries.c.method_id.in_([c["method_id"] for c in contexts]),
                 m.method_summaries.c.prompt_hash == PROMPT_FROZEN_SHA256,
             )
             .order_by(m.method_summaries.c.created_at.desc(), m.method_summaries.c.id)
-        )
-        .mappings()
-        .first()
+        ).mappings()
     )
-    if summary is None:
-        return None
-    mapping = citation_map(summary["input"], prepared["input"])
+    chosen = {}
+    for context in contexts:
+        prepared = prepare_input(context)
+        summary = next(
+            (
+                s
+                for s in summaries
+                if s["method_id"] == context["method_id"]
+                and s["activity_id"] == context["activity_id"]
+                and s["input_hash"] == prepared["input_hash"]
+                and s["split_hash"] == context["split_hash"]
+            ),
+            None,
+        )
+        if summary is not None:
+            chosen[context["method_id"]] = (summary, prepared)
+    ids = [fid for s, _ in chosen.values() for fid in s["fact_ids"]]
     facts = {
         r["id"]: dict(r)
         for r in connection.execute(
-            sa.select(m.facts).where(m.facts.c.run_id == summary["run_id"])
+            sa.select(m.facts).where(m.facts.c.id.in_(ids))
         ).mappings()
     }
     citations = {}
     for row in connection.execute(
         sa.select(m.fact_sources)
-        .where(m.fact_sources.c.fact_id.in_(summary["fact_ids"]))
+        .where(m.fact_sources.c.fact_id.in_(ids))
         .order_by(m.fact_sources.c.position)
     ).mappings():
-        citations.setdefault(row["fact_id"], []).append(mapping[row["source_id"]])
-    projected = [
-        {**facts[fid], "source_id": citations[fid][0], "source_ids": citations[fid]}
-        for fid in summary["fact_ids"]
-    ]
-    return {**dict(summary), "facts": projected, "has_images": prepared["has_images"]}
+        citations.setdefault(row["fact_id"], []).append(row["source_id"])
+    result = {}
+    for mid, (summary, prepared) in chosen.items():
+        mapping = citation_map(summary["input"], prepared["input"])
+        projected = []
+        for fid in summary["fact_ids"]:
+            sources = [mapping[sid] for sid in citations[fid]]
+            projected.append(
+                {**facts[fid], "source_id": sources[0], "source_ids": sources}
+            )
+        result[mid] = {
+            **dict(summary),
+            "facts": projected,
+            "has_images": prepared["has_images"],
+        }
+    return result
 
 
 def validate_record(record, context):

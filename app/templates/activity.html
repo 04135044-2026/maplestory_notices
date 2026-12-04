@@ -26,8 +26,10 @@
 {% for method in note.methods %}
 {% set view = note.display.methods[method.id] %}
 <article class="note-method" id="{{ method.id }}"><h3>{{ method.title }}</h3>{% if view.show_state %}{{ state_badge(method) }}{% endif %}
-<dl>{% for group in view.groups %}<dt class="fact-label">{{ group.label }}</dt><dd>{% if group.periods %}<ul class="period-list">{% for period in group.periods %}<li>{{ period.text }}</li>{% endfor %}</ul>{% endif %}{% if group.facts %}<ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul>{% endif %}</dd>{% endfor %}</dl>
-{% if method.summary_pending %}<p>活動摘要尚未完成</p>{% endif %}
+<dl>{% for group in view.groups %}<dt class="fact-label">{{ group.label }}</dt><dd>{% if group.periods %}<ul class="period-list">{% for period in group.periods %}<li>{{ period.text }}</li>{% endfor %}</ul>{% endif %}{% if group.table_reference %}<p>見下方官方表格</p>{% endif %}{% if group.facts %}<ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul>{% endif %}</dd>{% endfor %}</dl>
+{% if view.empty_message %}<p>{{ view.empty_message }}</p>{% endif %}
+{% if view.image_hint %}<p class="image-hint">ⓘ 部分內容可能在圖片中，請查看圖片或官方公告。</p>{% endif %}
+{% for table in view.tables %}<details class="summary-table"{% if table.open %} open{% endif %}><summary>官方表格</summary>{{ original(table.source) }}</details>{% endfor %}
 {% if view.missing %}<details class="missing-data"><summary>資料缺漏（{{ view.missing|length }}）</summary><ul class="fact-list">{% for fact in view.missing %}{{ fact_item(fact) }}{% endfor %}</ul></details>{% endif %}
 {% for image in method.images %}{{ image_figure(image) }}{% endfor %}
 {% if method.summary_pending %}{{ sources_block(view.originals, '官方原文', 'official-originals') }}{% else %}{{ sources_block(view.originals, '本段官方原文', 'method-originals') }}{% endif %}

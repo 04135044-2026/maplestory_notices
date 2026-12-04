@@ -14,9 +14,13 @@ from app.corrections import (
     histories,
 )
 from app.images import attach_images
-from app.note_display import ordered_originals, present_note
+from app.note_display import TABLE_KINDS, ordered_originals, present_note
 from app.note_fields import AGENT_LABELS
+from app.notice_rules import effective_rule
 from app.periods import _restore_timelines, activity_state, expiring_soon, period_text
+from app.summary_content import PROMPT_FROZEN_SHA256
+from app.summary_sources import contexts_from_rows
+from app.summary_store import current_summaries
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +52,8 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
                 m.activity_versions.c.note_context,
                 m.activity_versions.c.image_context,
                 m.notices.c.url.label("official_url"),
+                m.notices.c.title.label("notice_title"),
+                effective_rule().label("rule_version"),
             )
             .join(
                 m.activity_versions,
@@ -63,6 +69,10 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
                 ),
             )
             .join(m.notices, m.activities.c.notice_id == m.notices.c.id)
+            .outerjoin(
+                m.notice_rule_versions,
+                m.notices.c.id == m.notice_rule_versions.c.notice_id,
+            )
             .where(m.activities.c.id == activity_id)
         )
         .mappings()
@@ -96,6 +106,8 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
             m.activity_blocks.c.source_id,
             m.original_blocks.c.source_id.label("original_id"),
             m.original_blocks.c.text,
+            m.original_blocks.c.kind,
+            m.original_blocks.c.snapshot_id,
             m.original_blocks.c.structure,
         )
         .join(m.original_blocks, m.original_blocks.c.id == m.activity_blocks.c.block_id)
@@ -104,11 +116,20 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
         evidence[row["source_id"]] = {
             "source_id": row["original_id"],
             "text": row["text"],
+            "kind": row["kind"],
+            "snapshot_id": row["snapshot_id"],
             "structure": row["structure"],
         }
     facts = list(
         connection.execute(
-            select(m.facts).where(m.facts.c.activity_version_id == vid)
+            select(m.facts).where(
+                m.facts.c.activity_version_id == vid,
+                m.facts.c.run_id.not_in(
+                    select(m.processing_runs.c.id).where(
+                        m.processing_runs.c.input_version == PROMPT_FROZEN_SHA256
+                    )
+                ),
+            )
         ).mappings()
     )
     corrections = list(
@@ -131,6 +152,21 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
     image_records = {
         r["url"]: r for r in connection.execute(select(m.image_records)).mappings()
     }
+
+    summaries = {}
+    is_v2 = current["rule_version"] == "v2" and not activity_id.startswith("agent-")
+    if is_v2:
+        summaries = current_summaries(
+            connection,
+            contexts_from_rows(
+                [{"id": current["notice_id"], "title": current["notice_title"]}],
+                [{**current, "id": activity_id}],
+                [{**current, "id": vid, "activity_id": activity_id}],
+                list(methods.values()),
+                links,
+                list(evidence.values()),
+            ),
+        )
 
     def display_periods(scope):
         values = periods[(activity_id, None if scope == "activity" else scope)]
@@ -164,7 +200,11 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
     for mid in current["payload"]["method_ids"]:
         if mid not in methods:
             continue
-        accepted = [f for f in facts if f["method_id"] == mid]
+        summary = summaries.get(mid)
+        accepted = (
+            summary["facts"] if summary else [f for f in facts if f["method_id"] == mid]
+        )
+        modern = is_agent or summary is not None
         allowed = {r["source_id"] for r in links if r["method_id"] == mid}
         fallback, seen = [], set()
         for source_id in [*context["source_order"], *sorted(allowed)]:
@@ -173,7 +213,7 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
                 seen.add(source["source_id"])
                 fallback.append(source)
         baselines = {
-            field: edit_evidence(fallback, accepted, field, is_agent=is_agent)
+            field: edit_evidence(fallback, accepted, field, is_agent=modern)
             for field in FIELDS
         }
         manual = compare_corrections(
@@ -206,11 +246,9 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
                     "fields": fields,
                 }
             )
-        labels = dict(AGENT_LABELS) if is_agent else dict(METHOD_LABELS)
+        labels = dict(AGENT_LABELS) if modern else dict(METHOD_LABELS)
         # Manual field keys come from the legacy editor; agent kinds are singular.
-        aliases = (
-            {"rewards": "reward", "probability": "rewardChance"} if is_agent else {}
-        )
+        aliases = {"rewards": "reward", "probability": "rewardChance"} if modern else {}
         replaced = {
             labels.get(aliases.get(field, field), field): value
             for field, value in manual.items()
@@ -227,6 +265,10 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
                         "text": fact["text"],
                         "evidence": evidence[fact["source_id"]],
                         "manual": False,
+                        "evidences": [
+                            evidence[sid]
+                            for sid in fact.get("source_ids", [fact["source_id"]])
+                        ],
                     }
                 )
         for label, value in replaced.items():
@@ -240,6 +282,37 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
                 "facts": displayed,
                 "summary_pending": not accepted,
                 "originals": fallback if not accepted else [],
+                "rule_sources": sorted(
+                    fallback,
+                    key=lambda source: (
+                        not any(
+                            r["method_id"] == mid
+                            and r["role"] == "own"
+                            and r["source_id"] == source["source_id"]
+                            for r in links
+                        )
+                    ),
+                )
+                if is_v2
+                else [],
+                "org_summary": summary is not None,
+                "table_fact_count": sum(
+                    f["kind"] in TABLE_KINDS
+                    and all(evidence[sid]["kind"] == "table" for sid in f["source_ids"])
+                    for f in summary["facts"]
+                )
+                if summary
+                else 0,
+                "summary_status": summary["status"] if summary else None,
+                "missing_information": summary["missing_information"]
+                if summary
+                else "",
+                "has_images": any(
+                    src["structure"].get("images") or src["structure"].get("image")
+                    for src in fallback
+                )
+                if is_v2
+                else False,
             }
         )
 

@@ -1,5 +1,7 @@
 """Pure HTML presentation of a note; the JSON facts remain unchanged."""
 
+import re
+
 FACT_CATEGORIES = (
     ("參加資格",),
     ("參加期間", "領獎期間", "領獎期限", "開領時間", "效果到期"),
@@ -22,6 +24,66 @@ def ordered_originals(sources, source_order):
         unique.values(),
         key=lambda s: (order.get(s["source_id"], len(source_order)), s["source_id"]),
     )
+
+
+TABLE_KINDS = {"reward", "rewardQuantity", "rewardChance", "condition", "costs"}
+NUMBERED = re.compile(r"^(?:[（(]\d+[)）]|\d+[.)、）])")
+
+
+def rule_eligibility(sources):
+    """Keep the official line and immediately following numbered conditions."""
+    lines = [
+        (line.strip(), source)
+        for source in sources
+        for line in source["text"].splitlines()
+        if line.strip()
+    ]
+    for index, (line, source) in enumerate(lines):
+        if re.match(r"^(?:活動資格|參加條件)[：:]", line):
+            selected = [line]
+            if re.fullmatch(r"(?:活動資格|參加條件)[：:]\s*", line):
+                for following, _ in lines[index + 1 :]:
+                    if not NUMBERED.match(following):
+                        break
+                    selected.append(following)
+            return {
+                "text": "\n".join(selected),
+                "label": "參加資格",
+                "evidence": source,
+                "manual": False,
+            }
+    return None
+
+
+def table_projection(method, source_order):
+    candidates = [
+        f
+        for f in method["facts"]
+        if not f["manual"]
+        and f.get("kind") in TABLE_KINDS
+        and f.get("evidences")
+        and all(s.get("kind") == "table" for s in f["evidences"])
+    ]
+    if (
+        not method.get("org_summary")
+        or method.get("table_fact_count", len(candidates)) <= 5
+    ):
+        return set(), []
+    tables = ordered_originals(
+        [s for f in candidates for s in f["evidences"]], source_order
+    )
+    return {f["id"] for f in candidates}, [
+        {
+            "source": source,
+            "open": len(
+                source["structure"].get("cells")
+                or source["structure"].get("rows")
+                or []
+            )
+            <= 10,
+        }
+        for source in tables
+    ]
 
 
 def present_note(note, source_order, period_sources=None):
@@ -59,11 +121,35 @@ def present_note(note, source_order, period_sources=None):
             for p in values
         ]
         groups, missing, duplicates = {}, [], []
+        hidden, tables = table_projection(method, source_order)
+        eligibility = rule_eligibility(method.get("rule_sources", []))
+        if not eligibility and method.get("rule_sources"):
+            value = note["eligibility"] or note["shared_eligibility"]
+            eligibility = {**value, "manual": False} if value else None
+        manual_eligibility = any(
+            f["manual"] and f["label"] == "參加資格" for f in method["facts"]
+        )
+        if eligibility and not manual_eligibility:
+            groups["參加資格"] = {"periods": [], "facts": [eligibility]}
         for period in method["periods"]:
             groups.setdefault(period["label"], {"periods": [], "facts": []})[
                 "periods"
             ].append(period)
         for fact in method["facts"]:
+            if fact.get("id") in hidden:
+                groups.setdefault(fact["label"], {"periods": [], "facts": []})[
+                    "table_reference"
+                ] = True
+                continue
+            if eligibility and not fact["manual"] and fact.get("kind") == "eligibility":
+
+                def normalize(text):
+                    return re.sub(r"[\s。；;]", "", text)
+
+                value = normalize(fact["text"])
+                if value and value in normalize(eligibility["text"]):
+                    duplicates.append(fact)
+                    continue
             if fact["label"] == "待確認":
                 missing.append(fact)
             elif (
@@ -82,6 +168,11 @@ def present_note(note, source_order, period_sources=None):
                 groups.setdefault(fact["label"], {"periods": [], "facts": []})[
                     "facts"
                 ].append(fact)
+        missing_text = method.get("missing_information", "")
+        if missing_text and not any(
+            f["text"].strip() == missing_text.strip() for f in missing
+        ):
+            missing.append({"text": missing_text, "label": "待確認", "manual": False})
         # Stable sorting keeps first-seen labels within each category; facts retain
         # their original relative order within a label, including unknown labels.
         labels = sorted(
@@ -89,6 +180,17 @@ def present_note(note, source_order, period_sources=None):
         )
         views[method["id"]] = {
             "groups": [{"label": label, **groups[label]} for label in labels],
+            "tables": tables,
+            "image_hint": method.get("has_images", False),
+            "empty_message": (
+                "官方公告沒有這個項目的其他說明。"
+                if method.get("summary_status") == "no_text"
+                and not method.get("has_images")
+                else "活動摘要尚未完成"
+                if method["summary_pending"]
+                and method.get("summary_status") != "no_text"
+                else ""
+            ),
             "missing": missing,
             "duplicates": duplicates,
             "show_state": any(
@@ -98,7 +200,11 @@ def present_note(note, source_order, period_sources=None):
             "originals": ordered_originals(
                 method["originals"]
                 if method["summary_pending"]
-                else [f.get("evidence") for f in method["facts"]],
+                else [
+                    s
+                    for f in method["facts"]
+                    for s in f.get("evidences", [f.get("evidence")])
+                ],
                 source_order,
             ),
         }

@@ -20,14 +20,47 @@ Python 改寫進行中，第 0 階段（建立基準）與第 1 階段（核心�
 - **公告探索與單篇匯入**：檢查官方公告、保存來源快照、逐批處理、重試與追蹤相關異動。
 - **人工拆分**：指定活動、方法與共用條件，保留版本紀錄、還原及來源更新後的核對提示。
 - **規則拆分 v2**：新公告依橫線、標題與段落日期分組；既有公告保留版本，無使用者資料的 v1 公告可由維護指令明確升級，人工拆分可繼續調整。
+- **摘要產生與套用指令**：v2 方法可逐筆產生、續跑並保存完整引用；審查後明確套用，筆記頁顯示摘要與官方表格。
 - **Node 備份匯入**：保留相容 ID、既有整理內容、圖片與可恢復的使用者資料，重複匯入不產生重複資料。
 
-新公告目前由規則與人工拆分建立可查閱內容。Python 網站尚未提供模型摘要、語意搜尋或玩家問答；玩家問答的共用模組與評估已完成，尚未接入網站。
+新公告目前由規則與人工拆分建立可查閱內容。模型摘要先以維護指令產生與套用，網站尚未提供產生按鈕；語意搜尋與玩家問答的共用模組及評估已完成，尚未接入網站。
+
+### 產生與套用方法摘要（org-v2）
+
+只支援目前使用 v2 規則、非 `agent-` 的公告；以公告 ID 指定，可重複 `--notice-id`。預設略過已有有效摘要的方法。產生會唯讀連線 `maple_py`；期間、狀態與「活動資格」由規則顯示，模型整理獎勵、條件、步驟、費用與限制。圖片不送模型，僅剩標題、期間、資格或圖片的方法零呼叫並保存 `no_text`。
+
+```powershell
+# Install generation dependencies only when generating summaries.
+uv sync --extra qa
+# Plan only: no model calls or database writes.
+uv run python -m app.summary_generate --notice-id NOTICE_ID --output .scratch/summaries/plan
+# Generate after confirming scope; writes result files, not the database.
+uv run python -m app.summary_generate --notice-id NOTICE_ID --output .scratch/summaries/review --execute --prompt-reason "Frozen org-v2 prompt"
+# Resume the same directory and scope after interruption.
+uv run python -m app.summary_generate --notice-id NOTICE_ID --output .scratch/summaries/review --execute --resume
+```
+
+Gemini 金鑰、模型與備援只從專案 `.env` 讀取（`GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_FALLBACK_MODELS`、`QA_REQUEST_INTERVAL`），不寫入結果檔。每方法完成後存檔並同步磁碟；已成功與 `no_text` 不重付費。402 立即停止、連續三次 429 停止；收到但無法解析的輸出最多額外呼叫一次，失敗紀錄保留。結果的 `identity.json`、`prompt.txt`、`prompt-history.jsonl` 與 `methods.jsonl` 應一併保存供審查；更換提示詞、輸入或模型時用新目錄。
+
+先審查完整結果，確認限制及抽樣方法，再備份並驗證資料庫備份。正式升級遷移與寫入需經維護者同意；下列為核准後使用的命令模板：
+
+```powershell
+# After backup verification and approval: migrate the selected deployment.
+uv run alembic upgrade head
+# Default is a read-only plan; no --apply means no database writes.
+uv run python -m app.summary_apply --notice-id NOTICE_ID --input .scratch/summaries/review --output .scratch/summaries/apply-plan.jsonl
+# Apply reviewed results explicitly.
+uv run python -m app.summary_apply --notice-id NOTICE_ID --input .scratch/summaries/review --output .scratch/summaries/applied.jsonl --apply
+```
+
+套用可加 `--database maple_test` 指定測試庫，預設為 `maple_py`。每個活動在鎖 `160012` 內重檢原文與拆分，失敗整個活動回復；來源已變或已套用的方法列出略過原因。`0016_method_summaries` 保存摘要輸入、歷史及全部引用；有摘要歷史時拒絕 downgrade，以免資料遺失。套用不改期間、狀態、規則獎勵、搜尋、關注或個人修正。
+
+官網重匯入後，送給模型的文字與歸屬不變時保留摘要並映射目前引用；有變則保留歷史、畫面回到「活動摘要尚未完成」。個人修正優先，仍以全部事實比對。org-v2 摘要中完全引用表格的獎勵、數量、機率、取得條件、費用合計超過 5 條時，畫面改用原始官方表格，各分類提示「見下方官方表格」；每張表含標題超過 10 列預設收合，可左右滑動並保留合併儲存格。限制、步驟及個人修正照常顯示。含圖片時提示查看官方內容；`no_text` 且無圖片時顯示「官方公告沒有這個項目的其他說明。」。瀏覽保存的摘要不需要安裝 `qa` 套件。
 
 ### 工程重點
 
 - AI 評估使用 SHA-256 鎖定的 **63 題**凍結集（**38 題檢索、25 題回答**，含陷阱題），固定時間的 Node 既有混合檢索基準為方法 **Recall@5 18.287%、MRR 0.25**，問答來源 ID 正確率（micro）為 **50%**、不可回答陷阱題正確拒答 **4／4**（檢索與回答各 **2／2**）。後續診斷發現固定距離門檻 **0.45** 下 vector-all 有 **27／38 題**回傳零筆；第 2 階段已完成門檻實測，結果見下節。
-- 最近一次完整 Python 回歸為 **589 項通過**；之後的問答補跑修正只執行相關離線測試，未另跑完整回歸。既有功能以固定快照、Node 對照與資料庫整合測試驗收，名稱搜尋的 **44 組**對照中僅更新 **6 組**狀態篩選，其餘 **38 組**保持不變。
+- 最近一次完整 Python 回歸為 **736 項通過**（工單 37 階段 4），包含摘要產生、套用、顯示與既有功能回歸。既有功能以固定快照、Node 對照與資料庫整合測試驗收，名稱搜尋的 **44 組**對照中僅更新 **6 組**狀態篩選，其餘 **38 組**保持不變。
 - 檢索與問答評估採用 pgvector 自有向量表、sentence-transformers、Ollama，以及 LangChain 的 Embeddings、結構化輸出（Pydantic）、Retriever 與 `with_fallbacks`。Gemini 透過 `langchain-google-genai` 呼叫，Codex 則作為開發用對照組。
 - 個人修正、人工拆分與規則選擇以新增版本保留歷史，拆分及規則版本另有資料庫 trigger 拒絕更新與刪除，來源匯入不覆寫使用者版本。
 - 規則版本遷移核對既有 **75 個活動、207 個方法、841 條整理事實**的筆數與內容雜湊不變，僅為 **114 篇**既有公告回填原規則選擇，後續唯讀量測亦核對全部 **28 張表**前後一致。
