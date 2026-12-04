@@ -18,9 +18,8 @@ from app.note_display import TABLE_KINDS, ordered_originals, present_note
 from app.note_fields import AGENT_LABELS
 from app.notice_rules import effective_rule
 from app.periods import _restore_timelines, activity_state, expiring_soon, period_text
-from app.summary_content import PROMPT_FROZEN_SHA256
 from app.summary_sources import contexts_from_rows
-from app.summary_store import current_summaries
+from app.summary_store import available, current_summaries
 
 logger = logging.getLogger(__name__)
 
@@ -120,18 +119,14 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
             "snapshot_id": row["snapshot_id"],
             "structure": row["structure"],
         }
-    facts = list(
-        connection.execute(
-            select(m.facts).where(
-                m.facts.c.activity_version_id == vid,
-                m.facts.c.run_id.not_in(
-                    select(m.processing_runs.c.id).where(
-                        m.processing_runs.c.input_version == PROMPT_FROZEN_SHA256
-                    )
-                ),
-            )
-        ).mappings()
-    )
+    is_v2 = current["rule_version"] == "v2" and not activity_id.startswith("agent-")
+    summary_ready = is_v2 and available(connection)
+    facts_query = select(m.facts).where(m.facts.c.activity_version_id == vid)
+    if summary_ready:
+        facts_query = facts_query.where(
+            m.facts.c.run_id.not_in(select(m.method_summaries.c.run_id))
+        )
+    facts = list(connection.execute(facts_query).mappings())
     corrections = list(
         connection.execute(
             select(m.correction_versions)
@@ -154,8 +149,7 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
     }
 
     summaries = {}
-    is_v2 = current["rule_version"] == "v2" and not activity_id.startswith("agent-")
-    if is_v2:
+    if summary_ready:
         summaries = current_summaries(
             connection,
             contexts_from_rows(
@@ -166,6 +160,7 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
                 links,
                 list(evidence.values()),
             ),
+            summary_table_available=True,
         )
 
     def display_periods(scope):
@@ -282,19 +277,12 @@ def activity_note(connection, activity_id, *, now, for_display=False, for_manage
                 "facts": displayed,
                 "summary_pending": not accepted,
                 "originals": fallback if not accepted else [],
-                "rule_sources": sorted(
-                    fallback,
-                    key=lambda source: (
-                        not any(
-                            r["method_id"] == mid
-                            and r["role"] == "own"
-                            and r["source_id"] == source["source_id"]
-                            for r in links
-                        )
-                    ),
-                )
-                if is_v2
-                else [],
+                "rule_sources": fallback if is_v2 else [],
+                "own_source_ids": [
+                    r["source_id"]
+                    for r in links
+                    if r["method_id"] == mid and r["role"] == "own"
+                ],
                 "org_summary": summary is not None,
                 "table_fact_count": sum(
                     f["kind"] in TABLE_KINDS

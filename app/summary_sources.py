@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from app import models as m
 from app.notice_rules import effective_rule
 from app.summary_content import fingerprint, prepare_input
-from app.summary_store import current_summary
+from app.summary_store import available, current_summaries
 from app.summary_tables import model_block_text
 
 
@@ -159,15 +159,48 @@ def load_contexts(connection, notice_ids):
         .all()
     )
     contexts = contexts_from_rows(notices, activities, versions, methods, links, blocks)
-    for context in contexts:
-        context["has_summary"] = bool(current_summary(connection, context)) or bool(
-            connection.scalar(
-                sa.select(sa.func.count())
-                .select_from(m.facts)
-                .where(
-                    m.facts.c.method_id == context["method_id"],
-                    m.facts.c.activity_version_id == context["activity_version_id"],
-                )
-            )
+    ready = available(connection)
+    summaries = current_summaries(connection, contexts, summary_table_available=ready)
+    counts_query = sa.select(
+        m.facts.c.method_id,
+        m.facts.c.activity_version_id,
+        sa.func.count().label("total"),
+    ).where(m.facts.c.activity_id.in_(aids))
+    if ready:
+        counts_query = counts_query.where(
+            m.facts.c.run_id.not_in(sa.select(m.method_summaries.c.run_id))
         )
+    counts = {
+        (r.method_id, r.activity_version_id): r.total
+        for r in connection.execute(
+            counts_query.group_by(m.facts.c.method_id, m.facts.c.activity_version_id)
+        )
+    }
+    for context in contexts:
+        summary = summaries.get(context["method_id"])
+        count = (
+            len(summary["facts"])
+            if summary
+            else counts.get((context["method_id"], context["activity_version_id"]), 0)
+        )
+        context["summary_fact_count"] = count
+        context["has_summary"] = summary is not None or bool(count)
     return contexts
+
+
+def select_methods(contexts, method_ids=(), exclude_method_ids=()):
+    """Validate method scope before filtering; never silently ignore an ID."""
+    included, excluded = set(method_ids), set(exclude_method_ids)
+    known = {c["method_id"] for c in contexts}
+    unknown = (included | excluded) - known
+    if unknown:
+        raise ValueError(
+            "Method IDs are not current methods of selected notices: "
+            + ", ".join(sorted(unknown))
+        )
+    return [
+        c
+        for c in contexts
+        if (not included or c["method_id"] in included)
+        and c["method_id"] not in excluded
+    ]

@@ -47,7 +47,7 @@ def combine(notice, html, entries, *, has_agents=False):
 
 
 def split_view(connection, nid, *, method="", version="", form=None):
-    """Six SELECTs, independent of the number of blocks and history versions."""
+    """Read split editing data in a bounded number of SELECTs."""
     fallback = (
         select(m.source_snapshots.c.id)
         .where(m.source_snapshots.c.notice_id == nid)
@@ -143,28 +143,30 @@ def split_view(connection, nid, *, method="", version="", form=None):
             .order_by(m.activities.c.catalog_order, m.activities.c.id)
         ).mappings()
     ]
-    fact_counts = {
-        (r.activity_id, r.method_id): r.total
-        for r in connection.execute(
-            select(
-                m.facts.c.activity_id, m.facts.c.method_id, func.count().label("total")
-            )
-            .where(
-                m.facts.c.activity_version_id.in_([a["version_id"] for a in existing])
-            )
-            .group_by(m.facts.c.activity_id, m.facts.c.method_id)
-        )
-    }
     if notice.get("rule_version") == "v2":
         from app.summary_sources import load_contexts
-        from app.summary_store import current_summary
 
-        for context in load_contexts(connection, [nid]):
-            summary = current_summary(connection, context)
-            if summary:
-                fact_counts[(context["activity_id"], context["method_id"])] = len(
-                    summary["facts"]
+        fact_counts = {
+            (c["activity_id"], c["method_id"]): c["summary_fact_count"]
+            for c in load_contexts(connection, [nid])
+        }
+    else:
+        fact_counts = {
+            (r.activity_id, r.method_id): r.total
+            for r in connection.execute(
+                select(
+                    m.facts.c.activity_id,
+                    m.facts.c.method_id,
+                    func.count().label("total"),
                 )
+                .where(
+                    m.facts.c.activity_version_id.in_(
+                        [a["version_id"] for a in existing]
+                    )
+                )
+                .group_by(m.facts.c.activity_id, m.facts.c.method_id)
+            )
+        }
     html = bytes(snapshot["html"]).decode("utf-8")
     entries = deepcopy(selected["entries"]) if selected else []
     has_agents = any(a["id"].startswith("agent-") for a in existing)

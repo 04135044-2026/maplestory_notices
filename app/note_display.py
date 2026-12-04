@@ -30,7 +30,7 @@ TABLE_KINDS = {"reward", "rewardQuantity", "rewardChance", "condition", "costs"}
 NUMBERED = re.compile(r"^(?:[（(]\d+[)）]|\d+[.)、）])")
 
 
-def rule_eligibility(sources):
+def rule_eligibility(sources, prefix="活動資格", preferred_source_ids=()):
     """Keep the official line and immediately following numbered conditions."""
     lines = [
         (line.strip(), source)
@@ -38,10 +38,14 @@ def rule_eligibility(sources):
         for line in source["text"].splitlines()
         if line.strip()
     ]
-    for index, (line, source) in enumerate(lines):
-        if re.match(r"^(?:活動資格|參加條件)[：:]", line):
+    candidates = sorted(
+        enumerate(lines),
+        key=lambda item: item[1][1]["source_id"] not in preferred_source_ids,
+    )
+    for index, (line, source) in candidates:
+        if re.match(rf"^{prefix}[：:]", line):
             selected = [line]
-            if re.fullmatch(r"(?:活動資格|參加條件)[：:]\s*", line):
+            if re.fullmatch(rf"{prefix}[：:]\s*", line):
                 for following, _ in lines[index + 1 :]:
                     if not NUMBERED.match(following):
                         break
@@ -122,15 +126,25 @@ def present_note(note, source_order, period_sources=None):
         ]
         groups, missing, duplicates = {}, [], []
         hidden, tables = table_projection(method, source_order)
-        eligibility = rule_eligibility(method.get("rule_sources", []))
+        rule_sources = method.get("rule_sources", [])
+        own = set(method.get("own_source_ids", []))
+        eligibility = rule_eligibility(rule_sources, preferred_source_ids=own)
+        condition = rule_eligibility(
+            [s for s in rule_sources if s["source_id"] in own], prefix="參加條件"
+        )
         if not eligibility and method.get("rule_sources"):
             value = note["eligibility"] or note["shared_eligibility"]
-            eligibility = {**value, "manual": False} if value else None
+            eligibility = (
+                {**value, "manual": False}
+                if value and value["text"].startswith("活動資格")
+                else None
+            )
+        qualifications = [v for v in (eligibility, condition) if v]
         manual_eligibility = any(
             f["manual"] and f["label"] == "參加資格" for f in method["facts"]
         )
-        if eligibility and not manual_eligibility:
-            groups["參加資格"] = {"periods": [], "facts": [eligibility]}
+        if qualifications and not manual_eligibility:
+            groups["參加資格"] = {"periods": [], "facts": qualifications}
         for period in method["periods"]:
             groups.setdefault(period["label"], {"periods": [], "facts": []})[
                 "periods"
@@ -141,13 +155,17 @@ def present_note(note, source_order, period_sources=None):
                     "table_reference"
                 ] = True
                 continue
-            if eligibility and not fact["manual"] and fact.get("kind") == "eligibility":
+            if (
+                qualifications
+                and not fact["manual"]
+                and fact.get("kind") == "eligibility"
+            ):
 
                 def normalize(text):
                     return re.sub(r"[\s。；;]", "", text)
 
                 value = normalize(fact["text"])
-                if value and value in normalize(eligibility["text"]):
+                if value and any(value in normalize(q["text"]) for q in qualifications):
                     duplicates.append(fact)
                     continue
             if fact["label"] == "待確認":

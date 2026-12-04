@@ -173,10 +173,11 @@ def run_identity(contexts, models, interval):
 def main(argv=None):
     from app.config import Settings, postgres_url
     from app.db import create_database
-    from app.summary_sources import load_contexts
+    from app.summary_sources import load_contexts, select_methods
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--notice-id", action="append", required=True)
+    parser.add_argument("--method-id", action="append", default=[])
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--resume", action="store_true")
@@ -189,7 +190,9 @@ def main(argv=None):
     try:
         with db.engine.begin() as connection:
             connection.exec_driver_sql("SET TRANSACTION READ ONLY")
-            contexts = load_contexts(connection, args.notice_id)
+            contexts = select_methods(
+                load_contexts(connection, args.notice_id), args.method_id
+            )
     finally:
         db.close()
     if not args.execute:

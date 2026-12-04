@@ -39,16 +39,17 @@ def current_summary(connection, context):
     return current_summaries(connection, [context]).get(context["method_id"])
 
 
-def current_summaries(connection, contexts):
+def current_summaries(connection, contexts, *, summary_table_available=None):
     """Resolve all current method summaries with a fixed query count."""
-    if not contexts or not available(connection):
+    if summary_table_available is None:
+        summary_table_available = available(connection)
+    if not contexts or not summary_table_available:
         return {}
     summaries = list(
         connection.execute(
             sa.select(m.method_summaries)
             .where(
                 m.method_summaries.c.method_id.in_([c["method_id"] for c in contexts]),
-                m.method_summaries.c.prompt_hash == PROMPT_FROZEN_SHA256,
             )
             .order_by(m.method_summaries.c.created_at.desc(), m.method_summaries.c.id)
         ).mappings()
@@ -135,6 +136,8 @@ def validate_record(record, context):
         or validated["missing_information"] != record["missing_information"]
     ):
         raise ValueError("Summary differs from validated model output")
+    if not validated["facts"]:
+        return validated, "no_valid_facts"
     mapping = citation_map(record["input"], prepared["input"])
     return {
         **prepared,

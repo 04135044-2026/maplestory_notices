@@ -12,10 +12,9 @@ from app.db import create_database
 from app.notice_jobs import write_lock
 from app.summary_content import PROMPT, PROMPT_FROZEN_SHA256, fingerprint
 from app.summary_generate import append
-from app.summary_sources import load_contexts
+from app.summary_sources import load_contexts, select_methods
 from app.summary_store import (
     available,
-    current_summary,
     insert_summary,
     validate_record,
 )
@@ -68,9 +67,7 @@ def plan_activity(connection, activity_id, records):
         validated = None
         if context:
             validated, reason = validate_record(record, context)
-            if reason is None and (
-                context["has_summary"] or current_summary(connection, context)
-            ):
+            if reason is None and context["has_summary"]:
                 reason = "already_has_summary"
         plans.append(
             {
@@ -119,14 +116,13 @@ def main(argv=None):
         "--database", choices=["maple_py", "maple_test"], default="maple_py"
     )
     parser.add_argument("--notice-id", action="append", required=True)
+    parser.add_argument("--method-id", action="append", default=[])
+    parser.add_argument("--exclude-method-id", action="append", default=[])
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
     records = load_results(args.input, args.notice_id)
-    groups = {}
-    for record in records:
-        groups.setdefault(record["activity_id"], []).append(record)
     settings = Settings()
     url = getattr(settings, args.database + "_database_url")
     if url is None:
@@ -136,7 +132,37 @@ def main(argv=None):
     try:
         with db.engine.begin() as connection:
             connection.exec_driver_sql("SET TRANSACTION READ ONLY")
-            load_contexts(connection, args.notice_id)
+            contexts = load_contexts(connection, args.notice_id)
+            selected = select_methods(contexts, args.method_id, args.exclude_method_id)
+            ids = {c["method_id"] for c in selected}
+            if (
+                set(args.method_id)
+                - set(args.exclude_method_id)
+                - {r["method_id"] for r in records}
+            ):
+                raise ValueError("Selected method has no completed result")
+        if args.exclude_method_id:
+            append(
+                args.output,
+                {
+                    "mode": "apply" if args.apply else "dry-run",
+                    "excluded_methods": [
+                        {
+                            "method_id": c["method_id"],
+                            "activity_id": c["activity_id"],
+                            "skip_reason": "excluded_by_request",
+                        }
+                        for c in contexts
+                        if c["method_id"] in args.exclude_method_id
+                    ],
+                },
+            )
+        groups = {}
+        for record in records:
+            if (not args.method_id or record["method_id"] in ids) and record[
+                "method_id"
+            ] not in args.exclude_method_id:
+                groups.setdefault(record["activity_id"], []).append(record)
         for aid, records in sorted(groups.items()):
             try:
                 with db.engine.begin() as connection:
