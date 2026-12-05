@@ -51,14 +51,15 @@ def model_statistics(connection, now, period="30"):
                 model.label("model"),
                 calls.c.provider,
                 calls.c.purpose,
+                calls.c.key_source,
                 sa.func.count().label("count"),
                 sa.func.count().filter(calls.c.success).label("success"),
                 sa.func.avg(calls.c.duration_ms).label("duration_ms"),
                 sa.func.sum(calls.c.total_tokens).label("tokens"),
             )
             .where(*conditions)
-            .group_by(model, calls.c.provider, calls.c.purpose)
-            .order_by(model, calls.c.provider, calls.c.purpose)
+            .group_by(model, calls.c.provider, calls.c.purpose, calls.c.key_source)
+            .order_by(model, calls.c.provider, calls.c.purpose, calls.c.key_source)
         )
         .mappings()
         .all()

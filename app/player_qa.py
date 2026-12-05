@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import math
 import threading
 import time
@@ -112,10 +113,20 @@ def backoff_delay(error, retry):
 
 
 class Generator:
-    def __init__(self, models, *, limiter=None, sleep=time.sleep, retries=2):
+    def __init__(
+        self,
+        models,
+        *,
+        limiter=None,
+        sleep=time.sleep,
+        retries=2,
+        redaction_secrets=(),
+        on_attempt=None,
+    ):
         self.models = models
         self.limiter = limiter or RateLimiter()
         self.sleep, self.retries = sleep, retries
+        self.redaction_secrets, self.on_attempt = redaction_secrets, on_attempt
 
     def generate(self, messages, *, schema=Answer):
         attempts = []
@@ -152,9 +163,12 @@ class Generator:
                         raw = output["raw"]
                         metadata = raw.response_metadata
                         attempt.update(
-                            actual_model=metadata.get("model_name")
-                            or metadata.get("model_version")
-                            or name,
+                            actual_model=redact_error_message(
+                                metadata.get("model_name")
+                                or metadata.get("model_version")
+                                or name,
+                                self.redaction_secrets,
+                            ),
                             usage=raw.usage_metadata or metadata.get("usage"),
                             success=True,
                             http_status=None,
@@ -169,7 +183,9 @@ class Generator:
                             success=False,
                             http_status=status,
                             error_type=type(exc).__name__,
-                            error_message=redact_error_message(exc),
+                            error_message=redact_error_message(
+                                exc, self.redaction_secrets
+                            ),
                             service_code=getattr(exc, "service_code", None),
                         )
                         if status not in {429, 503, 504}:
@@ -180,7 +196,23 @@ class Generator:
                         self.sleep(attempt["retry_delay_seconds"])
                     finally:
                         attempt["duration_seconds"] = time.perf_counter() - started
+                        for key, field_value in attempt.items():
+                            if isinstance(field_value, str) and key not in {
+                                "input_hash",
+                                "started_at",
+                            }:
+                                attempt[key] = redact_error_message(
+                                    field_value, self.redaction_secrets
+                                )
                         attempts.append(attempt)
+                        if self.on_attempt is not None:
+                            try:
+                                self.on_attempt(dict(attempt))
+                            except Exception:
+                                logging.getLogger(__name__).warning(
+                                    "Model call recording failed; "
+                                    "answer processing continues"
+                                )
 
             return RunnableLambda(invoke)
 

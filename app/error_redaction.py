@@ -23,7 +23,7 @@ BEARER = re.compile(r"((?<![a-z0-9_])bearer\s+[\x22\x27]?)" + VALUE, re.I)
 GOOGLE_KEY = re.compile(r"AIza[A-Za-z0-9_-]*")
 
 
-def redact_error_message(value):
+def redact_error_message(value, extra_secrets=()):
     """Keep masks idempotent so generated and imported errors compare identically."""
     message = str(value)
     try:
@@ -34,6 +34,7 @@ def redact_error_message(value):
             for name, secret in config.items()
             if SECRET_NAME.search(name) and secret and secret != MASK
         }
+        secrets.update(secret for secret in extra_secrets if secret and secret != MASK)
     except (OSError, UnicodeError):
         # If configured values cannot be read, do not retain an unverified message.
         return MASK

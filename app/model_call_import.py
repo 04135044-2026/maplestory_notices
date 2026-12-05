@@ -207,6 +207,7 @@ def read_run(directory, purpose):
                         "target_key": target,
                         "attempt_number": counters[target],
                         "purpose": purpose,
+                        "key_source": "網站",
                         "method_id": target or None,
                         **{
                             key: attempt.get(key)

@@ -75,6 +75,7 @@ model_calls = sa.Table(
     sa.Column("target_key", sa.Text, primary_key=True),
     sa.Column("attempt_number", sa.Integer, primary_key=True),
     sa.Column("purpose", sa.Text, nullable=False),
+    sa.Column("key_source", sa.Text, nullable=False, server_default="網站"),
     sa.Column("method_id", sa.Text),
     sa.Column("provider", sa.Text, nullable=False),
     sa.Column("configured_model", sa.Text, nullable=False),
@@ -97,6 +98,34 @@ model_calls = sa.Table(
     sa.Column("input_hash", sa.Text),
     sa.Column("input_chars", sa.Integer),
     sa.Index("ix_model_calls_occurred_at", "occurred_at"),
+)
+
+qa_questions = sa.Table(
+    "qa_questions",
+    metadata,
+    sa.Column("id", sa.Text, primary_key=True),
+    sa.Column("question", sa.Text, nullable=False),
+    sa.Column("activity_id", sa.Text),
+    sa.Column("status", sa.Text, nullable=False),
+    sa.Column("asked_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("completed_at", sa.DateTime(timezone=True)),
+    sa.Column("answer", JSONB),
+    sa.Column("incomplete", sa.Boolean),
+    sa.Column("refused", sa.Boolean),
+    sa.Column("reason", sa.Text),
+    sa.Column("candidates", JSONB, nullable=False, server_default="[]"),
+    sa.Column("error_type", sa.Text),
+    sa.Column("error_message", sa.String(500)),
+    sa.Column("key_source", sa.Text, nullable=False),
+    sa.Column("now", sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint(
+        "status IN ('pending', 'running', 'done', 'failed')", name="known_qa_status"
+    ),
+    sa.CheckConstraint("key_source IN ('網站', '自備')", name="known_qa_key_source"),
+    sa.CheckConstraint(
+        "char_length(question) BETWEEN 1 AND 300", name="qa_question_length"
+    ),
+    sa.Index("ix_qa_questions_asked_at", "asked_at"),
 )
 
 hidden_notice_skips = sa.Table(

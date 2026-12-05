@@ -80,7 +80,7 @@ class CodexChatModel(BaseChatModel):
         return RunnableLambda(invoke)
 
 
-def configured_models(provider):
+def configured_models(provider, key_source=None):
     config = dotenv_values(ROOT / ".env")
     interval = float(config.get("QA_REQUEST_INTERVAL") or 15)
     if interval < 0:
@@ -91,7 +91,10 @@ def configured_models(provider):
         raise ValueError("Unsupported QA provider")
     from langchain_google_genai import ChatGoogleGenerativeAI
 
-    key, primary = config.get("GEMINI_API_KEY"), config.get("GEMINI_MODEL")
+    key = (
+        key_source.secret() if key_source is not None else config.get("GEMINI_API_KEY")
+    )
+    primary = config.get("GEMINI_MODEL")
     if not key or not primary:
         raise ValueError("Configure GEMINI_API_KEY and GEMINI_MODEL in .env")
     names = [primary] + [

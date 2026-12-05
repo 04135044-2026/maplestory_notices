@@ -149,6 +149,7 @@ def build_rows(
             "fact_sources",
             "hidden_notice_skips",
             "model_calls",
+            "qa_questions",
         }
     }
     rejected = []
