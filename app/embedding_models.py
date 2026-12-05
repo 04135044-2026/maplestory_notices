@@ -2,6 +2,8 @@
 
 from dataclasses import asdict, dataclass
 
+DEFAULT_E5_REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+
 
 @dataclass(frozen=True)
 class ModelSpec:

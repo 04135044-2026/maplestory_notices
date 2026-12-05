@@ -52,6 +52,7 @@ def documents(connection, composition, fallback_sources=None):
                     == m.activity_versions.c.result_fingerprint,
                 ),
             )
+            .where(m.activity_versions.c.payload["method_ids"] != [])
             .order_by(m.activities.c.catalog_order, m.activities.c.id)
         )
         .mappings()
@@ -139,6 +140,22 @@ def vector(value):
     return value
 
 
+def document_identity(doc, model_name, revision, composition):
+    return sha(
+        json.dumps(
+            [
+                doc.method_id,
+                doc.version_id,
+                doc.block_id,
+                model_name,
+                revision,
+                composition,
+                sha(doc.text),
+            ]
+        )
+    )
+
+
 def build_vectors(
     connection,
     docs,
@@ -147,6 +164,8 @@ def build_vectors(
     revision,
     composition,
     batch_size=8,
+    *,
+    retain_history=False,
 ):
     table = m.retrieval_vectors
     scope = sa.and_(
@@ -158,19 +177,7 @@ def build_vectors(
     records, seen = [], set()
     for doc in docs:
         text_hash = sha(doc.text)
-        identity = sha(
-            json.dumps(
-                [
-                    doc.method_id,
-                    doc.version_id,
-                    doc.block_id,
-                    model_name,
-                    revision,
-                    composition,
-                    text_hash,
-                ]
-            )
-        )
+        identity = document_identity(doc, model_name, revision, composition)
         if identity not in seen:
             records.append((identity, doc, text_hash))
             seen.add(identity)
@@ -181,7 +188,8 @@ def build_vectors(
                 .values(document_order=doc.order)
             )
     expected = {r[0] for r in records}
-    connection.execute(table.delete().where(scope, table.c.id.not_in(expected)))
+    if not retain_history:
+        connection.execute(table.delete().where(scope, table.c.id.not_in(expected)))
     pending = [r for r in records if r[0] not in existing]
     dimension = None
     for offset in range(0, len(pending), batch_size):
@@ -249,6 +257,7 @@ def rank(connection, query_vector, model_name, revision, composition):
             table.c.model_name == model_name,
             table.c.model_revision == revision,
             table.c.composition == composition,
+            m.activity_versions.c.payload["method_ids"] != [],
         )
         .group_by(table.c.activity_id, table.c.method_id)
     )

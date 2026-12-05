@@ -5,6 +5,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
+from app.embedding_models import DEFAULT_E5_REVISION
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -33,6 +35,10 @@ class Settings(BaseSettings):
     maple_test_database_url: SecretStr | None = None
     maple_py_read_only: bool = False
     maple_py_port: int = Field(default=3221, ge=1, le=65535)
+    qa_embedding_revision: str = Field(
+        default=DEFAULT_E5_REVISION, pattern=r"^[0-9a-f]{40}$"
+    )
+    qa_daily_limit: int = Field(default=50, ge=0)
 
     @field_validator("maple_py_database_url", "maple_test_database_url", mode="before")
     @classmethod
