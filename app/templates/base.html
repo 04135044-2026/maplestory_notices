@@ -69,6 +69,15 @@
       .summary-table table { min-width: 36rem; }
       .summary-table th, .summary-table td { overflow-wrap: normal; }
       .hidden-notices { min-width: 0; overflow-wrap: anywhere; }
+      .model-stats { min-width: 0; overflow-wrap: anywhere; }
+      .model-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; }
+      .model-totals div { padding: .8rem; background: #edf4ef; border: 1px solid #c1d6c8; border-radius: .5rem; }
+      .model-totals dd { margin: .4rem 0 0; font-size: 1.4rem; }
+      .stats-table { max-width: 100%; overflow-x: auto; }
+      .stats-table table { min-width: 42rem; width: 100%; }
+      .stats-table small { display: block; font-weight: normal; }
+      .model-failure { padding: .7rem 0; border-bottom: 1px solid #d3dfd6; }
+      .model-failure dd { margin: .3rem 0 .8rem; }
       .hidden-notices #navigation-import[hidden] { display: none; }
       .navigation-candidates { list-style: none; padding: 0; }
       .navigation-candidates li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .65rem 0; border-bottom: 1px solid #d3dfd6; }
@@ -115,6 +124,6 @@
   </head>
   <body>
     <header>新楓之谷公告懶人包</header>
-    <main><nav aria-label="主要分頁"><a href="/">活動與獎勵</a>{% if not read_only %} · <a href="/watch">我的關注</a> · <a href="/discover">公告</a>{% endif %}</nav>{% block content %}{% endblock %}</main>
+    <main><nav aria-label="主要分頁"><a href="/">活動與獎勵</a>{% if not read_only %} · <a href="/watch">我的關注</a> · <a href="/discover">公告</a> · <a href="/stats/models">模型統計</a>{% endif %}</nav>{% block content %}{% endblock %}</main>
   </body>
 </html>

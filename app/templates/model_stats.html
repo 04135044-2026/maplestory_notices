@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}模型呼叫統計 · 新楓之谷公告懶人包{% endblock %}
+{% block content %}
+<div class="model-stats">
+<h1>模型呼叫統計</h1>
+<form method="get" action="/stats/models"><label>期間 <select name="period">{% for key, label in periods.items() %}<option value="{{ key }}"{% if period == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><button>查看</button></form>
+<p>以台北日期計算；每次重試與備援皆各算一次嘗試。</p>
+{% if not available %}<p role="status">模型呼叫統計尚未啟用，請設定資料庫並升級至 0018_model_calls。</p>
+{% elif not totals.count %}<p role="status">尚無模型呼叫紀錄</p>
+{% else %}
+<dl class="model-totals"><div><dt>呼叫次數</dt><dd>{{ totals.count|stat_number }}</dd></div><div><dt>成功次數（成功率）</dt><dd>{{ totals.success|stat_number }}（{{ '%.1f'|format(100 * totals.success / totals.count) }}%）</dd></div><div><dt>總 token</dt><dd>{{ totals.tokens|stat_number }}</dd></div><div><dt>平均耗時</dt><dd>{{ totals.duration_ms|stat_seconds }}</dd></div></dl>
+<p>最終成功的方法數：<strong>{{ final_success|stat_number }}</strong>。依所選期間內最後一次嘗試判斷，同一方法在不同執行分開計算；沒有方法 ID 的嘗試不計入方法數。</p>
+<p>token 合計只計有提供用量的 {{ totals.token_known }}／{{ totals.count }} 次紀錄；未提供的用量不視為 0。思考 token 已包含在供應商回報的輸出中，不另加總。</p>
+<h2>依模型與用途</h2>
+<p class="stats-scroll-hint">窄螢幕可左右捲動表格。</p>
+<div class="stats-table"><table><thead><tr><th scope="col">模型／供應商</th><th scope="col">用途</th><th scope="col">次數</th><th scope="col">成功率</th><th scope="col">平均耗時</th><th scope="col">token</th></tr></thead><tbody>{% for group in groups %}<tr><th scope="row">{{ group.model }}<small>{{ group.provider }}</small></th><td>{{ group.purpose }}</td><td>{{ group.count|stat_number }}</td><td>{{ '%.1f'|format(100 * group.success / group.count) }}%</td><td>{{ group.duration_ms|stat_seconds }}</td><td>{{ group.tokens|stat_number }}</td></tr>{% endfor %}</tbody></table></div>
+<h2>最近失敗（{{ failures|length }}）</h2>
+{% for failure in failures %}<details class="model-failure"><summary>{% if failure.time_precision == 'method_completed' %}約 {% endif %}{{ failure.occurred_at|taipei_time }} · {{ failure.actual_model or failure.configured_model }} · {{ failure.purpose }} · HTTP {{ failure.http_status if failure.http_status is not none else '未提供' }} · 已重試 {{ failure.retry }} 次{% if failure.fallback %} · 備援{% endif %}</summary><dl><dt>時間精度</dt><dd>{{ '每次嘗試開始時間' if failure.time_precision == 'attempt_start' else '方法完成時間（約）' }}</dd><dt>錯誤類型</dt><dd>{{ failure.error_type or '未提供' }}</dd><dt>HTTP 狀態／服務代碼</dt><dd>{{ failure.http_status if failure.http_status is not none else '未提供' }}／{{ failure.service_code or '未提供' }}</dd><dt>錯誤訊息</dt><dd>{{ failure.error_message or '未提供' }}</dd><dt>方法</dt><dd>{% if failure.activity_id %}<a href="/activities/{{ failure.activity_id }}#{{ failure.method_id }}">{{ failure.method_name or failure.method_id }}</a>{% else %}{{ failure.method_id or '未提供' }}{% endif %}</dd><dt>執行識別碼</dt><dd><code>{{ failure.run_id }}</code> · 嘗試 {{ failure.attempt_number }}</dd></dl></details>{% else %}<p>所選期間沒有失敗紀錄。</p>{% endfor %}
+{% endif %}</div>
+{% endblock %}

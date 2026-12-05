@@ -22,6 +22,7 @@ from app.db import Database, create_database
 from app.discover_routes import install_discovery
 from app.images import IMAGE_MIMES
 from app.manage import apply_edit
+from app.model_stats import install_model_stats
 from app.notes import activity_note
 from app.official_http import OfficialHTTP
 from app.overview import present_overview, reward_context
@@ -67,11 +68,14 @@ def search_connection(request: Request, q: Annotated[str, Query(max_length=500)]
     except SQLAlchemyError:
         is_note = request.url.path.startswith(("/activities/", "/api/activities/"))
         is_discover = request.url.path.startswith("/discover")
+        is_stats = request.url.path.startswith("/stats/")
         logger.exception(
             "Activity note database query failed"
             if is_note
             else "Notice page database query failed"
             if is_discover
+            else "Model statistics database query failed"
+            if is_stats
             else "Search database query failed"
         )
         raise HTTPException(
@@ -80,6 +84,8 @@ def search_connection(request: Request, q: Annotated[str, Query(max_length=500)]
             if is_note
             else "公告頁面暫時無法使用，請稍後再試"
             if is_discover
+            else "統計頁面暫時無法使用，請稍後再試"
+            if is_stats
             else "搜尋暫時無法使用，請稍後再試",
         ) from None
 
@@ -116,6 +122,7 @@ def create_app(
 
     clock = clock or (lambda: datetime.now(UTC))
     install_discovery(app, templates, clock, search_connection)
+    install_model_stats(app, templates, clock, search_connection)
 
     def error_response(request, status_code, detail, headers=None):
         hidden_watch = (
@@ -126,6 +133,7 @@ def create_app(
             or request.url.path.startswith("/activities/")
             or hidden_watch
             or request.url.path.startswith("/discover")
+            or request.url.path.startswith("/stats/")
         ):
             return templates.TemplateResponse(
                 request=request,
@@ -136,6 +144,8 @@ def create_app(
                     "message": detail,
                     "error_title": "找不到這個頁面"
                     if hidden_watch
+                    or request.url.path.startswith("/stats/")
+                    and status_code == 404
                     or request.url.path.startswith("/discover")
                     and status_code == 404
                     else "找不到這個活動"
@@ -144,6 +154,8 @@ def create_app(
                     if request.url.path.startswith("/discover")
                     else "活動頁面暫時無法使用"
                     if request.url.path.startswith("/activities/")
+                    else "統計頁面暫時無法使用"
+                    if request.url.path.startswith("/stats/")
                     else "搜尋暫時無法使用",
                 },
             )

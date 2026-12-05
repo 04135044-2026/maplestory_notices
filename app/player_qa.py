@@ -118,6 +118,15 @@ class Generator:
 
     def generate(self, messages, *, schema=Answer):
         attempts = []
+        input_json = json.dumps(
+            [
+                {"role": message.type, "content": message.content}
+                for message in messages
+                if message.type != "system"
+            ],
+            ensure_ascii=False,
+            sort_keys=True,
+        )
 
         def wrapper(provider, name, model, fallback):
             structured = model.with_structured_output(schema, include_raw=True)
@@ -128,6 +137,8 @@ class Generator:
                     started = time.perf_counter()
                     attempt = {
                         "started_at": datetime.now(UTC).isoformat(),
+                        "input_hash": hashlib.sha256(input_json.encode()).hexdigest(),
+                        "input_chars": len(input_json),
                         "provider": provider,
                         "configured_model": name,
                         "fallback": fallback,

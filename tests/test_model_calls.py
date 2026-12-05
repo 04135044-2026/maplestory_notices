@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 import sqlalchemy as sa
 from alembic import command
+from langchain_core.messages import HumanMessage, SystemMessage
 from test_player_qa import FakeChat, answer, generator
 from test_summary_apply import summary_db as summary_db
 from test_summary_generate import inputs, output
@@ -369,3 +370,54 @@ def test_auto_import_success_uses_one_transaction_after_artifacts(
     assert len(transactions) == 1
     assert conn.scalar(sa.select(sa.func.count()).select_from(m.model_calls)) == 1
     assert capsys.readouterr().err == ""
+
+
+def test_evaluation_nested_details_stops_and_attempt_archive(summary_db, tmp_path):
+    conn, *_ = summary_db
+    original = artifact(tmp_path)
+    (tmp_path / "methods.jsonl").unlink()
+    (tmp_path / "identity.json").unlink()
+    (tmp_path / "state.json").write_text(
+        '{"schema":"ignored", "identity":{"models":["fake"]}}', encoding="utf-8"
+    )
+    original["trace"]["generation_attempts"][0]["started_at"] = (
+        "2026-12-04T06:00:00+00:00"
+    )
+    response = {"trace": original["trace"], "answer": "private evaluation answer"}
+    wrapped = {"id": "question", "mode": "pipeline", "response": response}
+    append(tmp_path / "answer/details.jsonl", wrapped)
+    append(
+        tmp_path / "answer/quota-stops.jsonl",
+        {"time": "ignored", "questions": [wrapped]},
+    )
+    append(
+        tmp_path / "methods/attempts.jsonl", {"method_id": "m", "response": original}
+    )
+    append(tmp_path / "methods/details.jsonl", {"id": "m", "response": original})
+    append(
+        tmp_path / "methods/quota-stops.jsonl",
+        {"row": {"method_id": "m", "response": original}},
+    )
+    assert importer.import_runs(conn, [(tmp_path, "評估")], apply=True)["new"] == 2
+    assert importer.import_runs(conn, [(tmp_path, "評估")], apply=True)["existing"] == 2
+    assert (
+        conn.scalar(
+            sa.select(sa.func.count())
+            .select_from(m.model_calls)
+            .where(m.model_calls.c.method_id.is_(None))
+        )
+        == 1
+    )
+    assert "private evaluation answer" not in str(
+        conn.execute(sa.select(m.model_calls)).all()
+    )
+
+
+def test_generator_records_input_identity_without_prompt_or_input_text():
+    model = FakeChat(outputs=[answer(["b"])], calls=[])
+    _, trace = generator(model).generate(
+        [SystemMessage("private prompt"), HumanMessage("private input")]
+    )
+    attempt = trace["generation_attempts"][0]
+    assert len(attempt["input_hash"]) == 64 and attempt["input_chars"] > 0
+    assert "private prompt" not in str(attempt) and "private input" not in str(attempt)

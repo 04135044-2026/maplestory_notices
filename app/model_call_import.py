@@ -70,22 +70,35 @@ def read_run(directory, purpose):
     identity_file = next(
         (
             directory / name
-            for name in ("identity.json", "manifest.json")
+            for name in (
+                "identity.json",
+                "manifest.json",
+                "state.json",
+                "configuration.json",
+            )
             if (directory / name).is_file()
         ),
         None,
     )
     if identity_file is None:
-        raise ValueError("Run requires identity.json or manifest.json")
+        raise ValueError("Run requires a saved identity or evaluation configuration")
     identity = json.loads(identity_file.read_text(encoding="utf-8"))
     if not isinstance(identity, dict):
         raise ValueError("Invalid run identity")
+    identity = identity.get("identity", identity)
     run_id = fingerprint(
         {"directory": os.path.normcase(str(directory)), "identity": identity}
     )
     files = [directory / "methods.jsonl", directory / "quota-stops.jsonl"]
     if not files[0].exists() and purpose == "評估":
-        files = [directory / "attempts.jsonl", directory / "quota-stops.jsonl"]
+        # Organization keeps every attempt; QA keeps details and archived stops.
+        files = sorted(directory.rglob("attempts.jsonl"))
+        files += sorted(
+            file
+            for file in directory.rglob("details.jsonl")
+            if not (file.parent / "attempts.jsonl").exists()
+        )
+        files += sorted(directory.rglob("quota-stops.jsonl"))
     records, invalid, seen = [], [], set()
     if not any(file.exists() for file in files):
         raise ValueError("Run has no attempt records")
@@ -101,34 +114,62 @@ def read_run(directory, purpose):
                 row = json.loads(line)
                 if not isinstance(row, dict):
                     raise ValueError("Expected an object")
-                if file.name == "quota-stops.jsonl" and "row" not in row:
+                if file.name == "quota-stops.jsonl" and not any(
+                    key in row for key in ("row", "questions")
+                ):
                     if (
                         row.get("reason") == "HTTP_429_CONSECUTIVE"
                         and "row_hashes" in row
                     ):
                         continue
                     raise ValueError("Unknown stop record")
-                row = row.get("row", row)
-                if "response" in row:
-                    row = {
-                        **row["response"],
-                        "method_id": row.get("method_id")
-                        or row["response"].get("method_id"),
-                    }
-                attempts = row["trace"]["generation_attempts"]
-                if not isinstance(attempts, list):
-                    raise ValueError("Invalid attempt list")
-                digest = fingerprint(row)
-                if digest in seen:
-                    continue
-                seen.add(digest)
-                if not attempts:
-                    continue
-                time = row.get("generated_at") or attempts[0].get("started_at")
-                records.append((timestamp(time), digest, row, file.name, line_number))
+                unwrapped = (
+                    row["questions"]
+                    if "questions" in row and file.name == "quota-stops.jsonl"
+                    else [row.get("row", row)]
+                )
+                if not isinstance(unwrapped, list):
+                    raise ValueError("Invalid archived attempt rows")
+                for row in unwrapped:
+                    if "response" in row:
+                        response = row["response"] or {}
+                        if (
+                            purpose == "評估"
+                            and row.get("error")
+                            and not response.get("trace", {}).get("generation_attempts")
+                        ):
+                            continue  # Evaluator transport errors made no model call.
+                        row = {
+                            **response,
+                            "method_id": row.get("method_id")
+                            or response.get("method_id"),
+                        }
+                    attempts = row["trace"]["generation_attempts"]
+                    if not isinstance(attempts, list):
+                        raise ValueError("Invalid attempt list")
+                    digest = fingerprint(row)
+                    if digest in seen:
+                        continue
+                    seen.add(digest)
+                    if not attempts:
+                        continue
+                    time = row.get("generated_at") or attempts[0].get("started_at")
+                    records.append(
+                        (
+                            timestamp(time),
+                            digest,
+                            row,
+                            str(file.relative_to(directory)),
+                            line_number,
+                        )
+                    )
             except (ValueError, TypeError, KeyError, AttributeError) as error:
                 invalid.append(
-                    {"file": file.name, "line": line_number, "error": str(error)}
+                    {
+                        "file": str(file.relative_to(directory)),
+                        "line": line_number,
+                        "error": str(error),
+                    }
                 )
     counters = Counter()
     rows = []
@@ -201,10 +242,11 @@ def read_run(directory, purpose):
                         "time_precision": "attempt_start"
                         if started
                         else "method_completed",
-                        "input_hash": row.get("input_hash"),
+                        "input_hash": row.get("input_hash")
+                        or attempt.get("input_hash"),
                         "input_chars": len(json.dumps(payload, ensure_ascii=False))
                         if payload is not None
-                        else None,
+                        else number(attempt.get("input_chars"), integer=True),
                     }
                 )
         except (ValueError, TypeError, KeyError, AttributeError) as error:
