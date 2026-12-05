@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app import models as m
 from app.config import Settings, postgres_url
 from app.db import create_database
+from app.error_redaction import redact_error_message
 from app.notice_jobs import write_lock
 
 PURPOSES = ("摘要產生", "摘要試跑", "評估")
@@ -223,7 +224,7 @@ def read_run(directory, purpose):
                         "service_code": str(attempt["service_code"])
                         if attempt.get("service_code") is not None
                         else None,
-                        "error_message": str(attempt["error_message"])[:500]
+                        "error_message": redact_error_message(attempt["error_message"])
                         if attempt.get("error_message") is not None
                         else None,
                         **{

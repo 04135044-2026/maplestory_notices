@@ -14,6 +14,7 @@ from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import RunnableLambda
 from pydantic import BaseModel, ConfigDict
 
+from app.error_redaction import redact_error_message
 from app.hybrid_retrieval import hybrid_search
 from app.qa_evidence import evidence
 
@@ -168,7 +169,7 @@ class Generator:
                             success=False,
                             http_status=status,
                             error_type=type(exc).__name__,
-                            error_message=str(exc)[:500],
+                            error_message=redact_error_message(exc),
                             service_code=getattr(exc, "service_code", None),
                         )
                         if status not in {429, 503, 504}:
