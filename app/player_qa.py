@@ -5,6 +5,7 @@ import json
 import math
 import threading
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from langchain_core.documents import Document
@@ -126,6 +127,7 @@ class Generator:
                     self.limiter.wait()
                     started = time.perf_counter()
                     attempt = {
+                        "started_at": datetime.now(UTC).isoformat(),
                         "provider": provider,
                         "configured_model": name,
                         "fallback": fallback,
@@ -155,6 +157,7 @@ class Generator:
                             success=False,
                             http_status=status,
                             error_type=type(exc).__name__,
+                            error_message=str(exc)[:500],
                             service_code=getattr(exc, "service_code", None),
                         )
                         if status not in {429, 503, 504}:

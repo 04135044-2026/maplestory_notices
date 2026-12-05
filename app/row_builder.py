@@ -148,6 +148,7 @@ def build_rows(
             "method_summaries",
             "fact_sources",
             "hidden_notice_skips",
+            "model_calls",
         }
     }
     rejected = []

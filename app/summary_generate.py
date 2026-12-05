@@ -222,6 +222,9 @@ def main(argv=None):
         prompt_reason=args.prompt_reason,
     )
     status = run.generate(contexts, Generator(models, limiter=RateLimiter(interval)))
+    from app.model_call_import import auto_import
+
+    auto_import(args.output, "摘要產生")
     print(status)
     if status != "complete":
         raise SystemExit(2)
