@@ -47,7 +47,7 @@ uv run python -m app.model_call_import --input RUN_DIRECTORY --purpose 摘要產
 # Other purposes: 摘要試跑, 評估. Tests and trial imports use --database maple_test.
 ```
 
-統計需要 `0018_model_calls`；未升級時顯示提示，有紀錄時拒絕降級以免遺失。工單 31 階段 1–2 只在 maple_test 驗證，maple_py 仍為 0017，正式升級與舊紀錄匯入屬階段 3，須另經維護者同意。
+統計需要 `0018_model_calls`；未升級時顯示提示，有紀錄時拒絕降級以免遺失。2026-12-05 經維護者同意並驗證備份可讀後，maple_py 已升級至 0018，其他 32 張資料表未變。四份舊紀錄先試算核對 111 筆、總 token 395,123 後才匯入，重查新增 0；正式 `/stats/models?period=all` 已核對總數與 token，沒有重新呼叫模型。
 
 ### 產生與套用方法摘要（org-v2）
 
