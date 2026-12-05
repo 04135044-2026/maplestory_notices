@@ -17,6 +17,11 @@ from app.discovery import (
     notice_detail,
     run_import,
 )
+from app.hidden_notice_actions import (
+    hidden_notice_view,
+    queue_hidden_notices,
+    set_navigation_skip,
+)
 from app.images import official_image_url
 from app.node_backup.html import review_blocks
 from app.notice_jobs import (
@@ -100,6 +105,7 @@ def install_discovery(app, templates, clock, connection_dependency):
                     request.query_params.get("kind", "version"),
                     request.query_params.get("page", "1"),
                 ),
+                **hidden_notice_view(need_connection(connection), clock()),
                 "window": discovery_window(clock()),
                 "error": error,
                 "value": value,
@@ -119,6 +125,35 @@ def install_discovery(app, templates, clock, connection_dependency):
         connection: Annotated[Connection | None, Depends(connection_dependency)],
     ):
         return listing(request, connection)
+
+    @app.post("/discover/navigation/queue", dependencies=[Depends(require_write)])
+    def queue_navigation(
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(discover_transactions)],
+        gate: Annotated[object, Depends(discover_gate)],
+    ):
+        with gate():
+            with transactions() as connection:
+                queue_hidden_notices(connection, form.get("urls", []), clock())
+        return RedirectResponse("/discover", status_code=303)
+
+    @app.post("/discover/navigation/skip", dependencies=[Depends(require_write)])
+    @app.post("/discover/navigation/unskip", dependencies=[Depends(require_write)])
+    def skip_navigation(
+        request: Request,
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(discover_transactions)],
+        gate: Annotated[object, Depends(discover_gate)],
+    ):
+        with gate():
+            with transactions() as connection:
+                set_navigation_skip(
+                    connection,
+                    form.get("url", []),
+                    request.url.path.endswith("/skip"),
+                    clock(),
+                )
+        return RedirectResponse("/discover", status_code=303)
 
     @app.post("/discover", dependencies=[Depends(require_write)])
     @app.post("/discover/import", dependencies=[Depends(require_write)])

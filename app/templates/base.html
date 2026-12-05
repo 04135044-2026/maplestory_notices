@@ -68,6 +68,14 @@
       .source-table { overflow-x: auto; max-width: 100%; } table { border-collapse: collapse; } th, td { border: 1px solid #81998b; padding: .4rem; }
       .summary-table table { min-width: 36rem; }
       .summary-table th, .summary-table td { overflow-wrap: normal; }
+      .hidden-notices { min-width: 0; overflow-wrap: anywhere; }
+      .hidden-notices #navigation-import[hidden] { display: none; }
+      .navigation-candidates { list-style: none; padding: 0; }
+      .navigation-candidates li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .65rem 0; border-bottom: 1px solid #d3dfd6; }
+      .navigation-candidates label { display: flex; align-items: center; gap: .4rem; flex: 0 1 14rem; }
+      .navigation-candidates input { flex: 0 0 auto; }
+      .navigation-candidates li > span { flex: 1 1 20rem; }
+      .navigation-candidates form, .navigation-skipped form { margin: 0; }
       .basis-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
       .manage-method, .correction-field { margin: 1rem 0; scroll-margin-top: 1rem; }
       textarea { display: block; width: 100%; max-width: 100%; font: inherit; padding: .6rem; }

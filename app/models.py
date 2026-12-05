@@ -68,6 +68,17 @@ source_snapshots = sa.Table(
     sa.UniqueConstraint("id", "notice_id"),
 )
 
+hidden_notice_skips = sa.Table(
+    "hidden_notice_skips",
+    metadata,
+    sa.Column("url", sa.Text, primary_key=True),
+    sa.Column("title", sa.Text, nullable=False),
+    sa.Column("sources", JSONB, nullable=False),
+    sa.Column("skipped", sa.Boolean, nullable=False),
+    sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+)
+
+
 notice_registry = sa.Table(
     "notice_registry",
     metadata,

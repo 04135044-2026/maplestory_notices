@@ -147,6 +147,7 @@ def build_rows(
             "notice_rule_upgrades",
             "method_summaries",
             "fact_sources",
+            "hidden_notice_skips",
         }
     }
     rejected = []

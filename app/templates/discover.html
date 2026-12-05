@@ -4,8 +4,13 @@
 <h1>公告</h1>
 <section><h2>檢查官方公告</h2><p>最近 90 天（{{ window.start }} – {{ window.end }}，台北時間）</p>
 <form method="post" action="/discover/check"><input type="hidden" name="action" value="check"><button>檢查官方公告</button></form>
-{% if run %}<p>上次檢查：{{ run.checked_at|taipei_time }} · 讀取 {{ run.pages }} 頁 · 範圍內 {{ run.candidate_count }} 篇 · 新增或更新 {{ run.changed_count }} 篇 · 保存 {{ run.saved_count }} 篇</p>
+{% if run %}<p>{% if run.pages == 0 and not run.error_type %}上次排入導覽列公告：{{ run.checked_at|taipei_time }} · 選擇 {{ run.selected_count }} 篇 · 保存 {{ run.saved_count }} 篇{% else %}上次檢查：{{ run.checked_at|taipei_time }} · 讀取 {{ run.pages }} 頁 · 範圍內 {{ run.candidate_count }} 篇 · 新增或更新 {{ run.changed_count }} 篇 · 保存 {{ run.saved_count }} 篇{% endif %}</p>
 {% if run.error_type %}<p role="alert">列表檢查未完成：{{ run.public_message }}</p><details><summary>技術細節</summary><p>{{ run.error_type }}</p><pre>{{ run.error_message }}</pre><pre>{{ run.traceback }}</pre></details>{% endif %}{% endif %}</section>
+{% if navigation_candidates or navigation_skipped %}<section class="hidden-notices"><h2>官網列表沒有的公告（{{ navigation_candidates|length }}）</h2><p>從已保存的活動頁導覽列找到</p>
+{% if navigation_candidates %}{% if not read_only %}<form id="navigation-import" method="post" action="/discover/navigation/queue" hidden></form>{% endif %}<ul class="navigation-candidates">
+{% for candidate in navigation_candidates %}<li>{% if not read_only %}<label><input type="checkbox" name="urls" value="{{ candidate.url }}" form="navigation-import">{{ candidate.title }}</label>{% else %}<span>{{ candidate.title }}</span>{% endif %}<span>來自：{% for source in candidate.sources %}<a href="/discover/{{ source.id }}">{{ source.title }}</a>{% if not loop.last %}、{% endif %}{% endfor %}</span>{% if not read_only %}<form method="post" action="/discover/navigation/skip"><input type="hidden" name="url" value="{{ candidate.url }}"><button>略過</button></form>{% endif %}</li>{% endfor %}</ul>
+{% if not read_only %}<button type="submit" form="navigation-import">匯入勾選的公告</button>{% endif %}{% endif %}
+<details class="navigation-skipped"><summary>已略過（{{ navigation_skipped|length }}）</summary>{% for candidate in navigation_skipped %}<div><p>{{ candidate.title }} · 來自：{% for source in candidate.sources %}<a href="/discover/{{ source.id }}">{{ source.title }}</a>{% if not loop.last %}、{% endif %}{% endfor %}</p>{% if not read_only %}<form method="post" action="/discover/navigation/unskip"><input type="hidden" name="url" value="{{ candidate.url }}"><button>取消略過</button></form>{% endif %}</div>{% endfor %}</details></section>{% endif %}
 <section><h2>匯入單篇公告</h2>
 {% if message %}<p role="status">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
