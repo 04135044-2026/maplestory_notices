@@ -564,7 +564,8 @@ def test_fixed_query_counts_and_sync_write_handlers(client):
                         "Method",
                     )
             for path, count in (
-                ("/activities/" + aid, 11),
+                # Includes two fixed QA migration availability checks.
+                ("/activities/" + aid, 13),
                 ("/activities/" + aid + "/manage", 9),
             ):
                 statements.clear()

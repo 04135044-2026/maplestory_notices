@@ -48,18 +48,31 @@ def upgrade():
     op.create_index(
         "ix_qa_questions_asked_at", "qa_questions", ["asked_at"], schema=schema
     )
+    op.create_table(
+        "qa_daily_usage",
+        sa.Column("day", sa.Date, primary_key=True),
+        sa.Column("used", sa.Integer, nullable=False),
+        sa.CheckConstraint("used >= 0", name="qa_usage_nonnegative"),
+        schema=schema,
+    )
 
 
 def downgrade():
     schema = op.get_context().opts.get("version_table_schema")
     questions = sa.table("qa_questions", schema=schema)
+    usage = sa.table("qa_daily_usage", schema=schema)
     calls = sa.table("model_calls", sa.column("key_source"), schema=schema)
-    if op.get_bind().scalar(
-        sa.select(sa.exists().select_from(questions))
-    ) or op.get_bind().scalar(
-        sa.select(sa.exists().select_from(calls).where(calls.c.key_source != "網站"))
+    if (
+        op.get_bind().scalar(sa.select(sa.exists().select_from(usage)))
+        or op.get_bind().scalar(sa.select(sa.exists().select_from(questions)))
+        or op.get_bind().scalar(
+            sa.select(
+                sa.exists().select_from(calls).where(calls.c.key_source != "網站")
+            )
+        )
     ):
         raise ValueError("Cannot remove saved QA records or credential sources")
     op.drop_index("ix_qa_questions_asked_at", table_name="qa_questions", schema=schema)
     op.drop_table("qa_questions", schema=schema)
+    op.drop_table("qa_daily_usage", schema=schema)
     op.drop_column("model_calls", "key_source", schema=schema)

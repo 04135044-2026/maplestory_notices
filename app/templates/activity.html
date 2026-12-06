@@ -15,6 +15,7 @@
 {% if not read_only %}<div class="note-toolbar"><a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
 {% else %}
 {{ state_badge(note) }}<h1>{{ note.title }}</h1>
+{% if not read_only and qa_available %}<details class="qa-activity"><summary>問這個活動</summary><form method="post" action="/qa" class="qa-form"><input type="hidden" name="activity_id" value="{{ note.id }}"><label>問題<textarea name="question" maxlength="300" rows="2" required placeholder="這個活動有哪些獎勵？"></textarea></label><button{% if not qa_key_ready %} disabled{% endif %}>發問</button></form><p>只針對這個活動提問 · 每題約 4 千 token</p>{% if not qa_key_ready %}<p>尚未設定 Gemini 金鑰</p>{% endif %}</details>{% endif %}
 {% if not read_only %}<div class="note-toolbar">{% if watch is defined %}{{ watch_controls(watch, request.url.path, read_only) }}{% endif %}<a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
 {% if note.needs_reanalysis %}<p role="status">這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據</p>{% endif %}
 {% if note.incomplete %}<p role="status">整理未完成，請核對原文</p>{% endif %}

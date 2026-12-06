@@ -26,6 +26,8 @@ from app.model_stats import install_model_stats
 from app.notes import activity_note
 from app.official_http import OfficialHTTP
 from app.overview import present_overview, reward_context
+from app.qa_routes import install_qa
+from app.qa_worker import QAWorker
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
 from app.watch import bind_watch, current_targets, saved_watches, watch_view
@@ -96,6 +98,7 @@ def create_app(
     database: Database | None = None,
     clock=None,
     official_http=None,
+    qa_worker=None,
 ):
     settings = settings if settings is not None else Settings()
     if database is None:
@@ -109,8 +112,12 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         try:
+            if app.state.qa_worker and not app.state.read_only:
+                app.state.qa_worker.start()
             yield
         finally:
+            if app.state.qa_worker:
+                app.state.qa_worker.close()
             database.close()
 
     app = FastAPI(title="Maple Python", lifespan=lifespan)
@@ -121,10 +128,24 @@ def create_app(
     )
 
     clock = clock or (lambda: datetime.now(UTC))
+    app.state.qa_worker = qa_worker
+    if (
+        qa_worker is None
+        and database.engine is not None
+        and not settings.maple_py_read_only
+    ):
+        app.state.qa_worker = QAWorker(
+            database.engine, settings.qa_embedding_revision, clock=clock
+        )
     install_discovery(app, templates, clock, search_connection)
     install_model_stats(app, templates, clock, search_connection)
+    install_qa(app, templates, clock, search_connection, settings)
 
     def error_response(request, status_code, detail, headers=None):
+        if app.state.read_only and (
+            request.url.path == "/qa" or request.url.path.startswith("/qa/")
+        ):
+            status_code, detail, headers = 404, "找不到這個頁面", None
         hidden_watch = (
             request.url.path == "/watch" and app.state.read_only and status_code == 404
         )
@@ -134,6 +155,7 @@ def create_app(
             or hidden_watch
             or request.url.path.startswith("/discover")
             or request.url.path.startswith("/stats/")
+            or request.url.path.startswith("/qa")
         ):
             return templates.TemplateResponse(
                 request=request,
@@ -144,6 +166,8 @@ def create_app(
                     "message": detail,
                     "error_title": "找不到這個頁面"
                     if hidden_watch
+                    or request.url.path.startswith("/qa")
+                    and status_code == 404
                     or request.url.path.startswith("/stats/")
                     and status_code == 404
                     or request.url.path.startswith("/discover")
@@ -371,6 +395,12 @@ def create_app(
     ):
         note = note_result(connection, activity_id, for_display=True)
         context = {"note": note}
+        if not app.state.read_only and note["methods"]:
+            from app.qa_keys import site_key_source
+            from app.qa_store import available as qa_available
+
+            context["qa_available"] = qa_available(connection)
+            context["qa_key_ready"] = site_key_source() is not None
         if not app.state.read_only and note["methods"]:
             targets, saved = watch_data(connection)
             context["watch"] = watch_view(targets[activity_id], saved)

@@ -1,0 +1,154 @@
+"""Private QA pages and protected POST actions; GETs never enqueue work."""
+
+from typing import Annotated
+
+import sqlalchemy as sa
+from fastapi import Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy.engine import Connection
+
+from app import models as m
+from app.notice_jobs import write_lock
+from app.qa_index import index_plan
+from app.qa_keys import site_key_source
+from app.qa_store import (
+    LABELS,
+    answer_view,
+    available,
+    question,
+    submit_question,
+    used_today,
+)
+from app.writes import require_private_page, require_write, watch_form
+
+
+def qa_transactions(request: Request):
+    database = request.app.state.database
+    if database.engine is None:
+        raise HTTPException(503, "問答資料庫尚未設定")
+    return database.engine.begin
+
+
+def install_qa(app, templates, clock, connection_dependency, settings):
+    def home_context(connection):
+        ready = available(connection)
+        return {
+            "qa_available": ready,
+            "qa_labels": LABELS,
+            "qa_limit": settings.qa_daily_limit,
+            "qa_key_ready": site_key_source() is not None,
+            "qa_used": used_today(connection, clock()) if ready else 0,
+            "qa_missing": index_plan(connection, settings.qa_embedding_revision)[
+                "missing_blocks"
+            ]
+            if ready
+            else 0,
+            "qa_recent": connection.execute(
+                sa.select(m.qa_questions)
+                .order_by(m.qa_questions.c.asked_at.desc(), m.qa_questions.c.id)
+                .limit(20)
+            )
+            .mappings()
+            .all()
+            if ready
+            else [],
+        }
+
+    @app.get(
+        "/qa", response_class=HTMLResponse, dependencies=[Depends(require_private_page)]
+    )
+    def home(
+        request: Request,
+        connection: Annotated[Connection | None, Depends(connection_dependency)],
+    ):
+        return templates.TemplateResponse(
+            request=request, name="qa.html", context=home_context(connection)
+        )
+
+    def enqueue(request, transactions, text, activity_id):
+        source = site_key_source()
+        worker = request.app.state.qa_worker
+        if worker is None:
+            raise HTTPException(503, "問答背景服務尚未啟用")
+        qid = submit_question(
+            transactions, text, activity_id, source, clock(), settings.qa_daily_limit
+        )
+        worker.enqueue(qid, source)
+        return RedirectResponse("/qa/" + qid, status_code=303)
+
+    @app.post(
+        "/qa", dependencies=[Depends(require_private_page), Depends(require_write)]
+    )
+    def ask(
+        request: Request,
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(qa_transactions)],
+    ):
+        if (
+            len(form.get("question", [])) != 1
+            or len(form.get("activity_id", [""])) != 1
+        ):
+            raise HTTPException(422, "請提供一個問題與活動範圍")
+        return enqueue(
+            request,
+            transactions,
+            form["question"][0],
+            form.get("activity_id", [""])[0] or None,
+        )
+
+    @app.get(
+        "/qa/{question_id}",
+        response_class=HTMLResponse,
+        dependencies=[Depends(require_private_page)],
+    )
+    def detail(
+        request: Request,
+        question_id: str,
+        connection: Annotated[Connection | None, Depends(connection_dependency)],
+    ):
+        row = question(connection, question_id)
+        return templates.TemplateResponse(
+            request=request,
+            name="qa_answer.html",
+            context={
+                "question": row,
+                "qa_labels": LABELS,
+                "view": answer_view(connection, row) if row["status"] == "done" else {},
+            },
+        )
+
+    @app.post(
+        "/qa/{question_id}/retry",
+        dependencies=[Depends(require_private_page), Depends(require_write)],
+    )
+    def retry(
+        request: Request,
+        question_id: str,
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(qa_transactions)],
+    ):
+        with transactions() as connection:
+            old = question(connection, question_id)
+        if old["status"] != "failed":
+            raise HTTPException(409, "只有失敗的問題可以重試")
+        return enqueue(request, transactions, old["question"], old["activity_id"])
+
+    @app.post(
+        "/qa/{question_id}/delete",
+        dependencies=[Depends(require_private_page), Depends(require_write)],
+    )
+    def delete(
+        request: Request,
+        question_id: str,
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(qa_transactions)],
+    ):
+        with transactions() as connection:
+            write_lock(connection)
+            question(connection, question_id)
+            connection.execute(
+                m.qa_questions.delete().where(m.qa_questions.c.id == question_id)
+            )
+        if request.app.state.qa_worker:
+            request.app.state.qa_worker.forget(question_id)
+        return RedirectResponse("/qa", status_code=303)

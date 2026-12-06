@@ -365,7 +365,8 @@ def test_select_counts_fixed_with_many_watches(client):
                     ) == (len(targets) if populated else 0)
                 current.append(len(statements))
             counts.append(current)
-        assert counts[0] == counts[1] == [6, 6, 11, 4, 5, 7]
+        # Activity HTML includes two fixed QA migration availability checks.
+        assert counts[0] == counts[1] == [6, 6, 13, 4, 5, 7]
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)
 

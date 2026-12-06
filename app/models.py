@@ -128,6 +128,14 @@ qa_questions = sa.Table(
     sa.Index("ix_qa_questions_asked_at", "asked_at"),
 )
 
+qa_daily_usage = sa.Table(
+    "qa_daily_usage",
+    metadata,
+    sa.Column("day", sa.Date, primary_key=True),
+    sa.Column("used", sa.Integer, nullable=False),
+    sa.CheckConstraint("used >= 0", name="qa_usage_nonnegative"),
+)
+
 hidden_notice_skips = sa.Table(
     "hidden_notice_skips",
     metadata,

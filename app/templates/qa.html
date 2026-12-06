@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}問答 · 新楓之谷公告懶人包{% endblock %}
+{% block content %}<section class="qa-page"><h1>問答</h1>
+{% if not qa_available %}<p role="status">問答尚未啟用，請先升級至 0019_site_player_qa。</p>{% else %}
+{% if qa_missing %}<p role="status">搜尋索引未更新，目前有 {{ qa_missing }} 個原文區塊尚無向量，請執行 <code>uv run python -m app.qa_index --apply</code>。仍可提問。</p>{% endif %}
+{% if not qa_key_ready %}<p role="status">尚未設定 Gemini 金鑰</p>{% endif %}
+<form method="post" action="/qa" class="qa-form"><label for="qa-question">問題</label><textarea id="qa-question" name="question" maxlength="300" rows="3" required placeholder="椅子要去哪裡拿？"></textarea><button{% if not qa_key_ready or qa_used >= qa_limit %} disabled{% endif %}>發問</button></form>
+<p>今日 {{ qa_used }}／{{ qa_limit }} 題 · 每題約 1.5 萬 token · 使用網站金鑰</p><p>每題獨立。失敗與重試均計入每日題數，刪除問題不會退回已用題數。</p>
+<h2>最近的提問（{{ qa_recent|length }}）</h2>{% for row in qa_recent %}<article class="qa-recent"><a href="/qa/{{ row.id }}">{{ row.question }}</a><p>{{ row.asked_at|taipei_time }} · {{ qa_labels[row.status] }}{% if row.status == 'done' %} · {{ '找不到答案' if row.refused else '已找到答案' }}{% endif %}</p><form method="post" action="/qa/{{ row.id }}/delete"><input type="hidden" name="action" value="delete"><button>刪除</button></form></article>{% else %}<p>尚無提問。</p>{% endfor %}
+{% endif %}</section>{% endblock %}

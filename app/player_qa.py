@@ -255,6 +255,9 @@ class MethodRetriever(BaseRetriever):
                     "methods": methods,
                     "top1_distance": found["top1_distance"],
                     "name_hit": found["name_hit"],
+                    "activities": list(
+                        dict.fromkeys(row["activity_id"] for row in found["results"])
+                    )[:5],
                 },
             )
         ]
@@ -299,9 +302,11 @@ class PlayerQA:
             ),
         ]
         answer, trace = self.generator.generate(messages)
-        invalid, citations, facts = [], [], []
+        invalid, citations, facts, invalid_fact_count = [], [], [], 0
         for fact in answer.facts:
             bad = [bid for bid in fact.block_ids if bid not in allowed]
+            if bad or not fact.block_ids:
+                invalid_fact_count += 1
             invalid.extend(bad)
             for bid in fact.block_ids:
                 citations.extend(allowed.get(bid, []))
@@ -330,6 +335,7 @@ class PlayerQA:
                 **retrieval,
                 "model_citations": citations,
                 "invalid_block_ids": invalid,
+                "invalid_fact_count": invalid_fact_count,
                 "provided_block_ids": list(allowed),
                 "prompt_version": "qa-v1",
             },

@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}新楓之谷公告懶人包{% endblock %}</title>
     <style>
+      .qa-page, .qa-activity { min-width: 0; overflow-wrap: anywhere; }
+      .qa-form label { display: block; width: auto; }
+      .qa-form textarea { margin: .5rem 0; }
+      .qa-recent { padding: .7rem 0; border-bottom: 1px solid #d3dfd6; }
+      .qa-original { white-space: pre-wrap; overflow-wrap: anywhere; }
+      .qa-citation { margin: .5rem 0; }
       * { box-sizing: border-box; }
       body { margin: 0; background: #f4f6f4; color: #1d3028; font: 1rem/1.65 system-ui, sans-serif; }
       header { padding: 1rem max(1rem, calc((100% - 76rem)/2)); background: #173e30; color: white; }
@@ -121,9 +127,10 @@
       }
       @media (max-width: 32rem) { label { width: 100%; } form button { width: 100%; } main { padding: .75rem; } }
     </style>
+    {% block extra_head %}{% endblock %}
   </head>
   <body>
     <header>新楓之谷公告懶人包</header>
-    <main><nav aria-label="主要分頁"><a href="/">活動與獎勵</a>{% if not read_only %} · <a href="/watch">我的關注</a> · <a href="/discover">公告</a> · <a href="/stats/models">模型統計</a>{% endif %}</nav>{% block content %}{% endblock %}</main>
+    <main><nav aria-label="主要分頁"><a href="/">活動與獎勵</a>{% if not read_only %} · <a href="/watch">我的關注</a> · <a href="/discover">公告</a> · <a href="/qa">問答</a> · <a href="/stats/models">模型統計</a>{% endif %}</nav>{% block content %}{% endblock %}</main>
   </body>
 </html>

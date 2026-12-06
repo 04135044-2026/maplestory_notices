@@ -22,6 +22,7 @@ def write_rows(connection, rows):
             "hidden_notice_skips",
             "model_calls",
             "qa_questions",
+            "qa_daily_usage",
         )
     ):
         raise ValueError("Source row writes cannot include personal data")
