@@ -11,6 +11,13 @@
       .qa-recent { padding: .7rem 0; border-bottom: 1px solid #d3dfd6; }
       .qa-original { white-space: pre-wrap; overflow-wrap: anywhere; }
       .qa-citation { margin: .5rem 0; }
+      .qa-steps { list-style: none; padding: 0; }
+      .qa-steps li { display: flex; align-items: center; gap: .6rem; padding: .4rem 0; color: #576b62; }
+      .qa-steps [aria-current="step"] { color: #174e3c; font-weight: bold; }
+      .qa-spinner { width: 1rem; height: 1rem; flex-shrink: 0; border: 2px solid #baccc3; border-radius: 50%; }
+      [aria-current="step"] > .qa-spinner { border-top-color: #174e3c; animation: qa-spin 1s linear infinite; }
+      @keyframes qa-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { [aria-current="step"] > .qa-spinner { animation: none; } }
       * { box-sizing: border-box; }
       body { margin: 0; background: #f4f6f4; color: #1d3028; font: 1rem/1.65 system-ui, sans-serif; }
       header { padding: 1rem max(1rem, calc((100% - 76rem)/2)); background: #173e30; color: white; }

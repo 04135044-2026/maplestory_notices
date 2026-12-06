@@ -27,9 +27,9 @@ def available(connection):
     return inspector.has_table("qa_daily_usage", schema=schema) and bool(
         connection.scalar(
             sa.text(
-                "SELECT EXISTS (SELECT 1 FROM information_schema.columns "
+                "SELECT count(*)=2 FROM information_schema.columns "
                 "WHERE table_schema=:schema AND table_name='qa_questions' "
-                "AND column_name='include_all')"
+                "AND column_name IN ('include_all', 'step')"
             ),
             {"schema": schema},
         )
@@ -52,6 +52,26 @@ def used_today(connection, now):
         )
         or 0
     )
+
+
+def progress(connection, row):
+    ahead = 0
+    if row["status"] == "pending":
+        ahead = connection.scalar(
+            sa.select(sa.func.count())
+            .select_from(m.qa_questions)
+            .where(
+                sa.or_(
+                    m.qa_questions.c.status == "running",
+                    sa.and_(
+                        m.qa_questions.c.status == "pending",
+                        sa.tuple_(m.qa_questions.c.asked_at, m.qa_questions.c.id)
+                        < sa.tuple_(row["asked_at"], row["id"]),
+                    ),
+                )
+            )
+        )
+    return {"status": row["status"], "step": row["step"], "queue_position": ahead}
 
 
 def question(connection, question_id):

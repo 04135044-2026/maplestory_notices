@@ -1,10 +1,11 @@
 """Private QA pages and protected POST actions; GETs never enqueue work."""
 
+from pathlib import Path
 from typing import Annotated
 
 import sqlalchemy as sa
 from fastapi import Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.engine import Connection
 
 from app import models as m
@@ -15,6 +16,7 @@ from app.qa_store import (
     LABELS,
     answer_view,
     available,
+    progress,
     question,
     submit_question,
     used_today,
@@ -30,6 +32,15 @@ def qa_transactions(request: Request):
 
 
 def install_qa(app, templates, clock, connection_dependency, settings):
+    @app.get("/qa/progress.js", dependencies=[Depends(require_private_page)])
+    def progress_script():
+        return Response(
+            (Path(__file__).parent / "static/qa-progress.js").read_text(
+                encoding="utf-8"
+            ),
+            media_type="text/javascript",
+        )
+
     def home_context(connection):
         ready = available(connection)
         return {
@@ -120,10 +131,18 @@ def install_qa(app, templates, clock, connection_dependency, settings):
             name="qa_answer.html",
             context={
                 "question": row,
+                "qa_progress": progress(connection, row),
                 "qa_labels": LABELS,
                 "view": answer_view(connection, row) if row["status"] == "done" else {},
             },
         )
+
+    @app.get("/qa/{question_id}/status", dependencies=[Depends(require_private_page)])
+    def status(
+        question_id: str,
+        connection: Annotated[Connection | None, Depends(connection_dependency)],
+    ):
+        return progress(connection, question(connection, question_id))
 
     @app.post(
         "/qa/{question_id}/retry",

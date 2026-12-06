@@ -140,7 +140,7 @@ def test_pipeline_scoped_answers_citations_invalid_facts_and_refresh(web, caplog
     url = response.headers["location"]
     pending = web.client.get(url)
     assert (
-        'http-equiv="refresh" content="3"' in pending.text and "等待中" in pending.text
+        'http-equiv="refresh" content="2"' in pending.text and "等待中" in pending.text
     )
     assert "&lt;script&gt;" in pending.text and "<script>問" not in pending.text
     assert web.worker.run_once()
@@ -310,7 +310,7 @@ def test_two_workers_cannot_run_simultaneously_and_running_page_refreshes(web):
         assert entered.wait(10)
         assert not other.run_once()
         page = web.client.get(response.headers["location"])
-        assert "回答中，通常約 10 秒" in page.text and 'content="3"' in page.text
+        assert "思考中（通常約 10～30 秒）" in page.text and 'content="2"' in page.text
     finally:
         released.set()
         thread.join(10)

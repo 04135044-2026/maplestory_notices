@@ -270,9 +270,10 @@ class MethodRetriever(BaseRetriever):
 
 
 class PlayerQA:
-    def __init__(self, engine, retriever, generator, now):
+    def __init__(self, engine, retriever, generator, now, *, on_step=None):
         self.engine, self.retriever = engine, retriever
         self.generator, self.now = generator, now
+        self.on_step = on_step
 
     def answer(self, question, activity_id=None):
         retrieval = {}
@@ -326,6 +327,8 @@ class PlayerQA:
                 )
             ),
         ]
+        if self.on_step is not None:
+            self.on_step("thinking")
         answer, trace = self.generator.generate(messages)
         invalid, citations, facts, invalid_fact_count = [], [], [], 0
         for fact in answer.facts:

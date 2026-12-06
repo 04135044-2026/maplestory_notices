@@ -1,4 +1,4 @@
-"""Persist the website QA search scope without changing existing histories."""
+"""Persist the website QA search scope and waiting step."""
 
 import sqlalchemy as sa
 from alembic import op
@@ -20,8 +20,34 @@ def upgrade():
     op.alter_column(
         "qa_questions", "include_all", server_default=sa.false(), schema=schema
     )
+    op.add_column(
+        "qa_questions",
+        sa.Column("step", sa.Text, nullable=False, server_default="queued"),
+        schema=schema,
+    )
+    questions = sa.table(
+        "qa_questions", sa.column("status"), sa.column("step"), schema=schema
+    )
+    op.execute(
+        questions.update().values(
+            step=sa.case(
+                (questions.c.status == "running", "searching"),
+                (questions.c.status == "done", "done"),
+                (questions.c.status == "failed", "failed"),
+                else_="queued",
+            )
+        )
+    )
+    op.create_check_constraint(
+        "known_qa_step",
+        "qa_questions",
+        "step IN ('queued', 'searching', 'thinking', 'done', 'failed')",
+        schema=schema,
+    )
 
 
 def downgrade():
     schema = op.get_context().opts.get("version_table_schema")
+    op.drop_constraint("known_qa_step", "qa_questions", type_="check", schema=schema)
+    op.drop_column("qa_questions", "step", schema=schema)
     op.drop_column("qa_questions", "include_all", schema=schema)

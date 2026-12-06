@@ -122,6 +122,7 @@ class QAWorker:
                         .where(m.qa_questions.c.status == "running")
                         .values(
                             status="failed",
+                            step="failed",
                             completed_at=self.clock(),
                             error_type="Interrupted",
                             error_message="網站重新啟動，請重試。",
@@ -145,11 +146,24 @@ class QAWorker:
                 connection.execute(
                     m.qa_questions.update()
                     .where(m.qa_questions.c.id == row["id"])
-                    .values(status="running")
+                    .values(status="running", step="searching")
                 )
             with self._lock:
                 source = self._sources.pop(row["id"], None)
             try:
+
+                def report_step(step):
+                    with self.transactions() as connection:
+                        write_lock(connection)
+                        connection.execute(
+                            m.qa_questions.update()
+                            .where(
+                                m.qa_questions.c.id == row["id"],
+                                m.qa_questions.c.status == "running",
+                            )
+                            .values(step=step)
+                        )
+
                 source = source or (
                     self.key_loader() if row["key_source"] == "網站" else None
                 )
@@ -163,6 +177,7 @@ class QAWorker:
                 )
                 if self.service_factory:
                     service = self.service_factory(generator, row["now"])
+                    report_step("thinking")
                 else:
                     retriever = MethodRetriever(
                         engine=self.engine,
@@ -172,7 +187,13 @@ class QAWorker:
                         now=row["now"],
                         site_options={"include_all": row["include_all"]},
                     )
-                    service = PlayerQA(self.engine, retriever, generator, row["now"])
+                    service = PlayerQA(
+                        self.engine,
+                        retriever,
+                        generator,
+                        row["now"],
+                        on_step=report_step,
+                    )
                 result = protect_payload(
                     service.answer(row["question"], row["activity_id"]), source
                 )
@@ -193,6 +214,7 @@ class QAWorker:
                         )
                         .values(
                             status="done",
+                            step="done",
                             completed_at=self.clock(),
                             answer={
                                 "facts": result["facts"],
@@ -229,6 +251,7 @@ class QAWorker:
                         )
                         .values(
                             status="failed",
+                            step="failed",
                             completed_at=self.clock(),
                             error_type=redact_error_message(
                                 type(error).__name__, secrets

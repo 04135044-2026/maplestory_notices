@@ -106,6 +106,7 @@ qa_questions = sa.Table(
     sa.Column("id", sa.Text, primary_key=True),
     sa.Column("question", sa.Text, nullable=False),
     sa.Column("include_all", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Column("step", sa.Text, nullable=False, server_default="queued"),
     sa.Column("activity_id", sa.Text),
     sa.Column("status", sa.Text, nullable=False),
     sa.Column("asked_at", sa.DateTime(timezone=True), nullable=False),
@@ -121,6 +122,10 @@ qa_questions = sa.Table(
     sa.Column("now", sa.DateTime(timezone=True), nullable=False),
     sa.CheckConstraint(
         "status IN ('pending', 'running', 'done', 'failed')", name="known_qa_status"
+    ),
+    sa.CheckConstraint(
+        "step IN ('queued', 'searching', 'thinking', 'done', 'failed')",
+        name="known_qa_step",
     ),
     sa.CheckConstraint("key_source IN ('網站', '自備')", name="known_qa_key_source"),
     sa.CheckConstraint(
