@@ -105,6 +105,7 @@ qa_questions = sa.Table(
     metadata,
     sa.Column("id", sa.Text, primary_key=True),
     sa.Column("question", sa.Text, nullable=False),
+    sa.Column("include_all", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Column("activity_id", sa.Text),
     sa.Column("status", sa.Text, nullable=False),
     sa.Column("asked_at", sa.DateTime(timezone=True), nullable=False),

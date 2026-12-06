@@ -65,13 +65,19 @@ def install_qa(app, templates, clock, connection_dependency, settings):
             request=request, name="qa.html", context=home_context(connection)
         )
 
-    def enqueue(request, transactions, text, activity_id):
+    def enqueue(request, transactions, text, activity_id, include_all=False):
         source = site_key_source()
         worker = request.app.state.qa_worker
         if worker is None:
             raise HTTPException(503, "問答背景服務尚未啟用")
         qid = submit_question(
-            transactions, text, activity_id, source, clock(), settings.qa_daily_limit
+            transactions,
+            text,
+            activity_id,
+            source,
+            clock(),
+            settings.qa_daily_limit,
+            include_all=include_all,
         )
         worker.enqueue(qid, source)
         return RedirectResponse("/qa/" + qid, status_code=303)
@@ -87,6 +93,7 @@ def install_qa(app, templates, clock, connection_dependency, settings):
         if (
             len(form.get("question", [])) != 1
             or len(form.get("activity_id", [""])) != 1
+            or form.get("include_all", ["0"]) not in (["0"], ["1"])
         ):
             raise HTTPException(422, "請提供一個問題與活動範圍")
         return enqueue(
@@ -94,6 +101,7 @@ def install_qa(app, templates, clock, connection_dependency, settings):
             transactions,
             form["question"][0],
             form.get("activity_id", [""])[0] or None,
+            form.get("include_all") == ["1"],
         )
 
     @app.get(
@@ -131,7 +139,29 @@ def install_qa(app, templates, clock, connection_dependency, settings):
             old = question(connection, question_id)
         if old["status"] != "failed":
             raise HTTPException(409, "只有失敗的問題可以重試")
-        return enqueue(request, transactions, old["question"], old["activity_id"])
+        return enqueue(
+            request,
+            transactions,
+            old["question"],
+            old["activity_id"],
+            old["include_all"],
+        )
+
+    @app.post(
+        "/qa/{question_id}/expand",
+        dependencies=[Depends(require_private_page), Depends(require_write)],
+    )
+    def expand(
+        request: Request,
+        question_id: str,
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(qa_transactions)],
+    ):
+        with transactions() as connection:
+            old = question(connection, question_id)
+        if old["status"] != "done" or not old["refused"] or old["include_all"]:
+            raise HTTPException(409, "只有預設範圍找不到答案的問題可擴大範圍")
+        return enqueue(request, transactions, old["question"], old["activity_id"], True)
 
     @app.post(
         "/qa/{question_id}/delete",

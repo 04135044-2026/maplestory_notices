@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from app import models as m
 
 
-def evidence(connection, *, activity_id=None, methods=None):
+def evidence(connection, *, activity_id=None, methods=None, whole_activities=False):
     current = sa.and_(
         m.activities.c.id == m.activity_versions.c.activity_id,
         m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id,
@@ -74,7 +74,9 @@ def evidence(connection, *, activity_id=None, methods=None):
             for r in blocks
             if r["activity_id"] == aid
             and r["activity_version_id"] == activity["version_id"]
-            and (activity_id is not None or r["source_id"] in allowed)
+            and (
+                activity_id is not None or whole_activities or r["source_id"] in allowed
+            )
         ]
         order = (activity["note_context"] or {}).get("source_order", [])
         values.sort(

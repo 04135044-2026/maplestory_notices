@@ -233,6 +233,7 @@ class MethodRetriever(BaseRetriever):
     model_name: str
     revision: str
     now: Any
+    site_options: dict | None = None
 
     def _get_relevant_documents(self, query, *, run_manager):
         with self.engine.connect() as connection:
@@ -245,6 +246,11 @@ class MethodRetriever(BaseRetriever):
                 "block",
                 now=self.now,
                 threshold=None,
+                **(
+                    {"site_options": self.site_options}
+                    if self.site_options is not None
+                    else {}
+                ),
             )
             methods = [r for r in found["results"] if r.get("method_id")][:5]
             contexts = evidence(connection, methods=methods)
@@ -276,7 +282,26 @@ class PlayerQA:
             retrieval = document.metadata
         else:
             with self.engine.connect() as connection:
-                contexts = evidence(connection, activity_id=activity_id)
+                if getattr(self.retriever, "site_options", None) is not None:
+                    from app.site_retrieval import activity_targets
+
+                    targets = activity_targets(
+                        connection,
+                        activity_id,
+                        now=self.now,
+                        **self.retriever.site_options,
+                    )
+                    contexts = evidence(
+                        connection, methods=targets, whole_activities=True
+                    )
+                    retrieval["activities"] = [row["activity_id"] for row in targets]
+                else:
+                    contexts = evidence(connection, activity_id=activity_id)
+        truncated = False
+        if getattr(self.retriever, "site_options", None) is not None:
+            from app.site_retrieval import limit_contexts
+
+            contexts, truncated = limit_contexts(contexts, question, self.now)
         allowed = {}
         for context in contexts:
             for block in context["blocks"]:
@@ -336,6 +361,7 @@ class PlayerQA:
                 "model_citations": citations,
                 "invalid_block_ids": invalid,
                 "invalid_fact_count": invalid_fact_count,
+                "context_truncated": truncated,
                 "provided_block_ids": list(allowed),
                 "prompt_version": "qa-v1",
             },

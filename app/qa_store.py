@@ -23,14 +23,24 @@ def available(connection):
         .get(None, "public")
     )
     inspector = sa.inspect(connection)
-    return inspector.has_table("qa_questions", schema=schema) and inspector.has_table(
-        "qa_daily_usage", schema=schema
+    # Two fixed catalog reads, including readiness of the new scope column.
+    return inspector.has_table("qa_daily_usage", schema=schema) and bool(
+        connection.scalar(
+            sa.text(
+                "SELECT EXISTS (SELECT 1 FROM information_schema.columns "
+                "WHERE table_schema=:schema AND table_name='qa_questions' "
+                "AND column_name='include_all')"
+            ),
+            {"schema": schema},
+        )
     )
 
 
 def require_ready(connection):
     if not available(connection):
-        raise HTTPException(503, "問答尚未啟用，請先升級至 0019_site_player_qa。")
+        raise HTTPException(
+            503, "問答尚未啟用，請先升級至 0020_qa_scope_and_progress。"
+        )
 
 
 def used_today(connection, now):
@@ -58,7 +68,9 @@ def question(connection, question_id):
     return dict(row)
 
 
-def submit_question(transactions, text, activity_id, source, now, limit):
+def submit_question(
+    transactions, text, activity_id, source, now, limit, *, include_all=False
+):
     if source is None:
         raise HTTPException(422, "尚未設定 Gemini 金鑰")
     text = text.strip()
@@ -105,6 +117,7 @@ def submit_question(transactions, text, activity_id, source, now, limit):
             m.qa_questions.insert().values(
                 id=question_id,
                 question=protect_payload(text, source),
+                include_all=include_all,
                 activity_id=activity_id,
                 status="pending",
                 asked_at=now,

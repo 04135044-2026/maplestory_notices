@@ -46,7 +46,19 @@ def hybrid_search(
     *,
     now,
     threshold=None,
+    site_options=None,
 ):
+    if site_options is not None:
+        from app.site_retrieval import retrieve
+
+        vectors = rank(
+            connection,
+            embeddings.embed_query(question),
+            model_name,
+            revision,
+            composition,
+        )
+        return retrieve(connection, question, vectors, now=now, **site_options)
     names = search_catalog(connection, question, now=now)
     names = [{k: row[k] for k in ("activity_id", "method_id")} for row in names]
     vectors = rank(

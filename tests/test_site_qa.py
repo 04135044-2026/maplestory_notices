@@ -160,10 +160,10 @@ def test_pipeline_scoped_answers_citations_invalid_facts_and_refresh(web, caplog
     web.model.outputs.append(answer([web.block]))
     scoped = post(web, "這個活動的獎勵？", activity_id=web.context["activity_id"])
     assert scoped.status_code == 303 and web.worker.run_once()
-    assert "只針對這個活動" in web.client.get(scoped.headers["location"]).text
+    assert "同一篇公告" in web.client.get(scoped.headers["location"]).text
     payload = json.loads(web.model.calls[-1][0][1].content)
     assert (
-        len(payload["contexts"]) == 1
+        len(payload["contexts"]) >= 2
         and payload["contexts"][0]["activity_id"] == web.context["activity_id"]
     )
 
@@ -326,7 +326,7 @@ def test_activity_question_form_and_unmigrated_page(web):
         == web.context["activity_id"]
     )
     command.downgrade(web.config, "0018_model_calls")
-    assert "請先升級至 0019_site_player_qa" in web.client.get("/qa").text
+    assert "請先升級至 0020_qa_scope_and_progress" in web.client.get("/qa").text
     assert post(web).status_code == 503
 
 

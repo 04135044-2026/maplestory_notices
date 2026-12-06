@@ -1,0 +1,257 @@
+"""Opt-in website retrieval using the same current states as the home page."""
+
+import json
+import math
+
+import sqlalchemy as sa
+
+from app import models as m
+from app.search import search_catalog
+from app.search_terms import (
+    ALIASES,
+    APPEARANCE,
+    REWARD_TYPES,
+    normalize_search,
+    reward_matches,
+)
+
+ACTIVE_STATES = {"進行中", "仍可領獎"}
+SIMILAR_DISTANCE = 0.02
+MAX_CONTEXT_JSON_CHARS = 60_000
+
+
+def limit_contexts(contexts, question, now):
+    """Count exactly the human JSON sent to the model; never split a block."""
+    selected = []
+
+    def fits(values):
+        return (
+            len(
+                json.dumps(
+                    {"now": now.isoformat(), "question": question, "contexts": values},
+                    ensure_ascii=False,
+                )
+            )
+            <= MAX_CONTEXT_JSON_CHARS
+        )
+
+    if not fits([]):
+        raise ValueError("Question exceeds the context JSON limit")
+    for context in contexts:
+        candidate = {**context, "blocks": []}
+        if not fits([*selected, candidate]):
+            return selected, True
+        selected.append(candidate)
+        for block in context["blocks"]:
+            candidate["blocks"].append(block)
+            if not fits(selected):
+                candidate["blocks"].pop()
+                return selected, True
+    return selected, False
+
+
+def catalog(connection, now):
+    activities = search_catalog(
+        connection, now=now, for_display=True, include_watches=False
+    )
+    dates = dict(
+        connection.execute(
+            sa.select(m.notice_registry.c.notice_id, m.notice_registry.c.published_date)
+        ).all()
+    )
+    methods, by_activity = {}, {}
+    for activity in activities:
+        activity = {
+            **activity,
+            "published_date": str(dates.get(activity["notice_id"]) or ""),
+        }
+        by_activity[activity["activity_id"]] = activity
+        for method in activity["overview_methods"]:
+            methods[method["method_id"]] = {
+                **method,
+                "activity_title": activity["activity_title"],
+                "notice_id": activity["notice_id"],
+                "published_date": activity["published_date"],
+            }
+    return by_activity, methods
+
+
+def priority(row):
+    return 0 if row["state"] in ACTIVE_STATES else 1
+
+
+def newest(rows):
+    # Stable two-pass ordering keeps deterministic identities when dates tie.
+    return sorted(
+        sorted(
+            rows,
+            key=lambda r: (
+                r.get("distance", 0),
+                r["activity_id"],
+                r.get("method_id") or "",
+            ),
+        ),
+        key=lambda r: r["published_date"],
+        reverse=True,
+    )
+
+
+def order_candidates(rows):
+    """Anchor each distance band at its minimum; avoid non-transitive comparators."""
+    result = []
+    remaining = sorted(
+        rows, key=lambda r: (r.get("distance", 0), r.get("method_id") or "")
+    )
+    while remaining:
+        edge = remaining[0].get("distance", 0) + SIMILAR_DISTANCE
+        band, rest = [], []
+        for row in remaining:
+            (band if row.get("distance", 0) <= edge else rest).append(row)
+        result.extend(sorted(newest(band), key=priority))
+        remaining = rest
+    return result
+
+
+def keyword_methods(connection, question, methods):
+    needle = normalize_search(question)
+    terms = {normalize_search(term) for aliases, _ in ALIASES for term in aliases}
+    terms.update(
+        normalize_search(term)
+        for term in (*REWARD_TYPES, *APPEARANCE.pattern.split("|"))
+    )
+    terms = {term for term in terms if len(term) >= 2 and term in needle}
+    rewards = connection.execute(
+        sa.select(m.rewards)
+        .join(m.activities, m.rewards.c.activity_id == m.activities.c.id)
+        .join(
+            m.activity_versions,
+            sa.and_(
+                m.rewards.c.activity_version_id == m.activity_versions.c.id,
+                m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id,
+                m.activities.c.source_fingerprint
+                == m.activity_versions.c.source_fingerprint,
+                m.activities.c.result_fingerprint
+                == m.activity_versions.c.result_fingerprint,
+            ),
+        )
+    ).mappings()
+    hits = {
+        mid
+        for mid, row in methods.items()
+        if any(
+            len(name := normalize_search(row.get(field) or "")) >= 2 and name in needle
+            for field in ("activity_title", "method_title")
+        )
+    }
+    explicit = set()
+    for reward in rewards:
+        mid = reward["method_id"]
+        if mid not in methods:
+            continue
+        name = normalize_search(reward["name"] or "")
+        category = normalize_search((reward["search_context"] or {}).get("type", ""))
+        if len(name) >= 2 and name in needle and name not in terms:
+            explicit.add(mid)
+        if (len(name) >= 2 and name in needle) or any(
+            reward_matches(reward, term) or term in category for term in terms
+        ):
+            hits.add(mid)
+    if explicit:
+        return [methods[mid] for mid in explicit]
+    # V2 official reward tables can contain names not normalized into rewards.
+    # Read their linked official blocks in one batch, never agent fallback text.
+    links, blocks = m.method_blocks, m.activity_blocks
+    texts = connection.execute(
+        sa.select(links.c.method_id, m.original_blocks.c.text)
+        .select_from(
+            links.join(
+                blocks,
+                sa.and_(
+                    links.c.activity_id == blocks.c.activity_id,
+                    links.c.activity_version_id == blocks.c.activity_version_id,
+                    links.c.source_id == blocks.c.source_id,
+                ),
+            )
+            .join(m.original_blocks, blocks.c.block_id == m.original_blocks.c.id)
+            .join(
+                m.activity_versions,
+                links.c.activity_version_id == m.activity_versions.c.id,
+            )
+            .join(
+                m.activities,
+                sa.and_(
+                    links.c.activity_id == m.activities.c.id,
+                    m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id,
+                    m.activities.c.source_fingerprint
+                    == m.activity_versions.c.source_fingerprint,
+                    m.activities.c.result_fingerprint
+                    == m.activity_versions.c.result_fingerprint,
+                ),
+            )
+        )
+        .where(
+            links.c.role.in_(["own", "shared"]),
+            m.activities.c.needs_reanalysis.is_(False),
+        )
+    )
+    for mid, text in texts:
+        if mid in methods and any(
+            term in normalize_search(text) or reward_matches({"name": text}, term)
+            for term in terms
+        ):
+            hits.add(mid)
+    return [methods[mid] for mid in hits]
+
+
+def retrieve(
+    connection, question, vectors, *, now, include_all=False, limit=5, catalog_data=None
+):
+    _, methods = catalog_data if catalog_data is not None else catalog(connection, now)
+    allowed = {
+        mid: row
+        for mid, row in methods.items()
+        if include_all or row["state"] in ACTIVE_STATES
+    }
+    vectors = [
+        {**allowed[row["method_id"]], **row}
+        for row in vectors
+        if row["method_id"] in allowed and math.isfinite(row["distance"])
+    ]
+    distances = {r["method_id"]: r["distance"] for r in vectors}
+    names = [
+        {**r, "distance": distances.get(r["method_id"], 0)}
+        for r in keyword_methods(connection, question, allowed)
+    ]
+    ordered = order_candidates(names) + order_candidates(vectors)
+    seen, selected = set(), []
+    for row in ordered:
+        if row["method_id"] not in seen:
+            selected.append(row)
+            seen.add(row["method_id"])
+    selected = selected[:limit]
+    return {
+        "results": selected,
+        "not_found": not selected,
+        "name_hit": bool(names),
+        "top1_distance": vectors[0]["distance"] if vectors else None,
+        "name_results": names,
+        "ranking": vectors,
+    }
+
+
+def activity_targets(connection, activity_id, *, now, include_all=False):
+    activities, _ = catalog(connection, now)
+    current = activities.get(activity_id)
+    if current is None:
+        return []
+    siblings = [
+        row
+        for aid, row in activities.items()
+        if aid != activity_id
+        and row["notice_id"] == current["notice_id"]
+        and (include_all or row["state"] in ACTIVE_STATES)
+    ]
+    return [
+        {"activity_id": row["activity_id"], "method_id": None}
+        for row in [current, *order_candidates(siblings)]
+    ]

@@ -170,6 +170,7 @@ class QAWorker:
                         model_name=spec.name,
                         revision=spec.revision,
                         now=row["now"],
+                        site_options={"include_all": row["include_all"]},
                     )
                     service = PlayerQA(self.engine, retriever, generator, row["now"])
                 result = protect_payload(
@@ -179,7 +180,7 @@ class QAWorker:
                 candidates = trace.get("activities") or [
                     r["activity_id"] for r in trace.get("methods", [])
                 ]
-                if row["activity_id"]:
+                if row["activity_id"] and not candidates:
                     candidates = [row["activity_id"]]
                 with self.transactions() as connection:
                     write_lock(connection)
@@ -195,6 +196,9 @@ class QAWorker:
                             completed_at=self.clock(),
                             answer={
                                 "facts": result["facts"],
+                                "context_truncated": trace.get(
+                                    "context_truncated", False
+                                ),
                                 "citations": result["citations"],
                                 "invalid_fact_count": trace.get(
                                     "invalid_fact_count", 0
