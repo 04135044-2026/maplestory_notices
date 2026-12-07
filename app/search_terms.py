@@ -11,7 +11,7 @@ JS_WHITESPACE = (
 )
 WHITESPACE_TABLE = str.maketrans("", "", JS_WHITESPACE)
 APPEARANCE = re.compile(
-    "椅子|外觀|服裝|家具|帽子|勳章|背景|皮膚|髮型|臉型|海報|旗幟|名牌|聊天戒指"
+    "椅子|外觀|點裝|服裝|家具|帽子|勳章|背景|皮膚|髮型|臉型|海報|旗幟|名牌|聊天戒指|機器人|特效|角色選擇畫面"
 )
 ALIASES = [
     (("附加", "附加方塊"), r"珍貴附加方塊$"),
@@ -25,7 +25,7 @@ ALIASES = [
     (("249水",), r"^極限成長秘藥(?:\([^)]*\))?$"),
     (("269水",), r"^超越成長秘藥(?:\([^)]*\))?$"),
     (("桑拿",), r"^vip桑那使用券$"),
-    (("點裝", "套服"), r"服裝|套服"),
+    (("套服",), r"服裝|套服"),
 ]
 
 
@@ -41,6 +41,11 @@ def trim_query(value):
 
 def reward_matches(reward, query):
     needle = normalize_search(query)
+    if needle in {"外觀", "點裝"}:
+        return (
+            reward_type(reward.get("name") or "", reward.get("category"))
+            == REWARD_TYPES[0]
+        )
     values = [normalize_search(reward.get(k) or "") for k in ("name", "category")]
     for terms, pattern in ALIASES:
         if needle in terms:
@@ -49,7 +54,7 @@ def reward_matches(reward, query):
 
 
 def reward_type(name, category=None):
-    if category:
+    if category or APPEARANCE.search(name):
         return REWARD_TYPES[0]
     if re.search("寶石|方塊|符文|經驗|成長|強化|艾爾達|星火|技能|EXP|加速|卷軸", name):
         return REWARD_TYPES[1]

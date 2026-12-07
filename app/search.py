@@ -21,6 +21,9 @@ from app.search_terms import (
     reward_matches,
     trim_query,
 )
+from app.search_terms import (
+    reward_type as classify_reward,
+)
 from app.watch import current_targets, saved_watches, watch_key, watch_view
 
 
@@ -113,6 +116,14 @@ def search_catalog(
     ).mappings():
         if row["search_context"] is None:
             raise ValueError("Replay the Node backup to restore reward search context")
+        # Apply current classification to cached imports without writing them.
+        row = {
+            **row,
+            "search_context": {
+                **row["search_context"],
+                "type": classify_reward(row["name"], row["category"]),
+            },
+        }
         rewards[(row["activity_version_id"], row["method_id"])].append(row)
     for values in rewards.values():
         values.sort(key=lambda row: row["search_context"]["order"])

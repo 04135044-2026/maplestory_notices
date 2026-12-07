@@ -225,6 +225,15 @@ def test_keyword_names_alias_category_single_character_and_constant_queries(web)
         .values(text="其他椅子獎勵")
     )
     exact = site.keyword_methods(conn, "紀念椅子怎麼拿？", methods)
+    assert reward["method_id"] in {r["method_id"] for r in exact}
+    assert next(r for r in exact if r["method_id"] == reward["method_id"])[
+        "explicit_name_hit"
+    ]
+    assert len(exact) > 1  # A category word retains all category hits.
+    conn.execute(
+        m.rewards.update().where(m.rewards.c.id == reward["id"]).values(name="紀念物甲")
+    )
+    exact = site.keyword_methods(conn, "紀念物甲怎麼拿？", methods)
     assert {r["method_id"] for r in exact} == {reward["method_id"]}
     assert other not in {r["method_id"] for r in exact}
     statements = []

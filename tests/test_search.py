@@ -113,6 +113,13 @@ def test_node_golden_result_sets_and_relative_order(imported):
     assert len(exceptions) == 2
     assert all(e["reason"] == "missing_model" for e in GOLDEN["exceptions"])
     for case in GOLDEN["cases"]:
+        # Issue 42 E intentionally replaces Node's appearance alias/types;
+        # their new contract is tested separately below, keeping this fixture frozen.
+        if case["query"] == "點裝" or case["type"] in {
+            REWARD_TYPES[0],
+            REWARD_TYPES[-1],
+        }:
+            continue
         rows = search_catalog(
             connection,
             case["query"],
@@ -146,6 +153,23 @@ def test_node_golden_result_sets_and_relative_order(imported):
             r for r in case["available"] if r not in exceptions and r[2] != PARENT
         ]
         assert [r for r in actual if r in available] == available, case
+
+
+@pytest.mark.database
+def test_appearance_alias_and_type_filters_are_disjoint(imported):
+    connection, *_ = imported
+    options = dict(now=FIXED_NOW, supplement_notice=False)
+    groups = []
+    for kind in REWARD_TYPES:
+        found = search_catalog(connection, reward_type=kind, **options)
+        assert all(r["reward"]["type"] == kind for r in found)
+        groups.append({tuple(identity(r)) for r in found})
+    assert all(groups)
+    assert sum(map(len, groups)) == len(set.union(*groups))
+    appearance = groups[0]
+    for query in ("點裝", "外觀"):
+        found = search_catalog(connection, query, **options)
+        assert {tuple(identity(r)) for r in found if r["reward"]} == appearance
 
 
 @pytest.mark.database

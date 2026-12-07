@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 
 import sqlalchemy as sa
 
@@ -13,6 +14,7 @@ from app.search_terms import (
     REWARD_TYPES,
     normalize_search,
     reward_matches,
+    reward_type,
 )
 
 ACTIVE_STATES = {"進行中", "仍可領獎"}
@@ -80,6 +82,22 @@ def priority(row):
     return 0 if row["state"] in ACTIVE_STATES else 1
 
 
+def category_question(question):
+    needle = normalize_search(question)
+    return any(
+        normalize_search(term) in needle
+        for term in (*APPEARANCE.pattern.split("|"), *REWARD_TYPES[:-1])
+    )
+
+
+def order_keywords(rows):
+    """Full names precede category hits; each group uses state, date, method ID."""
+    rows = sorted(rows, key=lambda r: r["method_id"])
+    rows = sorted(rows, key=lambda r: r["published_date"], reverse=True)
+    rows = sorted(rows, key=priority)
+    return sorted(rows, key=lambda r: not r.get("explicit_name_hit", False))
+
+
 def newest(rows):
     # Stable two-pass ordering keeps deterministic identities when dates tie.
     return sorted(
@@ -114,11 +132,21 @@ def order_candidates(rows):
 
 def keyword_methods(connection, question, methods):
     needle = normalize_search(question)
-    terms = {normalize_search(term) for aliases, _ in ALIASES for term in aliases}
-    terms.update(
+    categories = {
         normalize_search(term)
         for term in (*REWARD_TYPES, *APPEARANCE.pattern.split("|"))
-    )
+    }
+
+    def full_name(value):
+        name = normalize_search(value or "")
+        return len(name) >= 2 and name not in categories and name in needle
+
+    quoted = {
+        normalize_search(value) for value in re.findall(r"「([^「」]+)」", question)
+    }
+    quoted = {value for value in quoted if len(value) >= 2 and value not in categories}
+    terms = {normalize_search(term) for aliases, _ in ALIASES for term in aliases}
+    terms.update(categories)
     terms = {term for term in terms if len(term) >= 2 and term in needle}
     rewards = connection.execute(
         sa.select(m.rewards)
@@ -135,29 +163,29 @@ def keyword_methods(connection, question, methods):
             ),
         )
     ).mappings()
-    hits = {
+    explicit = {
         mid
         for mid, row in methods.items()
         if any(
-            len(name := normalize_search(row.get(field) or "")) >= 2 and name in needle
-            for field in ("activity_title", "method_title")
+            full_name(row.get(field)) for field in ("activity_title", "method_title")
         )
     }
-    explicit = set()
+    hits = set(explicit)
     for reward in rewards:
         mid = reward["method_id"]
         if mid not in methods:
             continue
         name = normalize_search(reward["name"] or "")
-        category = normalize_search((reward["search_context"] or {}).get("type", ""))
-        if len(name) >= 2 and name in needle and name not in terms:
+        category = normalize_search(reward_type(reward["name"], reward["category"]))
+        if full_name(name) or (
+            name.endswith("交換券") and full_name(name.removesuffix("交換券"))
+        ):
             explicit.add(mid)
+            hits.add(mid)
         if (len(name) >= 2 and name in needle) or any(
             reward_matches(reward, term) or term in category for term in terms
         ):
             hits.add(mid)
-    if explicit:
-        return [methods[mid] for mid in explicit]
     # V2 official reward tables can contain names not normalized into rewards.
     # Read their linked official blocks in one batch, never agent fallback text.
     links, blocks = m.method_blocks, m.activity_blocks
@@ -195,12 +223,20 @@ def keyword_methods(connection, question, methods):
         )
     )
     for mid, text in texts:
-        if mid in methods and any(
-            term in normalize_search(text) or reward_matches({"name": text}, term)
-            for term in terms
+        if mid not in methods:
+            continue
+        text = normalize_search(text)
+        if any(value in text for value in quoted):
+            explicit.add(mid)
+            hits.add(mid)
+        appearance = any(
+            term in needle for term in ("外觀", "點裝")
+        ) and APPEARANCE.search(text)
+        if appearance or any(
+            term in text or reward_matches({"name": text}, term) for term in terms
         ):
             hits.add(mid)
-    return [methods[mid] for mid in hits]
+    return [{**methods[mid], "explicit_name_hit": mid in explicit} for mid in hits]
 
 
 def retrieve(
@@ -217,22 +253,22 @@ def retrieve(
         for row in vectors
         if row["method_id"] in allowed and math.isfinite(row["distance"])
     ]
-    distances = {r["method_id"]: r["distance"] for r in vectors}
-    names = [
-        {**r, "distance": distances.get(r["method_id"], 0)}
-        for r in keyword_methods(connection, question, allowed)
-    ]
-    ordered = order_candidates(names) + order_candidates(vectors)
+    names = order_keywords(keyword_methods(connection, question, allowed))
+    ordered = names + order_candidates(vectors)
     seen, selected = set(), []
     for row in ordered:
         if row["method_id"] not in seen:
             selected.append(row)
             seen.add(row["method_id"])
-    selected = selected[:limit]
+    is_category = category_question(question)
+    selected = selected[
+        : max(5, len({r["method_id"] for r in names})) if is_category else limit
+    ]
     return {
         "results": selected,
         "not_found": not selected,
         "name_hit": bool(names),
+        "category_query": is_category,
         "top1_distance": vectors[0]["distance"] if vectors else None,
         "name_results": names,
         "ranking": vectors,

@@ -252,7 +252,9 @@ class MethodRetriever(BaseRetriever):
                     else {}
                 ),
             )
-            methods = [r for r in found["results"] if r.get("method_id")][:5]
+            methods = [r for r in found["results"] if r.get("method_id")]
+            if self.site_options is None or not found.get("category_query"):
+                methods = methods[:5]
             contexts = evidence(connection, methods=methods)
         return [
             Document(
@@ -365,6 +367,11 @@ class PlayerQA:
                 "invalid_block_ids": invalid,
                 "invalid_fact_count": invalid_fact_count,
                 "context_truncated": truncated,
+                "provided_methods": [
+                    {"activity_id": c["activity_id"], "method_id": c["method_id"]}
+                    for c in contexts
+                    if c["blocks"]
+                ],
                 "provided_block_ids": list(allowed),
                 "prompt_version": "qa-v1",
             },

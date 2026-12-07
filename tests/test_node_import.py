@@ -50,15 +50,30 @@ def test_all_prepared_rows_and_report_match_pre_refactor_hash(frozen_backup):
             return {"$dict": pairs}
         return value
 
-    output = json.dumps(
-        canonical(prepare(frozen_backup)),
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
+    def digest(value):
+        output = json.dumps(
+            canonical(value),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        return hashlib.sha256(output.encode("utf-8")).hexdigest()
+
+    prepared = prepare(frozen_backup)
+    assert digest(prepared) == (
+        "41a9e8cdfb1dd183e28d4e9bef7e073d0ca9a9ae07911004fa858fdc593ac01b"
     )
+    # Issue 42 E changes only these two cached types in the frozen import.
+    changed = []
+    for reward in prepared[0]["rewards"].values():
+        if reward["name"] in {"園藝師露希妲機器人交換券", "深淵傭兵機器人交換券"}:
+            assert reward["search_context"]["type"] == "外觀與收藏"
+            reward["search_context"]["type"] = "其他"
+            changed.append(reward["name"])
+    assert sorted(changed) == ["園藝師露希妲機器人交換券", "深淵傭兵機器人交換券"]
     # Captured from d4a6cb1 before extracting the row builder, including HTML bytes.
-    assert hashlib.sha256(output.encode("utf-8")).hexdigest() == (
+    assert digest(prepared) == (
         "d5f034ca2a70b1810c1360b2f329ee360f5ffea1b955fb5078d6f6af89c615ac"
     )
 
