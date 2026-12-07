@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+import pytest
 import sqlalchemy as sa
 from bs4 import BeautifulSoup
 from test_player_qa import answer
@@ -31,7 +32,10 @@ def completed(web, text="一般問題"):
     return url, row
 
 
-def test_category_list_is_collapsed_capped_escaped_and_old_answer_omits_list(web):
+@pytest.mark.parametrize("category", ["外觀", "椅子"])
+def test_category_list_is_collapsed_capped_escaped_and_old_answer_omits_list(
+    web, category
+):
     web.conn.execute(
         m.original_blocks.update()
         .where(m.original_blocks.c.id == web.block)
@@ -40,13 +44,15 @@ def test_category_list_is_collapsed_capped_escaped_and_old_answer_omits_list(web
             + "\n".join(f"任務{i} | 椅子<img>{i}" for i in range(35))
         )
     )
-    url, row = completed(web, "外觀獎勵？")
+    url, row = completed(web, f"{category}獎勵？")
     page = web.client.get(url)
     soup = BeautifulSoup(page.text, "html.parser")
     disclosure = soup.select_one("details.qa-table-results")
     assert disclosure and not disclosure.has_attr("open")
     assert "不經模型，共" in disclosure.summary.get_text()
-    assert "可能包含非外觀項目；圖片中的獎勵不會列出" in disclosure.get_text()
+    assert f"可能包含非{category}項目；圖片中的獎勵不會列出" in disclosure.get_text()
+    if category == "椅子":
+        assert "非外觀項目" not in disclosure.get_text()
     assert not disclosure.select("img")
     for card in disclosure.select(".qa-answer-card"):
         assert len(card.select(".qa-table-rows li")) == 30
