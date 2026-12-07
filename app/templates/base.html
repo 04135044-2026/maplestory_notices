@@ -14,6 +14,9 @@
       .qa-steps { list-style: none; padding: 0; }
       .qa-steps li { display: flex; align-items: center; gap: .6rem; padding: .4rem 0; color: #576b62; }
       .qa-steps [aria-current="step"] { color: #174e3c; font-weight: bold; }
+      .qa-steps .is-complete { color: #174e3c; }
+      .qa-steps .is-complete > .qa-spinner { border: 0; }
+      .qa-progress-live { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
       .qa-spinner { width: 1rem; height: 1rem; flex-shrink: 0; border: 2px solid #baccc3; border-radius: 50%; }
       [aria-current="step"] > .qa-spinner { border-top-color: #174e3c; animation: qa-spin 1s linear infinite; }
       @keyframes qa-spin { to { transform: rotate(360deg); } }

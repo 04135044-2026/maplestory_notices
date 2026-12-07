@@ -5,7 +5,16 @@
 <p>搜尋範圍：{{ '全部活動（進行中、仍可領獎優先）' if question.include_all else '進行中、仍可領獎' }}</p>
 {% if question.activity_id %}<p><a href="/activities/{{ question.activity_id }}">目前活動與同一篇公告的其他活動</a>（目前活動一律納入）</p>{% endif %}
 {% if question.answer and question.answer.context_truncated %}<p role="status">部分活動原文因長度未提供</p>{% endif %}
-{% if question.status in ['pending', 'running'] %}<section id="qa-progress" data-status-url="/qa/{{ question.id }}/status" aria-label="回答進度"><p data-queue>✓ 已排入（前面還有 {{ qa_progress.queue_position }} 題）</p><ol class="qa-steps"><li data-step="queued"{% if question.step == 'queued' %} aria-current="step"{% endif %}><span class="qa-spinner" aria-hidden="true"></span>排隊中</li><li data-step="searching"{% if question.step == 'searching' %} aria-current="step"{% endif %}><span class="qa-spinner" aria-hidden="true"></span>搜尋官方公告中…</li><li data-step="thinking"{% if question.step == 'thinking' %} aria-current="step"{% endif %}><span class="qa-spinner" aria-hidden="true"></span>思考中（通常約 10～30 秒）</li></ol><p data-progress-live aria-live="polite" aria-atomic="true">{{ {'queued':'等待中，將依序回答。','searching':'搜尋官方公告中…','thinking':'思考中（通常約 10～30 秒）'}[question.step] }}</p><noscript><p>JavaScript 已停用，頁面每 2 秒重新整理以更新進度。</p></noscript></section>
+{% if question.status in ['pending', 'running'] %}
+{% set steps = [('queued', '排隊中', '已排入'), ('searching', '搜尋官方公告中…', '已搜尋官方公告'), ('thinking', '思考中（通常約 10～30 秒）', '')] %}
+{% set current = ['queued', 'searching', 'thinking'].index(question.step) %}
+<section id="qa-progress" data-status-url="/qa/{{ question.id }}/status" aria-label="回答進度">
+<ol class="qa-steps">{% for step, active_label, completed_label in steps %}
+{% set completed = loop.index0 < current %}
+<li data-step="{{ step }}"{% if completed %} class="is-complete"{% endif %}{% if step == question.step %} aria-current="step"{% endif %}><span class="qa-spinner" data-step-icon aria-hidden="true">{{ '✓' if completed else '' }}</span><span data-step-label>{{ completed_label if completed else active_label }}{% if step == 'queued' %}（前面還有 {{ qa_progress.queue_position }} 題）{% endif %}</span></li>
+{% endfor %}</ol>
+<p class="qa-progress-live" data-progress-live aria-live="polite" aria-atomic="true">{{ {'queued':'等待中，將依序回答。','searching':'搜尋官方公告中…','thinking':'思考中（通常約 10～30 秒）'}[question.step] }}</p>
+<noscript><p>JavaScript 已停用，頁面每 2 秒重新整理以更新進度。</p></noscript></section>
 {% elif question.status == 'failed' %}<p role="alert">回答失敗：{{ question.error_message or '暫時無法回答，請重試。' }}</p><form method="post" action="/qa/{{ question.id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form><p>重試會建立新的一題並計入每日題數。</p>
 {% elif question.status == 'done' %}
 {% if question.refused %}<p>官方公告中找不到答案。可能相關的活動：</p><ol>{% for candidate in question.candidates %}<li><a href="/activities/{{ candidate.activity_id }}">{{ candidate.title }}</a></li>{% else %}<li>沒有找到相關活動。</li>{% endfor %}</ol>

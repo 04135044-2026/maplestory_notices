@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 import sqlalchemy as sa
 from alembic import command
 from bs4 import BeautifulSoup
@@ -11,6 +12,37 @@ from test_site_qa import web as web
 from test_summary_apply import summary_db as summary_db
 
 from app import models as m
+
+
+@pytest.mark.parametrize(
+    "step,completed", [("queued", 0), ("searching", 1), ("thinking", 2)]
+)
+def test_initial_waiting_steps_use_completed_labels_without_duplicate_queue(
+    web, step, completed
+):
+    url = post(web).headers["location"]
+    web.conn.execute(
+        m.qa_questions.update()
+        .where(m.qa_questions.c.id == url.rsplit("/", 1)[-1])
+        .values(status="pending" if step == "queued" else "running", step=step)
+    )
+    root = BeautifulSoup(web.client.get(url).text, "html.parser").select_one(
+        "#qa-progress"
+    )
+    rows = root.select("[data-step]")
+    assert len(rows) == 3 and len(root.select(".is-complete")) == completed
+    assert root.select_one("[aria-current=step]")["data-step"] == step
+    assert [r.select_one("[data-step-icon]").get_text() for r in rows] == [
+        "✓"
+    ] * completed + [""] * (3 - completed)
+    labels = [r.select_one("[data-step-label]").get_text() for r in rows]
+    assert labels[0] == ("已排入" if completed else "排隊中") + "（前面還有 0 題）"
+    assert labels[1] == ("已搜尋官方公告" if completed == 2 else "搜尋官方公告中…")
+    assert sum("前面還有" in label for label in labels) == 1
+    assert not root.select("[data-queue]")
+    live = root.select_one("[aria-live=polite]")
+    assert "qa-progress-live" in live["class"]
+    assert not live.has_attr("hidden") and not live.has_attr("aria-hidden")
 
 
 def test_status_api_queue_order_minimal_payload_and_noscript(web):

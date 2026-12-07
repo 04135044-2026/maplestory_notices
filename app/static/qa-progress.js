@@ -8,6 +8,8 @@
     searching: "搜尋官方公告中…",
     thinking: "思考中（通常約 10～30 秒）",
   };
+  const order = Object.keys(labels);
+  const completedLabels = {queued: "已排入", searching: "已搜尋官方公告"};
   let stopped = false;
   const live = root.querySelector("[data-progress-live]");
   function announce(text) {
@@ -34,8 +36,12 @@
       if (!Object.hasOwn(labels, state.step) || !Number.isInteger(state.queue_position) || state.queue_position < 0) {
         throw new Error("Invalid status");
       }
-      root.querySelector("[data-queue]").textContent = `✓ 已排入（前面還有 ${state.queue_position} 題）`;
       for (const node of root.querySelectorAll("[data-step]")) {
+        const completed = order.indexOf(node.dataset.step) < order.indexOf(state.step);
+        node.classList.toggle("is-complete", completed);
+        node.querySelector("[data-step-icon]").textContent = completed ? "✓" : "";
+        const label = completed ? completedLabels[node.dataset.step] : labels[node.dataset.step];
+        node.querySelector("[data-step-label]").textContent = label + (node.dataset.step === "queued" ? `（前面還有 ${state.queue_position} 題）` : "");
         if (node.dataset.step === state.step) node.setAttribute("aria-current", "step");
         else node.removeAttribute("aria-current");
       }
