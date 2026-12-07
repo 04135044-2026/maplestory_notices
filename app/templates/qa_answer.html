@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "qa_cards.html" import cards %}
 {% block title %}問答結果 · 新楓之谷公告懶人包{% endblock %}
 {% block extra_head %}{% if question.status in ['pending', 'running'] %}<noscript><meta http-equiv="refresh" content="2"></noscript><script src="/qa/progress.js" defer></script>{% endif %}{% endblock %}
 {% block content %}<section class="qa-page"><p><a href="/qa">← 返回問答</a></p><h1>{{ question.question }}</h1><p>依 {{ question.now|taipei_time }} 的資料{% if question.status not in ['pending', 'running'] %} · {{ qa_labels[question.status] }}{% endif %}</p>
@@ -17,9 +18,24 @@
 <noscript><p>JavaScript 已停用，頁面每 2 秒重新整理以更新進度。</p></noscript></section>
 {% elif question.status == 'failed' %}<p role="alert">回答失敗：{{ question.error_message or '暫時無法回答，請重試。' }}</p><form method="post" action="/qa/{{ question.id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form><p>重試會建立新的一題並計入每日題數。</p>
 {% elif question.status == 'done' %}
+{% if view.fact_sections is defined %}
+<section class="qa-answer-notices" aria-label="回答提示">
+{% if question.refused %}<p>官方公告中找不到答案。可能相關的活動：</p><ol>{% for candidate in question.candidates %}<li><a href="/activities/{{ candidate.activity_id }}">{{ candidate.title }}</a></li>{% else %}<li>沒有找到相關活動。</li>{% endfor %}</ol>{% endif %}
+{% if question.incomplete %}<p role="status">ⓘ 資料可能不完整：{{ question.reason or '請核對官方原文。' }}</p>{% endif %}
+{% if view.invalid_fact_count %}<p role="status">已略過 {{ view.invalid_fact_count }} 條無法驗證引用的事實。</p>{% endif %}
+{% if question.refused and not question.include_all %}<p>想找已結束或尚未開始的活動？</p><form method="post" action="/qa/{{ question.id }}/expand"><input type="hidden" name="action" value="expand"><button>勾選「也找其他活動」再問一次</button></form><p>建立新的一題，搜尋全部活動，計入每日題數。</p>{% endif %}
+</section>
+{% if not question.refused %}<div class="qa-fact-sections">{{ cards(view.fact_sections) }}</div>{% endif %}
+{% if view.table_rows_available %}<details class="qa-table-results"><summary>公告表格中符合「{{ view.table_category }}」的獎勵（不經模型，共 {{ view.table_activity_count }} 個活動）</summary>
+<p>以下直接取自公告表格，依關鍵字比對，可能包含非外觀項目；圖片中的獎勵不會列出</p>
+{% if view.table_activity_count %}{{ cards(view.table_sections, table=true) }}{% else %}<p>公告表格中沒有符合的列。</p>{% endif %}
+</details>{% endif %}
+{% else %}
+{# Existing processes keep their original answer view until the approved restart. #}
 {% if question.refused %}<p>官方公告中找不到答案。可能相關的活動：</p><ol>{% for candidate in question.candidates %}<li><a href="/activities/{{ candidate.activity_id }}">{{ candidate.title }}</a></li>{% else %}<li>沒有找到相關活動。</li>{% endfor %}</ol>
 {% else %}<ul class="qa-facts">{% for fact in view.facts %}<li><p>{{ fact.text }}</p>{% for source in fact.sources %}<details class="qa-citation"><summary>來源：<a href="/activities/{{ source.activity_id }}{% if source.method_id %}#{{ source.method_id }}{% endif %}">{{ source.activity_title }}{% if source.method_title %} › {{ source.method_title }}{% endif %} ↗</a> · 官方原文</summary><p class="qa-original">{{ source.text }}</p></details>{% endfor %}</li>{% endfor %}</ul>{% endif %}
 {% if question.incomplete %}<p role="status">ⓘ 資料可能不完整：{{ question.reason or '請核對官方原文。' }}</p>{% endif %}
 {% if question.refused and not question.include_all %}<p>想找已結束或尚未開始的活動？</p><form method="post" action="/qa/{{ question.id }}/expand"><input type="hidden" name="action" value="expand"><button>勾選「也找其他活動」再問一次</button></form><p>建立新的一題，搜尋全部活動，計入每日題數。</p>{% endif %}
 {% if view.invalid_fact_count %}<p role="status">已略過 {{ view.invalid_fact_count }} 條無法驗證引用的事實。</p>{% endif %}
+{% endif %}
 {% endif %}<form method="post" action="/qa/{{ question.id }}/delete"><input type="hidden" name="action" value="delete"><button>刪除這個問題</button></form></section>{% endblock %}

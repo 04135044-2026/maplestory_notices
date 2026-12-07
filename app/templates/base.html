@@ -11,6 +11,18 @@
       .qa-recent { padding: .7rem 0; border-bottom: 1px solid #d3dfd6; }
       .qa-original { white-space: pre-wrap; overflow-wrap: anywhere; }
       .qa-citation { margin: .5rem 0; }
+      .qa-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+      .qa-card-section { margin: 1.25rem 0; min-width: 0; }
+      .qa-answer-card { min-width: 0; }
+      .qa-card-meta { display: flex; flex-wrap: wrap; gap: .5rem; }
+      .qa-card-title { font-size: 1.15rem; margin: .5rem 0; }
+      .qa-card-title a { color: #165d40; }
+      .qa-card-grid .qa-facts, .qa-table-rows { padding-left: 1.25rem; }
+      .qa-table-rows li { margin: .5rem 0; }
+      .qa-table-header { color: #526759; font-weight: 600; }
+      .qa-table-results { margin: 1.25rem 0; min-width: 0; }
+      .qa-table-results > summary { cursor: pointer; padding: .5rem 0; font-weight: 600; }
+      @media (max-width: 700px) { .qa-card-grid { grid-template-columns: minmax(0, 1fr); } }
       .qa-steps { list-style: none; padding: 0; }
       .qa-steps li { display: flex; align-items: center; gap: .6rem; padding: .4rem 0; color: #576b62; }
       .qa-steps [aria-current="step"] { color: #174e3c; font-weight: bold; }
