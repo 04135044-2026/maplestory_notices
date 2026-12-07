@@ -330,6 +330,9 @@ def test_home_filter_uses_current_classification_without_updating_cache(web):
 def test_real_retriever_to_model_keeps_category_methods_and_respects_json_budget(
     monkeypatch, category, chars, count, truncated
 ):
+    from app import qa_answer_cards
+
+    monkeypatch.setattr(qa_answer_cards, "official_table_rows", lambda *a: [])
     rows = [{"activity_id": "a", "method_id": f"m{i}"} for i in range(8)]
     monkeypatch.setattr(
         player_qa,

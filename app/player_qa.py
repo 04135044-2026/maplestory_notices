@@ -305,6 +305,14 @@ class PlayerQA:
             from app.site_retrieval import limit_contexts
 
             contexts, truncated = limit_contexts(contexts, question, self.now)
+        saved_rows = None
+        if getattr(self.retriever, "site_options", None) is not None:
+            from app.qa_answer_cards import official_table_rows
+            from app.site_retrieval import category_question
+
+            if category_question(question):
+                with self.engine.connect() as connection:
+                    saved_rows = official_table_rows(connection, question, contexts)
         allowed = {}
         for context in contexts:
             for block in context["blocks"]:
@@ -355,6 +363,7 @@ class PlayerQA:
         )
         return {
             "facts": [] if refused else facts,
+            **({"table_rows": saved_rows} if saved_rows is not None else {}),
             "citations": [c for c in citations if c["block_id"] in provided],
             "incomplete": answer.incomplete or refused or bool(invalid),
             "refused": refused,

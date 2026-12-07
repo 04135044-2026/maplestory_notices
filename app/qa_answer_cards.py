@@ -1,0 +1,162 @@
+"""Saved official rows and activity cards, independent of model generation."""
+
+import sqlalchemy as sa
+
+from app import models as m
+from app.search_terms import APPEARANCE, REWARD_TYPES, normalize_search
+from app.site_retrieval import ACTIVE_STATES, catalog, category_question
+
+TABLE_CARD_ROW_LIMIT = 30
+
+
+def category_terms(question):
+    needle = normalize_search(question)
+    if "外觀" in needle or "點裝" in needle:
+        return APPEARANCE.pattern.split("|")
+    return [
+        term
+        for term in (*APPEARANCE.pattern.split("|"), *REWARD_TYPES[:-1])
+        if normalize_search(term) in needle
+    ]
+
+
+def official_table_rows(connection, question, contexts):
+    """Only use own/shared links and complete blocks actually in the human JSON."""
+    if not category_question(question):
+        return []
+    terms = [normalize_search(term) for term in category_terms(question)]
+    block_ids = {b["id"] for context in contexts for b in context["blocks"]}
+    if not block_ids:
+        return []
+    links, blocks, versions, activities = (
+        m.method_blocks,
+        m.activity_blocks,
+        m.activity_versions,
+        m.activities,
+    )
+    query = (
+        sa.select(links.c.activity_id, links.c.method_id, blocks.c.block_id)
+        .select_from(
+            links.join(
+                blocks,
+                sa.and_(
+                    links.c.activity_id == blocks.c.activity_id,
+                    links.c.activity_version_id == blocks.c.activity_version_id,
+                    links.c.snapshot_id == blocks.c.snapshot_id,
+                    links.c.source_id == blocks.c.source_id,
+                ),
+            )
+            .join(versions, links.c.activity_version_id == versions.c.id)
+            .join(
+                activities,
+                sa.and_(
+                    links.c.activity_id == activities.c.id,
+                    activities.c.snapshot_id == versions.c.snapshot_id,
+                    activities.c.source_fingerprint == versions.c.source_fingerprint,
+                    activities.c.result_fingerprint == versions.c.result_fingerprint,
+                ),
+            )
+        )
+        .where(
+            links.c.role.in_(["own", "shared"]),
+            activities.c.needs_reanalysis.is_(False),
+            blocks.c.block_id.in_(block_ids),
+        )
+        .order_by(links.c.method_id, blocks.c.block_id)
+    )
+    owners = {}
+    for aid, mid, bid in connection.execute(query):
+        owners.setdefault((aid, bid), []).append(mid)
+    rows, seen = [], set()
+    for context in contexts:
+        aid, mid = context["activity_id"], context.get("method_id")
+        for block in context["blocks"]:
+            methods = owners.get((aid, block["id"]), [])
+            methods = [
+                candidate for candidate in methods if mid is None or candidate == mid
+            ]
+            if not methods:
+                continue
+            lines = block["text"].splitlines()
+            header = lines[0].strip() if lines and "|" in lines[0] else None
+            for index, line in enumerate(lines):
+                key = (aid, block["id"], index)
+                if key in seen or (index == 0 and header):
+                    continue
+                if any(term in normalize_search(line) for term in terms):
+                    seen.add(key)
+                    rows.append(
+                        {
+                            "activity_id": aid,
+                            "method_id": methods[0],
+                            "block_id": block["id"],
+                            "row_index": index,
+                            "text": line.strip(),
+                            "header": header,
+                        }
+                    )
+    return rows
+
+
+def sections(cards):
+    ordered = sorted(cards, key=lambda c: c["activity_id"] or "")
+    ordered.sort(key=lambda c: c["published_date"], reverse=True)
+    return [
+        {
+            "title": title,
+            "cards": [c for c in ordered if (c["state"] in ACTIVE_STATES) == active],
+        }
+        for title, active in [("可以取得", True), ("已結束／尚未開始", False)]
+        if any((c["state"] in ACTIVE_STATES) == active for c in ordered)
+    ]
+
+
+def activity_cards(connection, facts, table_rows, now):
+    ids = {source["activity_id"] for fact in facts for source in fact["sources"]}
+    ids.update(row["activity_id"] for row in table_rows)
+    activities = catalog(connection, now)[0] if ids else {}
+
+    def card(aid, title=None):
+        return {
+            **activities.get(
+                aid,
+                {
+                    "activity_id": aid,
+                    "activity_title": title or "官方活動",
+                    "state": "時間待確認",
+                    "participation_text": "公告未載明",
+                    "published_date": "",
+                    "expiring_soon": False,
+                },
+            ),
+            "facts": [],
+            "sources": [],
+            "rows": [],
+            "headers": [],
+        }
+
+    fact_cards = {}
+    for fact in facts:
+        first = next(iter(fact["sources"]), {})
+        aid = first.get("activity_id")
+        target = fact_cards.setdefault(aid, card(aid, first.get("activity_title")))
+        target["facts"].append(fact)
+        for source in fact["sources"]:
+            if source not in target["sources"]:
+                target["sources"].append(source)
+    table_cards = {}
+    for row in table_rows:
+        aid = row["activity_id"]
+        target = table_cards.setdefault(aid, card(aid))
+        target["rows"].append(row)
+    for target in table_cards.values():
+        target["remaining_rows"] = max(0, len(target["rows"]) - TABLE_CARD_ROW_LIMIT)
+        target["rows"] = target["rows"][:TABLE_CARD_ROW_LIMIT]
+        target["headers"] = list(
+            dict.fromkeys(row["header"] for row in target["rows"] if row.get("header"))
+        )
+    return {
+        "fact_sections": sections(fact_cards.values()),
+        "table_sections": sections(table_cards.values()),
+        "table_activity_count": len(table_cards),
+    }

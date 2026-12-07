@@ -218,6 +218,11 @@ class QAWorker:
                             completed_at=self.clock(),
                             answer={
                                 "facts": result["facts"],
+                                **(
+                                    {"table_rows": result["table_rows"]}
+                                    if "table_rows" in result
+                                    else {}
+                                ),
                                 "context_truncated": trace.get(
                                     "context_truncated", False
                                 ),
