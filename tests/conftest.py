@@ -2,9 +2,12 @@ import socket
 
 import pytest
 from sqlalchemy import text
+from subprocess_guard.database_guard import install
 
 from app.config import Settings, postgres_url
 from app.db import create_database
+
+install()
 
 
 @pytest.fixture(autouse=True)

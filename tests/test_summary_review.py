@@ -26,11 +26,20 @@ from app.summary_sources import load_contexts, select_methods
 
 
 def test_generate_cli_selects_repeated_methods_and_identity(tmp_path, monkeypatch):
-    from app import config, db, qa_models, summary_sources
+    from app import config, db, model_call_import, qa_models, summary_sources
 
     contexts = inputs(3)
     model = FakeChat(outputs=[output(), output()], calls=[])
     modes = []
+    imports = []
+
+    def import_generated(directory, purpose):
+        assert (directory / "methods.jsonl").exists()
+        imports.append((directory, purpose))
+
+    # auto_import binds its own Settings/create_database aliases at import time.
+    # This CLI scope test must not fall through to that separate persistence path.
+    monkeypatch.setattr(model_call_import, "auto_import", import_generated)
 
     @contextmanager
     def begin():
@@ -87,6 +96,7 @@ def test_generate_cli_selects_repeated_methods_and_identity(tmp_path, monkeypatc
         )
     assert not (tmp_path / "invalid").exists()
     assert len(model.calls) == 2
+    assert imports == [(path, "摘要產生")] * 2
 
 
 @pytest.mark.parametrize("include,exclude", [(["missing"], []), ([], ["foreign"])])

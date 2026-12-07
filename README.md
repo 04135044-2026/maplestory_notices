@@ -239,6 +239,8 @@ uv run ruff format --check .
 
 資料庫測試只允許 `maple_test`，不會借用 `maple_py` 或 `maple_native`；遷移測試使用隨機 `py_test_…` schema 保存 Alembic 版本紀錄，交易結束時回滾清除，保留共用擴充與既有資料表。環境變數與 `.env` 都未設定 `MAPLE_TEST_DATABASE_URL` 時，資料庫測試會略過；未配置測試資料庫時，將 `.env` 的對應欄位留空即可。FastAPI、Uvicorn 與 Alembic 使用同一日誌格式，未處理的請求例外保留原始堆疊，HTTP 回應只提供通用訊息。
 
+pytest 在收集測試前覆寫正式與 Node 資料庫環境變數，並在 SQLAlchemy 連線池及 psycopg 同步／非同步入口拒絕非 `maple_test` 連線。Python 子程序透過 `sitecustomize` 繼承相同防護；即使提供自訂環境也會保留防護，禁止停用啟動防護的旗標。測試 CLI 時須一併替換後處理的持久化路徑，例如摘要產生後的 `auto_import`，不能只替換讀取來源或模型。
+
 ### 匯入 Node 備份
 
 匯入工具是純 Python，不需要 Node、Ollama 或生成模型。它接受網站匯出的 `maplestory-notices-backup`／version 1 JSON，先驗證檔名、base64、SHA-256 與快照引用，再於同一交易匯入。活動、獎勵取得方法和引用 ID 保持相容；相同檔案重複匯入不會產生重複資料。`maple_py` 是開發資料庫，請先確認 `.env` 的 `MAPLE_PY_DATABASE_URL`。
