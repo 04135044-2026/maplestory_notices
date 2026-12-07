@@ -241,6 +241,10 @@ uv run ruff format --check .
 
 pytest 在收集測試前覆寫正式與 Node 資料庫環境變數，並在 SQLAlchemy 連線池及 psycopg 同步／非同步入口拒絕非 `maple_test` 連線。Python 子程序透過 `sitecustomize` 繼承相同防護；即使提供自訂環境也會保留防護，禁止停用啟動防護的旗標。測試 CLI 時須一併替換後處理的持久化路徑，例如摘要產生後的 `auto_import`，不能只替換讀取來源或模型。
 
+工單 45 的一次性清理工具為 `uv run python -m maintenance.cleanup_issue45_fake_calls`（預設唯讀試算）；經維護者同意才加 `--apply`。工具只接受工單固定的兩個完整 run_id 與 `provider='fake'`，要求正好四筆 m0／m2；先在 `.scratch/python-rewrite/45/fake-model-calls-backup.json` 保存並讀回全部欄位，再於單一交易刪除，核對其餘模型呼叫及其他資料表相同才提交。執行狀態／備份不可覆寫，中斷後須先檢查實際資料與 `cleanup-state.json`，不要直接重跑。工具不遷移、不重啟網站。
+
+2026-12-07 經核准的清理已完成：刪除四筆測試假資料，`model_calls` 129 → 125，剩餘資料與其他 35 張表內容不變，正式 `provider='fake'` 為 0；備份與核對結果留在上述本機目錄，不提交資料。這次操作已完成，不應再次執行 `--apply`。
+
 ### 匯入 Node 備份
 
 匯入工具是純 Python，不需要 Node、Ollama 或生成模型。它接受網站匯出的 `maplestory-notices-backup`／version 1 JSON，先驗證檔名、base64、SHA-256 與快照引用，再於同一交易匯入。活動、獎勵取得方法和引用 ID 保持相容；相同檔案重複匯入不會產生重複資料。`maple_py` 是開發資料庫，請先確認 `.env` 的 `MAPLE_PY_DATABASE_URL`。
