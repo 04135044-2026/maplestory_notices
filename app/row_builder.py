@@ -153,6 +153,8 @@ def build_rows(
             "qa_daily_usage",
             "notice_alerts",
             "notice_alert_state",
+            "search_aliases",
+            "search_category_terms",
         }
     }
     rejected = []

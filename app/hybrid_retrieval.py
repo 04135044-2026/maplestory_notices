@@ -4,6 +4,7 @@ import math
 
 from app.retrieval import rank
 from app.search import search_catalog
+from app.term_store import load_terms
 
 
 def merge_results(names, vectors, threshold=None, limit=12):
@@ -48,21 +49,31 @@ def hybrid_search(
     threshold=None,
     site_options=None,
 ):
+    terms = load_terms(connection)
+    retrieval_query = terms.expand_query(question)
     if site_options is not None:
         from app.site_retrieval import retrieve
 
         vectors = rank(
             connection,
-            embeddings.embed_query(question),
+            embeddings.embed_query(retrieval_query),
             model_name,
             revision,
             composition,
         )
-        return retrieve(connection, question, vectors, now=now, **site_options)
-    names = search_catalog(connection, question, now=now)
+        return retrieve(
+            connection, question, vectors, now=now, terms=terms, **site_options
+        )
+    names = search_catalog(
+        connection, question, now=now, terms=terms, retrieval_aliases=True
+    )
     names = [{k: row[k] for k in ("activity_id", "method_id")} for row in names]
     vectors = rank(
-        connection, embeddings.embed_query(question), model_name, revision, composition
+        connection,
+        embeddings.embed_query(retrieval_query),
+        model_name,
+        revision,
+        composition,
     )
     return {
         **merge_results(names, vectors, threshold),

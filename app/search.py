@@ -17,13 +17,15 @@ from app.periods import (
 from app.search_terms import (
     REWARD_TYPES,
     STATUSES,
-    normalize_search,
+    contains_terms,
+    normalize_name,
     reward_matches,
     trim_query,
 )
 from app.search_terms import (
     reward_type as classify_reward,
 )
+from app.term_store import load_terms
 from app.watch import current_targets, saved_watches, watch_key, watch_view
 
 
@@ -38,6 +40,8 @@ def search_catalog(
     watched=False,
     include_watches=True,
     supplement_notice=True,
+    terms=None,
+    retrieval_aliases=False,
 ):
     """Return matching activities, methods and verified rewards; execute SELECTs only.
 
@@ -57,7 +61,7 @@ def search_catalog(
     watched = watched and include_watches
     status = status if status in STATUSES else ""
     reward_type = reward_type if reward_type in REWARD_TYPES else ""
-    needle = normalize_search(query)
+    needle = normalize_name(query)
     current = (
         m.activities.join(
             m.activity_versions,
@@ -97,6 +101,14 @@ def search_catalog(
         raise ValueError("Replay the Node backup to restore catalog ordering")
     if not activities:
         return []
+    terms = terms if terms is not None else load_terms(connection)
+    aliases = terms.matched_aliases(query) if retrieval_aliases else []
+
+    def alias_match(value):
+        return any(
+            contains_terms(value, r["also_find"], r["exclude_terms"]) for r in aliases
+        )
+
     announcements = {}
     if supplement_notice:
         for activity in activities:
@@ -121,7 +133,7 @@ def search_catalog(
             **row,
             "search_context": {
                 **row["search_context"],
-                "type": classify_reward(row["name"], row["category"]),
+                "type": classify_reward(row["name"], row["category"], terms=terms),
             },
         }
         rewards[(row["activity_version_id"], row["method_id"])].append(row)
@@ -218,7 +230,9 @@ def search_catalog(
                     if (row := entry(activity, method))["state"] == status
                 )
             continue
-        activity_matches = needle in normalize_search(activity["title"])
+        activity_matches = needle in normalize_name(activity["title"]) or alias_match(
+            activity["title"]
+        )
         if not reward_type and activity_matches:
             candidate = entry(activity)
             if not status or candidate["state"] == status:
@@ -231,7 +245,8 @@ def search_catalog(
             matches = [
                 r
                 for r in rewards[(activity["version_id"], mid)]
-                if reward_matches(r, query)
+                if reward_matches(r, query, terms=terms)
+                or any(reward_matches(r, a["term"], terms=terms) for a in aliases)
             ]
             if query and matches:
                 reward_activities.add(activity["id"])
@@ -242,7 +257,10 @@ def search_catalog(
                 not reward_type
                 and query
                 and not activity_matches
-                and needle in normalize_search(method["title"])
+                and (
+                    needle in normalize_name(method["title"])
+                    or alias_match(method["title"])
+                )
             ):
                 candidates.append(method_entry)
             for reward in matches:

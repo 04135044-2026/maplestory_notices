@@ -18,6 +18,48 @@ def identifier(name="id", **kwargs):
     return sa.Column(name, sa.Text, **kwargs)
 
 
+search_aliases = sa.Table(
+    "search_aliases",
+    metadata,
+    sa.Column("id", sa.Text, primary_key=True),
+    sa.Column("term", sa.Text, nullable=False),
+    sa.Column("normalized_term", sa.Text, nullable=False, unique=True),
+    sa.Column("also_find", JSONB, nullable=False),
+    sa.Column("exclude_terms", JSONB, nullable=False, server_default="[]"),
+    sa.Column("builtin", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Column("enabled", sa.Boolean, nullable=False, server_default=sa.true()),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("normalized_term <> ''", name="nonempty_alias_term"),
+    sa.CheckConstraint(
+        "jsonb_typeof(also_find) = 'array' AND jsonb_array_length(also_find) > 0",
+        name="nonempty_alias_alternatives",
+    ),
+    sa.CheckConstraint(
+        "jsonb_typeof(exclude_terms) = 'array'", name="alias_exclusions_array"
+    ),
+)
+
+search_category_terms = sa.Table(
+    "search_category_terms",
+    metadata,
+    sa.Column("id", sa.Text, primary_key=True),
+    sa.Column("term", sa.Text, nullable=False),
+    sa.Column("normalized_term", sa.Text, nullable=False, unique=True),
+    sa.Column("category", sa.Text, nullable=False),
+    sa.Column("builtin", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Column("enabled", sa.Boolean, nullable=False, server_default=sa.true()),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("normalized_term <> ''", name="nonempty_category_term"),
+    sa.CheckConstraint(
+        "category IN ('椅子','外觀','點裝','服裝','家具','帽子','勳章','背景',"
+        "'皮膚','髮型','臉型','海報','旗幟','名牌','聊天戒指','機器人','特效','角色選擇畫面')",
+        name="known_term_category",
+    ),
+)
+
+
 notice_alerts = sa.Table(
     "notice_alerts",
     metadata,

@@ -3,28 +3,23 @@
 import sqlalchemy as sa
 
 from app import models as m
-from app.search_terms import APPEARANCE, REWARD_TYPES, normalize_search
+from app.search_terms import SearchTerms, contains_terms
 from app.site_retrieval import ACTIVE_STATES, catalog, category_question
+from app.term_store import load_terms
 
 TABLE_CARD_ROW_LIMIT = 30
 
 
-def category_terms(question):
-    needle = normalize_search(question)
-    if "外觀" in needle or "點裝" in needle:
-        return APPEARANCE.pattern.split("|")
-    return [
-        term
-        for term in (*APPEARANCE.pattern.split("|"), *REWARD_TYPES[:-1])
-        if normalize_search(term) in needle
-    ]
+def category_terms(question, terms=None):
+    return (terms if terms is not None else SearchTerms()).category_words(question)
 
 
-def official_table_rows(connection, question, contexts):
+def official_table_rows(connection, question, contexts, terms=None):
     """Only use own/shared links and complete blocks actually in the human JSON."""
-    if not category_question(question):
+    terms = terms if terms is not None else load_terms(connection)
+    if not category_question(question, terms):
         return []
-    terms = [normalize_search(term) for term in category_terms(question)]
+    words = category_terms(question, terms)
     block_ids = {b["id"] for context in contexts for b in context["blocks"]}
     if not block_ids:
         return []
@@ -83,7 +78,7 @@ def official_table_rows(connection, question, contexts):
                 key = (aid, block["id"], index)
                 if key in seen or (index == 0 and header):
                     continue
-                if any(term in normalize_search(line) for term in terms):
+                if contains_terms(line, words):
                     seen.add(key)
                     rows.append(
                         {

@@ -129,7 +129,8 @@ def test_fake_embeddings_and_adapter_contract(monkeypatch):
     names = []
     queries = []
 
-    def search(connection, question, *, now):
+    def search(connection, question, *, now, terms, retrieval_aliases):
+        assert retrieval_aliases
         queries.append(question)
         return names
 

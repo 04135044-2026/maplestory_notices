@@ -25,6 +25,8 @@ def write_rows(connection, rows):
             "qa_daily_usage",
             "notice_alerts",
             "notice_alert_state",
+            "search_aliases",
+            "search_category_terms",
         )
     ):
         raise ValueError("Source row writes cannot include personal data")

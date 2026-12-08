@@ -595,12 +595,12 @@ def test_html_metadata_does_not_change_api_results_or_select_count(
                     "/api/search", params={"q": query, "status": status, "type": kind}
                 )
                 assert api.json()["results"] == plain
-                assert len(statements) == 4
+                assert len(statements) == 7  # Includes one terminology snapshot.
                 statements.clear()
                 html = client.get(
                     "/", params={"q": query, "status": status, "type": kind}
                 )
-                assert html.status_code == 200 and len(statements) == 6
+                assert html.status_code == 200 and len(statements) == 9
                 assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)

@@ -54,7 +54,7 @@ def test_scope_dedup_name_priority_no_outside_padding(monkeypatch):
     monkeypatch.setattr(
         site,
         "keyword_methods",
-        lambda c, q, allowed: [methods["claim"]] if "claim" in allowed else [],
+        lambda c, q, allowed, terms: [methods["claim"]] if "claim" in allowed else [],
     )
     vectors = list(methods.values())
     default = site.retrieve(None, "q", vectors, now=NOW)

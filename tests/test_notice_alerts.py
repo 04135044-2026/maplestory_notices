@@ -257,6 +257,8 @@ def test_session_gate_contention_does_no_http_and_unlocks_after_exception(core):
 
 
 def test_migration_upgrade_downgrade_preserves_existing_tables(core):
+    # Exercise 0021 independently of subsequent migrations and their seed rows.
+    command.downgrade(core.config, "0021_notice_alerts")
     before = snapshot(core.conn, core.schema)
     old = {
         k: v
@@ -267,7 +269,7 @@ def test_migration_upgrade_downgrade_preserves_existing_tables(core):
     assert not alerts.available(core.conn)
     result, http = core.run()
     assert "0021_notice_alerts" in result["error"] and not http.calls
-    command.upgrade(core.config, "head")
+    command.upgrade(core.config, "0021_notice_alerts")
     assert alerts.available(core.conn)
     after = snapshot(core.conn, core.schema)
     assert {k: after[k] for k in old} == old

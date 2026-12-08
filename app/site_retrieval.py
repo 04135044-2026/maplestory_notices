@@ -9,13 +9,16 @@ import sqlalchemy as sa
 from app import models as m
 from app.search import search_catalog
 from app.search_terms import (
-    ALIASES,
     APPEARANCE,
     REWARD_TYPES,
+    SearchTerms,
+    contains_terms,
+    normalize_name,
     normalize_search,
     reward_matches,
     reward_type,
 )
+from app.term_store import load_terms
 
 ACTIVE_STATES = {"進行中", "仍可領獎"}
 SIMILAR_DISTANCE = 0.02
@@ -52,9 +55,9 @@ def limit_contexts(contexts, question, now):
     return selected, False
 
 
-def catalog(connection, now):
+def catalog(connection, now, terms=None):
     activities = search_catalog(
-        connection, now=now, for_display=True, include_watches=False
+        connection, now=now, for_display=True, include_watches=False, terms=terms
     )
     dates = dict(
         connection.execute(
@@ -82,11 +85,9 @@ def priority(row):
     return 0 if row["state"] in ACTIVE_STATES else 1
 
 
-def category_question(question):
-    needle = normalize_search(question)
-    return any(
-        normalize_search(term) in needle
-        for term in (*APPEARANCE.pattern.split("|"), *REWARD_TYPES[:-1])
+def category_question(question, terms=None):
+    return bool(
+        (terms if terms is not None else SearchTerms()).category_labels(question)
     )
 
 
@@ -130,24 +131,30 @@ def order_candidates(rows):
     return result
 
 
-def keyword_methods(connection, question, methods):
-    needle = normalize_search(question)
+def keyword_methods(connection, question, methods, terms=None):
+    terms = terms if terms is not None else load_terms(connection)
+    needle = normalize_name(terms.expand_query(question))
+    aliases = terms.matched_aliases(question)
     categories = {
         normalize_search(term)
         for term in (*REWARD_TYPES, *APPEARANCE.pattern.split("|"))
     }
 
     def full_name(value):
-        name = normalize_search(value or "")
+        name = normalize_name(value or "")
         return len(name) >= 2 and name not in categories and name in needle
 
     quoted = {
-        normalize_search(value) for value in re.findall(r"「([^「」]+)」", question)
+        normalize_name(value) for value in re.findall(r"「([^「」]+)」", question)
     }
     quoted = {value for value in quoted if len(value) >= 2 and value not in categories}
-    terms = {normalize_search(term) for aliases, _ in ALIASES for term in aliases}
-    terms.update(categories)
-    terms = {term for term in terms if len(term) >= 2 and term in needle}
+    query_terms = (
+        set(terms.aliases)
+        | categories
+        | {normalize_name(r["term"]) for r in terms.categories}
+    )
+    query_terms = {term for term in query_terms if term and term in needle}
+    query_terms.update(normalize_name(s) for s in terms.category_words(question))
     rewards = connection.execute(
         sa.select(m.rewards)
         .join(m.activities, m.rewards.c.activity_id == m.activities.c.id)
@@ -171,19 +178,31 @@ def keyword_methods(connection, question, methods):
         )
     }
     hits = set(explicit)
+    hits.update(
+        mid
+        for mid, row in methods.items()
+        if any(
+            contains_terms(row.get(field) or "", a["also_find"], a["exclude_terms"])
+            for a in aliases
+            for field in ("activity_title", "method_title")
+        )
+    )
     for reward in rewards:
         mid = reward["method_id"]
         if mid not in methods:
             continue
-        name = normalize_search(reward["name"] or "")
-        category = normalize_search(reward_type(reward["name"], reward["category"]))
+        name = normalize_name(reward["name"] or "")
+        category = normalize_name(
+            reward_type(reward["name"], reward["category"], terms=terms)
+        )
         if full_name(name) or (
             name.endswith("交換券") and full_name(name.removesuffix("交換券"))
         ):
             explicit.add(mid)
             hits.add(mid)
         if (len(name) >= 2 and name in needle) or any(
-            reward_matches(reward, term) or term in category for term in terms
+            reward_matches(reward, term, terms=terms) or term in category
+            for term in query_terms
         ):
             hits.add(mid)
     # V2 official reward tables can contain names not normalized into rewards.
@@ -225,24 +244,35 @@ def keyword_methods(connection, question, methods):
     for mid, text in texts:
         if mid not in methods:
             continue
-        text = normalize_search(text)
+        text = normalize_name(text)
         if any(value in text for value in quoted):
             explicit.add(mid)
             hits.add(mid)
-        appearance = any(
-            term in needle for term in ("外觀", "點裝")
-        ) and APPEARANCE.search(text)
+        appearance = any(term in needle for term in ("外觀", "點裝")) and any(
+            contains_terms(text, [s]) for s in terms.category_words("外觀")
+        )
         if appearance or any(
-            term in text or reward_matches({"name": text}, term) for term in terms
+            reward_matches({"name": text}, term, terms=terms) for term in query_terms
         ):
             hits.add(mid)
     return [{**methods[mid], "explicit_name_hit": mid in explicit} for mid in hits]
 
 
 def retrieve(
-    connection, question, vectors, *, now, include_all=False, limit=5, catalog_data=None
+    connection,
+    question,
+    vectors,
+    *,
+    now,
+    include_all=False,
+    limit=5,
+    catalog_data=None,
+    terms=None,
 ):
-    _, methods = catalog_data if catalog_data is not None else catalog(connection, now)
+    terms = terms if terms is not None else load_terms(connection)
+    _, methods = (
+        catalog_data if catalog_data is not None else catalog(connection, now, terms)
+    )
     allowed = {
         mid: row
         for mid, row in methods.items()
@@ -253,14 +283,14 @@ def retrieve(
         for row in vectors
         if row["method_id"] in allowed and math.isfinite(row["distance"])
     ]
-    names = order_keywords(keyword_methods(connection, question, allowed))
+    names = order_keywords(keyword_methods(connection, question, allowed, terms))
     ordered = names + order_candidates(vectors)
     seen, selected = set(), []
     for row in ordered:
         if row["method_id"] not in seen:
             selected.append(row)
             seen.add(row["method_id"])
-    is_category = category_question(question)
+    is_category = category_question(question, terms)
     selected = selected[
         : max(5, len({r["method_id"] for r in names})) if is_category else limit
     ]

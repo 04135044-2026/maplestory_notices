@@ -9,10 +9,11 @@ from sqlalchemy.dialects.postgresql import insert
 from app import models as m
 from app.notice_jobs import write_lock
 from app.periods import TAIPEI
-from app.qa_answer_cards import activity_cards, category_terms
+from app.qa_answer_cards import activity_cards
 from app.qa_keys import protect_payload
 from app.search_terms import normalize_search
 from app.site_retrieval import category_question
+from app.term_store import load_terms
 
 LABELS = {"pending": "等待中", "running": "回答中", "done": "完成", "failed": "失敗"}
 
@@ -220,7 +221,8 @@ def answer_view(connection, row):
                 }
             )
         facts.append({**fact, "sources": sources})
-    is_category = category_question(row["question"])
+    terms = load_terms(connection)
+    is_category = category_question(row["question"], terms)
     return {
         "facts": facts,
         "invalid_fact_count": answer.get("invalid_fact_count", 0),
@@ -233,5 +235,5 @@ def answer_view(connection, row):
         "table_rows_available": is_category and "table_rows" in answer,
         "table_category": "外觀"
         if any(term in normalize_search(row["question"]) for term in ("外觀", "點裝"))
-        else "、".join(category_terms(row["question"])),
+        else "、".join(terms.category_labels(row["question"])),
     }

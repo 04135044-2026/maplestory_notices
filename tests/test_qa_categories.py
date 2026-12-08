@@ -70,7 +70,7 @@ def test_quoted_official_names_use_the_existing_batch_query(
     sa.event.listen(web.conn, "before_cursor_execute", capture)
     try:
         hits = site.keyword_methods(web.conn, question, methods)
-        assert len(statements) == 2
+        assert len(statements) == 5  # Three fixed terminology reads, two batches.
         assert all(sql.lstrip().upper().startswith("SELECT") for sql in statements)
     finally:
         sa.event.remove(web.conn, "before_cursor_execute", capture)
@@ -103,7 +103,7 @@ def test_quoted_name_in_unlinked_official_block_is_not_a_hit(web):
         ("椅子交換券", "椅子", False),
         ("機器人交換券", "機器人", False),
         ("其他交換券", "其他", False),
-        ("紀念物甲交換券(30日)", "紀念物甲", False),
+        ("紀念物甲交換券(30日)", "紀念物甲", True),
         ("交換券甲乙", "甲乙", False),
     ],
 )
@@ -157,7 +157,7 @@ def test_keywords_sort_without_vector_distance_or_missing_vector_zero(monkeypatc
     }
     monkeypatch.setattr(site, "catalog", lambda *a: ({}, methods))
     monkeypatch.setattr(
-        site, "keyword_methods", lambda c, q, allowed: list(allowed.values())
+        site, "keyword_methods", lambda c, q, allowed, terms: list(allowed.values())
     )
     result = site.retrieve(
         None, "q", [methods["old-active"]], now=NOW, include_all=True
@@ -178,7 +178,7 @@ def test_explicit_names_precede_category_hits_but_keep_all_category_methods(
     methods["m7"].update(explicit_name_hit=True, state="仍可領獎")
     monkeypatch.setattr(site, "catalog", lambda *a: ({}, methods))
     monkeypatch.setattr(
-        site, "keyword_methods", lambda c, q, allowed: list(allowed.values())
+        site, "keyword_methods", lambda c, q, allowed, terms: list(allowed.values())
     )
     found = site.retrieve(None, "指定椅子", [], now=NOW, include_all=True)
     assert [r["method_id"] for r in found["results"]] == [
@@ -238,14 +238,14 @@ def test_category_detection_and_all_names_before_vector_padding(
     methods = {f"m{i}": row(f"m{i}") for i in range(9)}
     monkeypatch.setattr(site, "catalog", lambda *a: ({}, methods))
     monkeypatch.setattr(
-        site, "keyword_methods", lambda c, q, allowed: list(allowed.values())[:7]
+        site, "keyword_methods", lambda c, q, allowed, terms: list(allowed.values())[:7]
     )
     result = site.retrieve(None, question, list(methods.values()), now=NOW)
     assert result["category_query"] is unlimited
     assert len(result["results"]) == (7 if unlimited else 5)
     assert len({r["method_id"] for r in result["results"]}) == len(result["results"])
     monkeypatch.setattr(
-        site, "keyword_methods", lambda c, q, allowed: list(allowed.values())[:2]
+        site, "keyword_methods", lambda c, q, allowed, terms: list(allowed.values())[:2]
     )
     assert (
         len(site.retrieve(None, question, list(methods.values()), now=NOW)["results"])

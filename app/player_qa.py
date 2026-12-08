@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict
 from app.error_redaction import redact_error_message
 from app.hybrid_retrieval import hybrid_search
 from app.qa_evidence import evidence
+from app.term_store import load_terms
 
 PROMPT = """你是台灣新楓之谷活動查詢助手。現在時間由輸入明示。
 只使用提供的官方原文回答問題，不用常識補充、不猜測、不假設新公告。
@@ -310,9 +311,12 @@ class PlayerQA:
             from app.qa_answer_cards import official_table_rows
             from app.site_retrieval import category_question
 
-            if category_question(question):
-                with self.engine.connect() as connection:
-                    saved_rows = official_table_rows(connection, question, contexts)
+            with self.engine.connect() as connection:
+                terms = load_terms(connection)
+                if category_question(question, terms):
+                    saved_rows = official_table_rows(
+                        connection, question, contexts, terms
+                    )
         allowed = {}
         for context in contexts:
             for block in context["blocks"]:
