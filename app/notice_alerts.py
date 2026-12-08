@@ -109,7 +109,7 @@ def observe(rows, candidates, baseline, now):
             "attempts": 0,
             "last_error": None,
             "next_attempt_at": None,
-            "is_update": old is not None,
+            "is_update": bool(old and old["last_notified_title"]),
         }
         rows[row["url"]] = row
         changes.append(row)
@@ -217,12 +217,19 @@ def check_once(
                 if not r["next_attempt_at"] or r["next_attempt_at"] <= now
             ]
             prepared = []
-            # Finish all official reads before any sends; a fetch failure sends nothing.
+            detail_errors = {}
             for row in pending:
-                detail = fetch_announcement(row["url"], official_http)
+                times = []
+                try:
+                    detail = fetch_announcement(row["url"], official_http)
+                    times = extract_times(detail["html"])
+                except Exception as error:
+                    safe = redact_error_message(error, secrets)
+                    detail_errors[row["url"]] = safe
+                    logger.warning("Notice alert detail unavailable: %s", safe)
                 payload = {
                     "title": row["current_title"],
-                    "times": extract_times(detail["html"]),
+                    "times": times,
                     "published_date": row["published_date"],
                     "url": row["url"],
                     "is_update": row["is_update"],
@@ -288,7 +295,7 @@ def check_once(
                             .where(m.notice_alerts.c.url == row["url"])
                             .values(
                                 state="sent",
-                                last_error=None,
+                                last_error=detail_errors.get(row["url"]),
                                 next_attempt_at=None,
                                 last_notified_title=row["current_title"],
                                 last_sent_at=clock(),

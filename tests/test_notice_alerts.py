@@ -48,7 +48,10 @@ def core(summary_db):
         if failure:
             responses = [failure]
         for detail in details:
-            responses.extend(bulletin(content=detail))
+            if isinstance(detail, Exception) or hasattr(detail, "status"):
+                responses.append(detail)
+            else:
+                responses.extend(bulletin(content=detail))
         official = FakeHTTP(*responses)
         official.before_request = no_transaction
         result = alerts.check_once(
@@ -122,11 +125,13 @@ def test_empty_first_list_still_initializes_and_later_qualifying_notice_sends(co
     )
 
 
-def test_baseline_title_change_is_an_update_even_if_never_sent(core):
-    core.run([row(1, title="臨時維護")])
+@pytest.mark.parametrize("title", ["臨時維護", "例行維護"])
+def test_baseline_title_change_is_new_when_never_sent(core, title):
+    core.run([row(1, title=title)])
     core.discord.responses.append(reply(b"", 204))
     result, _ = core.run([row(1, title="臨時維護延長")], details=["11:00~延長至15:00"])
-    assert result["sent"] == 1 and result["would_send"][0]["is_update"]
+    assert result["sent"] == 1 and not result["would_send"][0]["is_update"]
+    assert json.loads(core.discord.calls[-1][2]["data"])["content"].startswith("🔧")
 
 
 def test_preview_does_not_initialize_write_or_send_and_shows_exact_message(core):
@@ -207,15 +212,27 @@ def test_official_failure_is_redacted_and_next_check_still_establishes_baseline(
     assert core.run()[0]["baseline"]
 
 
-def test_one_failed_detail_fetch_prevents_all_notifications_this_round(core):
+def test_one_detail_404_still_sends_both_notices_with_safe_fallback(core):
     core.run()
     both = [row(1, title="異常公告"), row(2, title="錯誤修正")]
-    # One detail is provided; the second request fails in the fake transport.
-    result, _ = core.run(both, details=["11:00~13:00"])
-    assert result["error"] and not core.discord.calls
-    assert all(r["attempts"] == 0 for r in stored(core))
     core.discord.responses.extend([reply(b"", 204), reply(b"", 204)])
-    assert core.run([], details=["11:00~13:00", "14:00~15:00"])[0]["sent"] == 2
+    result, _ = core.run(both, details=[reply("gone " + WEBHOOK, 404), "14:00~15:00"])
+    assert not result["error"] and result["sent"] == 2
+    content = [json.loads(c[2]["data"])["content"] for c in core.discord.calls]
+    assert "時間：請見官方公告" in content[0] and "時間：14:00～15:00" in content[1]
+    assert "404" in stored(core)[0]["last_error"]
+    assert WEBHOOK not in json.dumps(stored(core), default=str)
+
+
+def test_unsent_pending_title_change_is_still_a_new_notice(core):
+    core.run()
+    core.discord.responses.append(reply("failure", 500))
+    assert (
+        core.run([row(1, title="臨時維護")], details=["11:00~13:00"])[0]["failed"] == 1
+    )
+    core.discord.responses.append(reply(b"", 204))
+    result, _ = core.run([row(1, title="維護延長")], details=["11:00~15:00"])
+    assert result["sent"] == 1 and not result["would_send"][0]["is_update"]
 
 
 def test_session_gate_contention_does_no_http_and_unlocks_after_exception(core):
