@@ -611,7 +611,7 @@ def test_fixed_select_counts_and_recent_limit(web):
                         )
                     )
             for path, expected in (
-                ("/discover?kind=all", 16),
+                ("/discover?kind=all", 19),  # Includes terminology snapshot.
                 (response.headers["location"], 3),
                 (response.headers["location"] + "/original", 1),
             ):

@@ -5,7 +5,13 @@ from uuid import uuid4
 import sqlalchemy as sa
 
 from app import models as m
-from app.search_terms import APPEARANCE, WHITESPACE_TABLE, SearchTerms, normalize_name
+from app.search_terms import (
+    APPEARANCE,
+    WHITESPACE_TABLE,
+    SearchTerms,
+    contains_terms,
+    normalize_name,
+)
 
 
 def available(connection):
@@ -152,3 +158,67 @@ def set_enabled(connection, kind, ident, enabled, *, now):
 
 def delete_term(*args, **kwargs):
     raise ValueError("術語與類別詞只能停用，不能刪除。")
+
+
+def management_view(connection):
+    """Preview distinct current reward names using four SELECTs total."""
+    view = {
+        "terms_available": available(connection),
+        "term_groups": [],
+        "term_categories": APPEARANCE.pattern.split("|"),
+    }
+    if not view["terms_available"]:
+        return view
+    rewards = (
+        connection.execute(
+            sa.select(m.rewards.c.name, m.rewards.c.category)
+            .distinct()
+            .join(
+                m.activity_versions,
+                m.rewards.c.activity_version_id == m.activity_versions.c.id,
+            )
+            .join(
+                m.activities,
+                sa.and_(
+                    m.activities.c.id == m.rewards.c.activity_id,
+                    m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id,
+                    m.activities.c.source_fingerprint
+                    == m.activity_versions.c.source_fingerprint,
+                    m.activities.c.result_fingerprint
+                    == m.activity_versions.c.result_fingerprint,
+                ),
+            )
+        )
+        .mappings()
+        .all()
+    )
+    for kind, title, table in [
+        ("aliases", "術語（也找）", m.search_aliases),
+        ("categories", "類別詞", m.search_category_terms),
+    ]:
+        entries = []
+        rows = connection.execute(
+            sa.select(table).order_by(
+                table.c.enabled.desc(),
+                table.c.created_at,
+                table.c.id,
+            )
+        ).mappings()
+        for row in rows:
+            also = row["also_find"] if kind == "aliases" else [row["term"]]
+            excluded = row["exclude_terms"] if kind == "aliases" else []
+            matches = sorted(
+                {
+                    r["name"]
+                    for r in rewards
+                    if any(
+                        contains_terms(r[field] or "", also, excluded)
+                        for field in (
+                            ("name", "category") if kind == "aliases" else ("name",)
+                        )
+                    )
+                }
+            )
+            entries.append({**row, "matches": matches})
+        view["term_groups"].append({"kind": kind, "title": title, "entries": entries})
+    return view

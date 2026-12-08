@@ -31,6 +31,7 @@ from app.qa_routes import install_qa
 from app.qa_worker import QAWorker
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
+from app.term_routes import install_terms
 from app.watch import bind_watch, current_targets, saved_watches, watch_view
 from app.writes import (
     correction_form,
@@ -156,6 +157,7 @@ def create_app(
     install_discovery(app, templates, clock, search_connection)
     install_model_stats(app, templates, clock, search_connection)
     install_qa(app, templates, clock, search_connection, settings)
+    install_terms(app, templates, clock, search_connection)
 
     def error_response(request, status_code, detail, headers=None):
         if app.state.read_only and (
@@ -172,6 +174,7 @@ def create_app(
             or request.url.path.startswith("/discover")
             or request.url.path.startswith("/stats/")
             or request.url.path.startswith("/qa")
+            or request.url.path.startswith("/terms")
         ):
             return templates.TemplateResponse(
                 request=request,
@@ -182,6 +185,8 @@ def create_app(
                     "message": detail,
                     "error_title": "找不到這個頁面"
                     if hidden_watch
+                    or request.url.path.startswith("/terms")
+                    and status_code == 404
                     or request.url.path.startswith("/qa")
                     and status_code == 404
                     or request.url.path.startswith("/stats/")

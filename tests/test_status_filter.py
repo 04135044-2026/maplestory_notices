@@ -162,7 +162,7 @@ def test_fixed_claim_method_html_api_escaping_read_only_and_query_counts(
     sa.event.listen(connection, "before_cursor_execute", record)
     try:
         rows = search_catalog(connection, status="仍可領獎", now=FIXED_NOW)
-        assert len(statements) == 4
+        assert len(statements) == 7  # Includes terminology snapshot.
     finally:
         sa.event.remove(connection, "before_cursor_execute", record)
     assert len(rows) == 1
@@ -184,10 +184,10 @@ def test_fixed_claim_method_html_api_escaping_read_only_and_query_counts(
                 api = client.get("/api/search", params={"status": "仍可領獎"}).json()[
                     "results"
                 ]
-                assert len(statements) == 4
+                assert len(statements) == 7
                 statements.clear()
                 response = client.get("/", params={"status": "仍可領獎"})
-                assert len(statements) == (4 if read_only else 6)
+                assert len(statements) == (7 if read_only else 9)
             finally:
                 sa.event.remove(connection, "before_cursor_execute", record)
             assert len(api) == 1 and api[0]["url"] == row["url"]
