@@ -352,13 +352,13 @@ uv run python -m app.rule_upgrade --database maple_py --apply --output .scratch/
 
 ### 官網新公告通知（Discord）
 
-公告頁的「通知」區塊顯示啟用狀態、上次／下次檢查時間與最近 10 筆紀錄，也可用「傳送測試訊息」確認頻道。需 `0021_notice_alerts` 與本機 `.env` 的 `DISCORD_WEBHOOK_URL`，只接受 `https://discord.com/api/webhooks/` 或 `https://discordapp.com/api/webhooks/`；網址等同發訊權限，不放到資料庫、日誌或畫面。`.env.example` 只保留空值。
+公告頁的「通知」區塊顯示啟用狀態、上次／下次檢查時間與最近 10 筆通知（待發送／已發送／失敗，排除略過），也可用「傳送測試訊息」確認頻道。需 `0021_notice_alerts` 與本機 `.env` 的 `DISCORD_WEBHOOK_URL`，只接受 `https://discord.com/api/webhooks/` 或 `https://discordapp.com/api/webhooks/`；網址等同發訊權限，不放到資料庫、日誌或畫面。`.env.example` 只保留空值。
 
 網站啟動時先在背景檢查一次，之後依 `NOTICE_ALERT_INTERVAL_MINUTES`（預設 30、最少 10）續查；電腦或網站沒開時不會檢查。未設定 Webhook、唯讀模式或資料表不存在時不啟動，公告頁說明原因；唯讀模式沿用公告頁 404。失敗會遮蔽後記錄，下一輪仍照常執行。
 
 每次只查官網列表第 1 頁，通知維修、已知問題、異常與補償等標題；例行維護只有延長才通知。第一次只建立基準，不送舊公告；成功通知後標題改變才用「公告更新」，未曾通知過的仍標新公告。時間只從原文規則擷取最多三段，不用 AI；內文讀不到或無時段時寫「時間：請見官方公告」，單篇失敗不阻擋其他通知，列表失敗則整輪不發送。失敗下輪重試最多五次，429 保存 retry_after 截止時間，不在同一輪連續重試。通知關閉所有 mentions，避免 @everyone；同時只允許一個檢查程序。
 
-單次指令 `uv run python -m app.notice_alerts --once` 預設只試算，輸出會發的訊息，不寫入、不發送；明確加 `--apply` 才發送並保存。可用 `--database maple_test` 與隔離測試 schema 驗證。測試訊息經受保護的 POST，不初始化公告基準或新增公告紀錄；遇 429 仍遵守同一目的地的限速期限。工單 40 階段 2 僅以 maple_test 與假官網／Discord 驗證，正式資料庫升級、Webhook 設定與網站重啟須等階段 3 審查及維護者同意。
+單次指令 `uv run python -m app.notice_alerts --once` 預設只試算，輸出會發的訊息，不寫入、不發送；明確加 `--apply` 才發送並保存。可用 `--database maple_test` 與隔離測試 schema 驗證。測試訊息經受保護的 POST，只顯示「🧪 測試訊息：Discord 通知設定成功」，不帶時間、公告日或連結，也不初始化公告基準或新增公告紀錄；遇 429 仍遵守同一目的地的限速期限。工單 40 階段 2 僅以 maple_test 與假官網／Discord 驗證，正式資料庫升級、Webhook 設定與網站重啟須等階段 3 審查及維護者同意。
 
 ### 個人修正與管理筆記
 

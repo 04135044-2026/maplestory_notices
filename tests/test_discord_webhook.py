@@ -82,6 +82,18 @@ def test_discord_429_is_returned_without_sleep_or_inline_retry():
     assert error.value.retry_after == 2.5 and len(http.calls) == 1
 
 
+def test_test_message_is_distinct_and_has_no_notice_fields():
+    http = FakeHTTP(reply(b"", 204))
+    DiscordWebhook(WEBHOOK, http).send_test()
+    payload = json.loads(http.calls[0][2]["data"])
+    assert payload["content"] == "🧪 測試訊息：Discord 通知設定成功"
+    assert payload["allowed_mentions"] == {"parse": []}
+    assert all(
+        word not in payload["content"]
+        for word in ("新公告", "時間", "公告日", "http", "官方公告")
+    )
+
+
 @pytest.mark.parametrize("status", [302, 500])
 def test_no_redirect_or_response_body_leak(status):
     http = FakeHTTP(reply(WEBHOOK, status, [("Location", WEBHOOK)]))

@@ -164,6 +164,7 @@ def test_notice_page_status_recent_ten_and_successful_test_without_baseline_writ
     core, runner
 ):
     core.run([row(n, title=f"維護公告 {n} <img>") for n in range(12)])
+    core.conn.execute(m.notice_alerts.update().values(state="sent"))
     app = client_app(core, runner)
     with TestClient(app) as client:
         before = snapshot(core.conn, core.schema)
@@ -184,11 +185,50 @@ def test_notice_page_status_recent_ten_and_successful_test_without_baseline_writ
         assert result.status_code == 303
         assert "測試訊息已傳送" in client.get(result.headers["location"]).text
         assert (
-            "Discord 通知測試"
-            in json.loads(core.discord.calls[0][2]["data"])["content"]
+            json.loads(core.discord.calls[0][2]["data"])["content"]
+            == "🧪 測試訊息：Discord 通知設定成功"
         )
         assert snapshot(core.conn, core.schema) == before
     assert runner.stop_event.is_set()
+
+
+@pytest.mark.parametrize("state", ["pending", "sent", "failed"])
+def test_recent_notifications_exclude_newer_skipped_rows_before_limit(
+    core, runner, state
+):
+    core.run([row(n, title=f"公告 {n}") for n in range(11)])
+    core.conn.execute(
+        m.notice_alerts.update()
+        .where(m.notice_alerts.c.url.endswith("bid=0"))
+        .values(
+            state=state,
+            current_title="應顯示的通知",
+            first_seen_at=core.tick[0] - timedelta(days=2),
+        )
+    )
+    with TestClient(client_app(core, runner)) as client:
+        panel = BeautifulSoup(client.get("/discover").text, "html.parser").select_one(
+            ".notice-alerts"
+        )
+        rows = panel.select(".notice-alert-row")
+        assert len(rows) == 1 and rows[0].a.get_text() == "應顯示的通知"
+        assert rows[0].select_one(".state-badge").get_text() == service.LABELS[state]
+        assert (
+            core.conn.scalar(
+                sa.select(sa.func.count())
+                .select_from(m.notice_alerts)
+                .where(m.notice_alerts.c.state == "skipped")
+            )
+            == 10
+        )
+        core.conn.execute(m.notice_alerts.update().values(state="skipped"))
+        panel = BeautifulSoup(client.get("/discover").text, "html.parser").select_one(
+            ".notice-alerts"
+        )
+        assert (
+            not panel.select(".notice-alert-row")
+            and "尚無通知紀錄。" in panel.get_text()
+        )
 
 
 def test_test_notification_does_not_initialize_first_check(core, runner):

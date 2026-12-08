@@ -13,6 +13,7 @@ from pydantic import SecretStr
 from app.official_http import Reply
 
 MAX_REPLY_BYTES = 65536
+TEST_MESSAGE = "🧪 測試訊息：Discord 通知設定成功"
 
 
 def checked_webhook(value):
@@ -48,6 +49,7 @@ def message(*, title, times, published_date, url, is_update):
 
 class AlertSender(Protocol):
     def send(self, *, title, times, published_date, url, is_update): ...
+    def send_test(self): ...
 
 
 class RateLimited(RuntimeError):
@@ -104,7 +106,12 @@ class DiscordWebhook:
         return (self._url.get_secret_value(),)
 
     def send(self, **notice):
-        content = message(**notice)
+        self._send_content(message(**notice))
+
+    def send_test(self):
+        self._send_content(TEST_MESSAGE)
+
+    def _send_content(self, content):
         if len(content) > 2000:
             raise ValueError("Discord 通知超過 2000 字元上限。")
         reply = self.http.request(

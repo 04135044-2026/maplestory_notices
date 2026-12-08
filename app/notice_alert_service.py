@@ -11,8 +11,6 @@ from app import models as m
 from app.discord_webhook import DiscordWebhook, RateLimited
 from app.error_redaction import redact_error_message
 from app.notice_alerts import alert_gate, available, check_once, set_state
-from app.official_http import ORIGIN
-from app.periods import TAIPEI
 
 logger = logging.getLogger(__name__)
 LABELS = {"skipped": "略過", "pending": "待發送", "sent": "已發送", "failed": "失敗"}
@@ -139,6 +137,7 @@ class NoticeAlerts:
                 dict(r)
                 for r in connection.execute(
                     sa.select(m.notice_alerts)
+                    .where(m.notice_alerts.c.state.in_(["pending", "sent", "failed"]))
                     .order_by(
                         sa.func.coalesce(
                             m.notice_alerts.c.last_sent_at,
@@ -188,13 +187,7 @@ class NoticeAlerts:
                 ):
                     raise HTTPException(429, "Discord 暫時限速，請稍後再試。")
             try:
-                self.sender.send(
-                    title="Discord 通知測試",
-                    times=[],
-                    published_date=self.clock().astimezone(TAIPEI).date(),
-                    url=ORIGIN + "/main",
-                    is_update=False,
-                )
+                self.sender.send_test()
             except Exception as error:
                 logger.warning("Notice alert test failed: %s", self.safe(error))
                 if isinstance(error, RateLimited):
