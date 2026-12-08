@@ -8,7 +8,9 @@ from dotenv import dotenv_values
 from app.config import ROOT
 
 MASK = "[已遮蔽]"
-SECRET_NAME = re.compile(r"(?:^|_)(?:api_?key|key|token|secret|password)(?:_|$)", re.I)
+SECRET_NAME = re.compile(
+    r"(?:^|_)(?:api_?key|key|token|secret|password|webhook)(?:_|$)", re.I
+)
 VALUE = r"(?:\[已遮蔽\]|[^\s\x22\x27&,;<>}\]]+)"
 KEY_VALUE = re.compile(
     r"((?<![a-z0-9_])(?:api[_-]?key|key)\b[\x22\x27]?\s*[:=]\s*[\x22\x27]?)" + VALUE,
@@ -21,6 +23,10 @@ AUTHORIZATION = re.compile(
 )
 BEARER = re.compile(r"((?<![a-z0-9_])bearer\s+[\x22\x27]?)" + VALUE, re.I)
 GOOGLE_KEY = re.compile(r"AIza[A-Za-z0-9_-]*")
+DISCORD_WEBHOOK = re.compile(
+    r"https?://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api/webhooks/[^\s\x22\x27<>]+",
+    re.I,
+)
 
 
 def redact_error_message(value, extra_secrets=()):
@@ -44,6 +50,7 @@ def redact_error_message(value, extra_secrets=()):
     for pattern in (KEY_VALUE, AUTHORIZATION, BEARER):
         spans.extend((match.end(1), match.end()) for match in pattern.finditer(message))
     spans.extend(match.span() for match in GOOGLE_KEY.finditer(message))
+    spans.extend(match.span() for match in DISCORD_WEBHOOK.finditer(message))
     if secrets:
         pattern = "|".join(
             re.escape(secret) for secret in sorted(secrets, key=len, reverse=True)

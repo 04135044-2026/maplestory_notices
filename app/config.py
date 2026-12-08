@@ -39,6 +39,17 @@ class Settings(BaseSettings):
         default=DEFAULT_E5_REVISION, pattern=r"^[0-9a-f]{40}$"
     )
     qa_daily_limit: int = Field(default=50, ge=0)
+    discord_webhook_url: SecretStr | None = None
+
+    @field_validator("discord_webhook_url", mode="before")
+    @classmethod
+    def webhook_url(cls, value):
+        from app.discord_webhook import checked_webhook
+
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if raw is None or raw == "":
+            return None
+        return checked_webhook(raw)
 
     @field_validator("maple_py_database_url", "maple_test_database_url", mode="before")
     @classmethod
