@@ -30,12 +30,18 @@ def trim_query(value):
 
 
 def normalize_name(value):
-    value = normalize_search(value)
-    while True:
-        clean = re.sub(r"\([^()]*\)", "", value)
-        if clean == value:
-            return clean
-        value = clean
+    # Preserve line boundaries until parentheses have been removed. Search
+    # normalization removes whitespace, which would otherwise join broken pairs.
+    lines = unicodedata.normalize("NFKC", value).splitlines(keepends=True)
+    cleaned = []
+    for line in lines:
+        while True:
+            clean = re.sub(r"\([^()\r\n]*\)", "", line)
+            if clean == line:
+                break
+            line = clean
+        cleaned.append(line)
+    return normalize_search("".join(cleaned))
 
 
 def contains_terms(value, also_find, exclude_terms=()):
@@ -46,6 +52,12 @@ def contains_terms(value, also_find, exclude_terms=()):
         if excluded:
             remaining = remaining.replace(excluded, "")
     return any(word and word in remaining for word in map(normalize_name, also_find))
+
+
+def literal_contains(value, query):
+    """Keep searchable parenthetical details, with a stripped-name fallback."""
+    needle = normalize_search(query)
+    return needle in normalize_search(value) or contains_terms(value, [query])
 
 
 class SearchTerms:
@@ -119,7 +131,7 @@ def reward_matches(reward, query, *, terms=None):
             reward_type(reward.get("name") or "", reward.get("category"), terms=terms)
             == REWARD_TYPES[0]
         )
-    return any(needle in normalize_name(value) for value in values) or any(
+    return any(literal_contains(value, query) for value in values) or any(
         normalize_name(row["category"]) == needle
         and any(contains_terms(v, [row["term"]]) for v in values)
         for row in terms.categories
@@ -129,7 +141,7 @@ def reward_matches(reward, query, *, terms=None):
 def reward_type(name, category=None, *, terms=None):
     if (
         category
-        or APPEARANCE.search(normalize_name(name) if terms is not None else name)
+        or APPEARANCE.search(normalize_search(name))
         or terms
         and any(contains_terms(name, [r["term"]]) for r in terms.categories)
     ):

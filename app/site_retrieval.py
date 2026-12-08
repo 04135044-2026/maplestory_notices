@@ -13,6 +13,7 @@ from app.search_terms import (
     REWARD_TYPES,
     SearchTerms,
     contains_terms,
+    literal_contains,
     normalize_name,
     normalize_search,
     reward_matches,
@@ -133,7 +134,7 @@ def order_candidates(rows):
 
 def keyword_methods(connection, question, methods, terms=None):
     terms = terms if terms is not None else load_terms(connection)
-    needle = normalize_name(terms.expand_query(question))
+    needle = normalize_search(terms.expand_query(question))
     aliases = terms.matched_aliases(question)
     categories = {
         normalize_search(term)
@@ -141,11 +142,21 @@ def keyword_methods(connection, question, methods, terms=None):
     }
 
     def full_name(value):
-        name = normalize_name(value or "")
-        return len(name) >= 2 and name not in categories and name in needle
+        name = normalize_search(value or "")
+        clean = normalize_name(value or "")
+        return (
+            len(name) >= 2
+            and name not in categories
+            and (
+                name in needle
+                or len(clean) >= 2
+                and clean not in categories
+                and literal_contains(needle, clean)
+            )
+        )
 
     quoted = {
-        normalize_name(value) for value in re.findall(r"「([^「」]+)」", question)
+        normalize_search(value) for value in re.findall(r"「([^「」]+)」", question)
     }
     quoted = {value for value in quoted if len(value) >= 2 and value not in categories}
     query_terms = (
@@ -191,12 +202,13 @@ def keyword_methods(connection, question, methods, terms=None):
         mid = reward["method_id"]
         if mid not in methods:
             continue
-        name = normalize_name(reward["name"] or "")
+        name = normalize_search(reward["name"] or "")
         category = normalize_name(
             reward_type(reward["name"], reward["category"], terms=terms)
         )
         if full_name(name) or (
-            name.endswith("交換券") and full_name(name.removesuffix("交換券"))
+            normalize_name(name).endswith("交換券")
+            and full_name(normalize_name(name).removesuffix("交換券"))
         ):
             explicit.add(mid)
             hits.add(mid)
@@ -244,8 +256,7 @@ def keyword_methods(connection, question, methods, terms=None):
     for mid, text in texts:
         if mid not in methods:
             continue
-        text = normalize_name(text)
-        if any(value in text for value in quoted):
+        if any(literal_contains(text, value) for value in quoted):
             explicit.add(mid)
             hits.add(mid)
         appearance = any(term in needle for term in ("外觀", "點裝")) and any(

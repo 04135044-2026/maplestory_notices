@@ -18,7 +18,7 @@ from app.search_terms import (
     REWARD_TYPES,
     STATUSES,
     contains_terms,
-    normalize_name,
+    literal_contains,
     reward_matches,
     trim_query,
 )
@@ -61,7 +61,6 @@ def search_catalog(
     watched = watched and include_watches
     status = status if status in STATUSES else ""
     reward_type = reward_type if reward_type in REWARD_TYPES else ""
-    needle = normalize_name(query)
     current = (
         m.activities.join(
             m.activity_versions,
@@ -230,7 +229,7 @@ def search_catalog(
                     if (row := entry(activity, method))["state"] == status
                 )
             continue
-        activity_matches = needle in normalize_name(activity["title"]) or alias_match(
+        activity_matches = literal_contains(activity["title"], query) or alias_match(
             activity["title"]
         )
         if not reward_type and activity_matches:
@@ -258,7 +257,7 @@ def search_catalog(
                 and query
                 and not activity_matches
                 and (
-                    needle in normalize_name(method["title"])
+                    literal_contains(method["title"], query)
                     or alias_match(method["title"])
                 )
             ):
