@@ -10,6 +10,7 @@ from test_summary_apply import summary_db as summary_db
 
 from app import models as m
 from app.qa_history import return_url
+from app.search_terms import SEARCH_REPLACEMENTS
 
 
 def add(web, ident, text="椅子", *, at=None, status="done", refused=False):
@@ -35,6 +36,12 @@ def records(web, **params):
 
 def ids(view):
     return [row["id"] for row in view["rows"]]
+
+
+@pytest.mark.parametrize("original,replacement", SEARCH_REPLACEMENTS)
+def test_shared_search_replacements_match_in_sql(web, original, replacement):
+    add(web, "alias", f"{original}獎勵")
+    assert ids(records(web, q=f"{replacement}獎勵")) == ["alias"]
 
 
 def test_combined_filters_normalize_question_and_literal_like_characters(web):

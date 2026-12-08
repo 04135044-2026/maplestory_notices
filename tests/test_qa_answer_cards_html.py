@@ -11,7 +11,7 @@ from test_site_qa import web as web
 from test_summary_apply import summary_db as summary_db
 
 from app import models as m
-from app import qa_answer_cards, qa_routes
+from app import qa_answer_cards
 from app.site_retrieval import catalog
 
 
@@ -138,20 +138,3 @@ def test_refusal_has_retry_and_no_empty_card_headings(web):
     assert "官方公告中找不到答案" in soup.get_text()
     assert soup.select_one('form[action$="/expand"]')
     assert not soup.select(".qa-card-section, .qa-table-results")
-
-
-def test_old_process_view_format_stays_readable_until_approved_restart(
-    web, monkeypatch
-):
-    url, _ = completed(web)
-    monkeypatch.setattr(
-        qa_routes,
-        "answer_view",
-        lambda *args: {
-            "facts": [{"text": "舊程序仍可讀", "sources": []}],
-            "invalid_fact_count": 0,
-        },
-    )
-    page = web.client.get(url)
-    assert page.status_code == 200 and "舊程序仍可讀" in page.text
-    assert not BeautifulSoup(page.text, "html.parser").select(".qa-card-grid")

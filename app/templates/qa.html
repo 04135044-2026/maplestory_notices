@@ -5,6 +5,24 @@
 {% if qa_missing %}<p role="status">搜尋索引未更新，目前有 {{ qa_missing }} 個原文區塊尚無向量，請執行 <code>uv run python -m app.qa_index --apply</code>。仍可提問。</p>{% endif %}
 {% if not qa_key_ready %}<p role="status">尚未設定 Gemini 金鑰</p>{% endif %}
 <form method="post" action="/qa" class="qa-form"><label for="qa-question">問題</label><textarea id="qa-question" name="question" maxlength="300" rows="3" required placeholder="椅子要去哪裡拿？"></textarea><label><input type="checkbox" name="include_all" value="1"> 也找已結束與尚未開始的活動</label><button{% if not qa_key_ready or qa_used >= qa_limit %} disabled{% endif %}>發問</button></form>
-<p>今日 {{ qa_used }}／{{ qa_limit }} 題 · 每題約 1.5 萬 token · 使用網站金鑰</p><p>每題獨立。失敗與重試均計入每日題數，刪除問題不會退回已用題數。</p>
-<h2>最近的提問（{{ qa_recent|length }}）</h2>{% for row in qa_recent %}<article class="qa-recent"><a href="/qa/{{ row.id }}">{{ row.question }}</a><p>{{ row.asked_at|taipei_time }} · {{ qa_labels[row.status] }}{% if row.status == 'done' %} · {{ '找不到答案' if row.refused else '已找到答案' }}{% endif %}</p><form method="post" action="/qa/{{ row.id }}/delete"><input type="hidden" name="action" value="delete"><button>刪除</button></form></article>{% else %}<p>尚無提問。</p>{% endfor %}
+<p>今日 {{ qa_used }}／{{ qa_limit }} 題 · 一般題約 1.5 萬 token，問類別（例如外觀、椅子）時可能多 3～4 倍 · 使用網站金鑰</p><p>每題獨立。失敗與重試均計入每日題數，刪除問題不會退回已用題數。</p>
+{% if qa_history is defined and qa_history %}
+<section class="qa-history" aria-labelledby="qa-history-heading"><h2 id="qa-history-heading">提問紀錄（{{ qa_history.total }}）</h2>
+<form method="get" action="/qa" class="qa-history-filters">
+<label>關鍵字<input type="search" name="q" value="{{ qa_history.filters.get('q', '') }}"></label>
+<label>從<input type="date" name="from" value="{{ qa_history.filters.get('from', '') }}"></label>
+<label>到<input type="date" name="to" value="{{ qa_history.filters.get('to', '') }}"></label>
+<label>狀態<select name="status"><option value="">全部</option>{% for value, label in qa_history.statuses.items() %}<option value="{{ value }}"{% if qa_history.filters.get('status') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<button>篩選</button><a href="/qa">清除</a>
+</form>
+{% if qa_history.date_error %}<p role="status">{{ qa_history.date_error }}</p>{% endif %}
+{% for row in qa_history.rows %}
+{% set state, tone = ('找不到答案', 'expiring') if row.status == 'done' and row.refused else ('已找到答案', 'active') if row.status == 'done' else ('失敗', 'ended') if row.status == 'failed' else ('處理中', 'upcoming') %}
+<div class="qa-history-row">
+<div class="qa-history-meta"><time datetime="{{ row.asked_at.isoformat() }}" title="{{ row.asked_at|taipei_time }}">{{ (row.asked_at|taipei_time)[5:] }}</time><span class="state-badge status-{{ tone }}">{{ state }}</span><span class="badge">{{ '全部活動' if row.include_all else '進行中' }}</span></div>
+<a class="qa-history-question" href="/qa/{{ row.id }}" title="{% if row.activity_id %}{{ row.activity_title or '指定活動' }}｜{% endif %}{{ row.question }}">{% if row.activity_id %}<small>{{ row.activity_title or '指定活動' }}｜</small>{% endif %}{{ row.question }}</a>
+<form method="post" action="/qa/{{ row.id }}/delete" class="qa-history-delete"><input type="hidden" name="action" value="delete"><input type="hidden" name="back" value="{{ qa_history.url }}"><button aria-label="刪除提問：{{ row.question }}">刪除</button></form>
+</div>{% else %}<p class="qa-history-empty">{{ qa_history.empty_message }}</p>{% endfor %}
+<nav class="qa-history-pages" aria-label="提問紀錄換頁">{% if qa_history.previous_url %}<a rel="prev" href="{{ qa_history.previous_url }}">‹ 上一頁</a>{% endif %}<span>第 {{ qa_history.page }}／共 {{ qa_history.pages }} 頁</span>{% if qa_history.next_url %}<a rel="next" href="{{ qa_history.next_url }}">下一頁 ›</a>{% endif %}</nav>
+</section>{% endif %}
 {% endif %}</section>{% endblock %}

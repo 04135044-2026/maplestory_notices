@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 
 from app import models as m
-from app.search_terms import JS_WHITESPACE, normalize_search
+from app.search_terms import JS_WHITESPACE, SEARCH_REPLACEMENTS, normalize_search
 
 PAGE_SIZE = 20
 STATUSES = {"answered": "已找到答案", "refused": "找不到答案", "failed": "失敗"}
@@ -62,21 +62,12 @@ def history(connection, params):
     clean, page, date_error = filters(params)
     conditions = []
     if needle := normalize_search(clean.get("q", "")):
-        normalized = sa.func.translate(
-            sa.func.replace(
-                sa.func.replace(
-                    sa.func.lower(
-                        sa.func.normalize(m.qa_questions.c.question, sa.text("NFKC"))
-                    ),
-                    "露西妲",
-                    "露希妲",
-                ),
-                "祕",
-                "秘",
-            ),
-            JS_WHITESPACE,
-            "",
+        normalized = sa.func.lower(
+            sa.func.normalize(m.qa_questions.c.question, sa.text("NFKC"))
         )
+        for original, replacement in SEARCH_REPLACEMENTS:
+            normalized = sa.func.replace(normalized, original, replacement)
+        normalized = sa.func.translate(normalized, JS_WHITESPACE, "")
         conditions.append(normalized.contains(needle, autoescape=True))
     if not date_error:
         for key, end in (("from", False), ("to", True)):
@@ -105,7 +96,8 @@ def history(connection, params):
     page = min(page, pages)
     rows = (
         connection.execute(
-            sa.select(m.qa_questions)
+            sa.select(m.qa_questions, m.activities.c.title.label("activity_title"))
+            .outerjoin(m.activities, m.qa_questions.c.activity_id == m.activities.c.id)
             .where(*conditions)
             .order_by(m.qa_questions.c.asked_at.desc(), m.qa_questions.c.id)
             .limit(PAGE_SIZE)

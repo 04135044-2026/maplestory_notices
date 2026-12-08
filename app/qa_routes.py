@@ -55,7 +55,6 @@ def install_qa(app, templates, clock, connection_dependency, settings):
             ]
             if ready
             else 0,
-            "qa_recent": records["rows"] if ready else [],
             "qa_history": records,
         }
 

@@ -10,6 +10,7 @@ JS_WHITESPACE = (
     "\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 )
 WHITESPACE_TABLE = str.maketrans("", "", JS_WHITESPACE)
+SEARCH_REPLACEMENTS = (("露西妲", "露希妲"), ("祕", "秘"))
 APPEARANCE = re.compile(
     "椅子|外觀|點裝|服裝|家具|帽子|勳章|背景|皮膚|髮型|臉型|海報|旗幟|名牌|聊天戒指|機器人|特效|角色選擇畫面"
 )
@@ -31,7 +32,8 @@ ALIASES = [
 
 def normalize_search(value):
     value = unicodedata.normalize("NFKC", value).lower()
-    value = value.replace("露西妲", "露希妲").replace("祕", "秘")
+    for original, replacement in SEARCH_REPLACEMENTS:
+        value = value.replace(original, replacement)
     return value.translate(WHITESPACE_TABLE)
 
 
