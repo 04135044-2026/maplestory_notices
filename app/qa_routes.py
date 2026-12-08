@@ -3,13 +3,13 @@
 from pathlib import Path
 from typing import Annotated
 
-import sqlalchemy as sa
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.engine import Connection
 
 from app import models as m
 from app.notice_jobs import write_lock
+from app.qa_history import history, return_url
 from app.qa_index import index_plan
 from app.qa_keys import site_key_source
 from app.qa_store import (
@@ -41,8 +41,9 @@ def install_qa(app, templates, clock, connection_dependency, settings):
             media_type="text/javascript",
         )
 
-    def home_context(connection):
+    def home_context(connection, params):
         ready = available(connection)
+        records = history(connection, params) if ready else None
         return {
             "qa_available": ready,
             "qa_labels": LABELS,
@@ -54,15 +55,8 @@ def install_qa(app, templates, clock, connection_dependency, settings):
             ]
             if ready
             else 0,
-            "qa_recent": connection.execute(
-                sa.select(m.qa_questions)
-                .order_by(m.qa_questions.c.asked_at.desc(), m.qa_questions.c.id)
-                .limit(20)
-            )
-            .mappings()
-            .all()
-            if ready
-            else [],
+            "qa_recent": records["rows"] if ready else [],
+            "qa_history": records,
         }
 
     @app.get(
@@ -73,7 +67,9 @@ def install_qa(app, templates, clock, connection_dependency, settings):
         connection: Annotated[Connection | None, Depends(connection_dependency)],
     ):
         return templates.TemplateResponse(
-            request=request, name="qa.html", context=home_context(connection)
+            request=request,
+            name="qa.html",
+            context=home_context(connection, request.query_params),
         )
 
     def enqueue(request, transactions, text, activity_id, include_all=False):
@@ -200,4 +196,6 @@ def install_qa(app, templates, clock, connection_dependency, settings):
             )
         if request.app.state.qa_worker:
             request.app.state.qa_worker.forget(question_id)
-        return RedirectResponse("/qa", status_code=303)
+        return RedirectResponse(
+            return_url(form.get("back", ["/qa"])[0]), status_code=303
+        )
