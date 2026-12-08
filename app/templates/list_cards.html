@@ -1,0 +1,7 @@
+{% macro group_heading(title, heading_id=none) -%}
+<div class="overview-heading"><h2{% if heading_id %} id="{{ heading_id }}"{% endif %}>{{ title }}</h2><div class="overview-meta">{{ caller() }}</div></div>
+{%- endmacro %}
+
+{% macro card_grid(columns=3) -%}
+<ul class="activity-list card-list-grid" style="--card-columns: {{ columns }}">{{ caller() }}</ul>
+{%- endmacro %}

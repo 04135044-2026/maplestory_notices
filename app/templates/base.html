@@ -64,10 +64,12 @@
       input, select, button { font: inherit; padding: .6rem; max-width: 100%; border: 1px solid #81998b; border-radius: .4rem; }
       button { background: #165d40; color: white; cursor: pointer; }
       .terms-page, .term-group, .term-row { min-width: 0; overflow-wrap: anywhere; }
-      .term-list { display: grid; gap: .65rem; }
-      .term-top { display: flex; align-items: start; gap: .8rem; }
-      .term-description { flex: 1; min-width: 0; }
+      .term-row p { margin: .25rem 0; }
+      .term-controls { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; }
+      .term-editor { flex: 1 1 auto; min-width: 0; margin: 0; }
+      .term-editor[open] { flex-basis: 100%; }
       .term-disabled { color: #607067; background: #eef1ee; }
+      .term-disabled .activity-name { color: inherit; }
       .term-toggle { margin: 0; flex: 0 0 auto; }
       .term-toggle button { width: auto; }
       .term-form { margin: .8rem 0; }
@@ -101,7 +103,11 @@
       .overview-heading h2 { min-width: 0; margin: 0; }
       .overview-meta { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: .25rem .6rem; min-width: 0; }
       .activity-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: .25rem; list-style: none; margin: 0; padding: .25rem; }
-      .activity-list li { min-width: 0; border: 1px solid #e8efea; border-radius: .3rem; }
+      .activity-list > li { min-width: 0; border: 1px solid #e8efea; border-radius: .3rem; }
+      .card-list-grid { grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr)); align-items: start; }
+      .list-group-body { padding-inline: .75rem; }
+      .activity-row.list-card-content { display: block; height: auto; }
+      @media (max-width: 700px) { .card-list-grid { grid-template-columns: minmax(0, 1fr); } }
       .activity-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; min-width: 0; height: 100%; padding: .5rem .75rem; text-decoration: none; color: inherit; }
       .activity-name { flex: 1 1 100%; min-width: 0; color: #165d40; overflow-wrap: anywhere; }
       .activity-row:hover { background: #edf4ef; } .ended-overview { min-width: 0; margin: 0; }

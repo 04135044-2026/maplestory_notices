@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "list_cards.html" import group_heading, card_grid %}
 {% block title %}術語 · 新楓之谷公告懶人包{% endblock %}
 {% macro fields(kind, row, prefix) %}
   <label for="{{ prefix }}-term">{{ '術語' if kind == 'aliases' else '詞' }}
@@ -23,35 +24,44 @@
   {% else %}
   <p class="source">比對時忽略空白與括號內容；名稱先去掉「不算」詞，再找「也找」詞。多個值請用「、」分隔。不再使用的詞可停用，之後也能重新啟用。</p>
   {% for group in term_groups %}
-  <section class="term-group" aria-labelledby="{{ group.kind }}-title">
-    <h2 id="{{ group.kind }}-title">{{ group.title }}</h2>
+  <section class="overview-group term-group" aria-labelledby="{{ group.kind }}-title">
+    {% call group_heading(group.title, group.kind ~ '-title') %}
+      <span>啟用 {{ group.entries|selectattr('enabled')|list|length }} · 停用 {{ group.entries|rejectattr('enabled')|list|length }}</span>
+    {% endcall %}
+    <div class="list-group-body">
     {% if group.kind == 'categories' %}<p class="source">命中數只計目前的獎勵名稱；官方表格列不計入此數。</p>{% else %}<p class="source">搜尋文字等於術語時套用；問答只要包含術語，就會補找「也找」的詞。命中數只計目前的獎勵名稱。</p>{% endif %}
     <form class="term-form" method="post" action="/terms/{{ group.kind }}">
       {{ fields(group.kind, none, 'add-' ~ group.kind) }}
       <button type="submit">新增{{ '術語' if group.kind == 'aliases' else '類別詞' }}</button>
     </form>
-    <div class="term-list">
+    </div>
+    {% call card_grid(3) %}
     {% for row in group.entries %}
-      <article class="term-row{% if not row.enabled %} term-disabled{% endif %}" data-term-id="{{ row.id }}">
-        <div class="term-top">
-          <p class="term-description"><strong>{{ row.term }}</strong> → {% if group.kind == 'aliases' %}{{ row.also_find|join('、') }}{% if row.exclude_terms %} <span>不算 {{ row.exclude_terms|join('、') }}</span>{% endif %}{% else %}{{ row.category }}{% endif %}
+      <li class="term-row{% if not row.enabled %} term-disabled{% endif %}" data-term-id="{{ row.id }}">
+        <div class="activity-row list-card-content">
+          <p class="activity-name term-name"><strong>{{ row.term }}</strong>
             {% if row.builtin %}<span class="badge">內建</span>{% endif %}{% if not row.enabled %}<span class="badge">已停用</span>{% endif %}
           </p>
-          <form class="term-toggle" method="post" action="/terms/{{ group.kind }}/{{ row.id }}">
-            <button type="submit" name="action" value="{{ 'disable' if row.enabled else 'enable' }}" aria-label="{{ '停用' if row.enabled else '啟用' }} {{ row.term }}">{{ '停用' if row.enabled else '啟用' }}</button>
-          </form>
-        </div>
+          <p class="term-also">→ {% if group.kind == 'aliases' %}{{ row.also_find|join('、') }}{% else %}{{ row.category }}{% endif %}</p>
+          {% if group.kind == 'aliases' and row.exclude_terms %}<p class="term-exclusions">不算 {{ row.exclude_terms|join('、') }}</p>{% endif %}
         <details class="term-matches" data-count="{{ row.matches|length }}"><summary>命中 {{ row.matches|length }}{% if not row.enabled %}（啟用後適用）{% endif %}</summary>
           {% if row.matches %}<ul>{% for name in row.matches %}<li>{{ name }}</li>{% endfor %}</ul>{% else %}<p>目前沒有命中的獎勵名稱。</p>{% endif %}
         </details>
+        <div class="term-controls">
         <details class="term-editor"><summary>修改 <span class="term-sr">{{ row.term }}</span></summary>
           <form class="term-form" method="post" action="/terms/{{ group.kind }}/{{ row.id }}">
             {{ fields(group.kind, row, 'edit-' ~ row.id) }}<button type="submit">儲存修改</button>
           </form>
         </details>
-      </article>
-    {% else %}<p>尚未建立{{ '術語' if group.kind == 'aliases' else '類別詞' }}。</p>{% endfor %}
-    </div>
+          <form class="term-toggle" method="post" action="/terms/{{ group.kind }}/{{ row.id }}">
+            <button type="submit" name="action" value="{{ 'disable' if row.enabled else 'enable' }}" aria-label="{{ '停用' if row.enabled else '啟用' }} {{ row.term }}">{{ '停用' if row.enabled else '啟用' }}</button>
+          </form>
+        </div>
+        </div>
+      </li>
+    {% endfor %}
+    {% endcall %}
+    {% if not group.entries %}<p class="list-group-body">尚未建立{{ '術語' if group.kind == 'aliases' else '類別詞' }}。</p>{% endif %}
   </section>
   {% endfor %}
   {% endif %}
