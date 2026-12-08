@@ -17,6 +17,7 @@ from test_summary_apply import summary_db as summary_db
 from app import models as m
 from app import notice_alerts as alerts
 from app.discord_webhook import DiscordWebhook
+from app.row_writer import write_rows
 from maintenance.cleanup_issue45_fake_calls import snapshot
 
 NOW = datetime(2026, 12, 8, 4, tzinfo=UTC)
@@ -83,6 +84,14 @@ def stored(core):
             sa.select(m.notice_alerts).order_by(m.notice_alerts.c.url)
         ).mappings()
     ]
+
+
+@pytest.mark.parametrize("table", ["notice_alerts", "notice_alert_state"])
+def test_source_import_cannot_write_notification_state(core, table):
+    before = snapshot(core.conn, core.schema)
+    with pytest.raises(ValueError, match="Source row writes"):
+        write_rows(core.conn, {table: {"injected": {}}})
+    assert snapshot(core.conn, core.schema) == before
 
 
 def test_first_baseline_dedup_updates_and_nonqualifying_titles(core):

@@ -2,6 +2,17 @@
 {% block title %}公告 · 新楓之谷公告懶人包{% endblock %}
 {% block content %}
 <h1>公告</h1>
+{% if alert_view is defined and not read_only %}
+<section class="notice-alerts" aria-labelledby="notice-alerts-heading"><h2 id="notice-alerts-heading">通知</h2>
+<p class="notice-alert-status">{% if alert_view.enabled %}<span class="state-badge status-active">已啟用</span> 每 {{ alert_view.interval_minutes }} 分鐘檢查一次{% else %}<span class="state-badge status-unknown">未啟用</span> {{ alert_view.reason }}{% endif %}</p>
+<p>上次檢查：{% if alert_view.last_check_at %}<time datetime="{{ alert_view.last_check_at.isoformat() }}">{{ alert_view.last_check_at|taipei_time }}</time>{% else %}尚未檢查{% endif %} · 下次檢查：{% if alert_view.next_check_at %}<time datetime="{{ alert_view.next_check_at.isoformat() }}">{{ alert_view.next_check_at|taipei_time }}</time>{% else %}未排程{% endif %}</p>
+<p>第一次檢查只記錄目前列表，不發送舊公告。網站或電腦未開啟時不會檢查。</p>
+{% if alert_view.last_error %}<p role="status">上次檢查未完成：{{ alert_view.last_error }}</p>{% endif %}
+{% if alert_test_sent %}<p role="status">測試訊息已傳送至 Discord。</p>{% endif %}
+<form method="post" action="/discover/alerts/test"><input type="hidden" name="action" value="test"><button{% if not alert_view.enabled %} disabled{% endif %}>傳送測試訊息</button></form>
+<h3>最近通知（最多 10 筆）</h3>
+<div class="notice-alert-records">{% for row in alert_view.records %}<div class="notice-alert-row"><a class="notice-alert-title" href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{{ row.current_title }}</a><span class="state-badge status-{{ {'sent':'active', 'pending':'upcoming', 'failed':'ended', 'skipped':'unknown'}[row.state] }}">{{ alert_view.labels[row.state] }}</span><time datetime="{{ (row.last_sent_at or row.first_seen_at).isoformat() }}">{{ (row.last_sent_at or row.first_seen_at)|taipei_time }}</time>{% if row.last_error %}<p class="notice-alert-error">{{ row.last_error }}</p>{% endif %}</div>{% else %}<p>尚無通知紀錄。</p>{% endfor %}</div>
+</section>{% endif %}
 <section><h2>檢查官方公告</h2><p>最近 90 天（{{ window.start }} – {{ window.end }}，台北時間）</p>
 <form method="post" action="/discover/check"><input type="hidden" name="action" value="check"><button>檢查官方公告</button></form>
 {% if run %}<p>{% if run.pages == 0 and not run.error_type %}上次排入導覽列公告：{{ run.checked_at|taipei_time }} · 選擇 {{ run.selected_count }} 篇 · 保存 {{ run.saved_count }} 篇{% else %}上次檢查：{{ run.checked_at|taipei_time }} · 讀取 {{ run.pages }} 頁 · 範圍內 {{ run.candidate_count }} 篇 · 新增或更新 {{ run.changed_count }} 篇 · 保存 {{ run.saved_count }} 篇{% endif %}</p>

@@ -23,7 +23,10 @@ def block_real_network(monkeypatch):
 @pytest.fixture
 def settings():
     return Settings(
-        _env_file=None, maple_py_database_url=None, maple_test_database_url=None
+        _env_file=None,
+        maple_py_database_url=None,
+        maple_test_database_url=None,
+        discord_webhook_url=None,
     )
 
 

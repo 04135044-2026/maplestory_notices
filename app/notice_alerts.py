@@ -144,6 +144,7 @@ def check_once(
     gate,
     apply=False,
     clock=lambda: datetime.now(UTC),
+    cancelled=lambda: False,
 ):
     """Keep the session gate across HTTP, with short transactions only."""
     report = {
@@ -164,6 +165,8 @@ def check_once(
         ):
             if not acquired:
                 return {**report, "busy": True}
+            if cancelled():
+                return {**report, "cancelled": True}
             now = clock()
             if now.tzinfo is None:
                 raise ValueError("Notice alerts require a timezone-aware clock")
@@ -219,6 +222,8 @@ def check_once(
             prepared = []
             detail_errors = {}
             for row in pending:
+                if cancelled():
+                    return {**report, "cancelled": True}
                 times = []
                 try:
                     detail = fetch_announcement(row["url"], official_http)
@@ -247,6 +252,8 @@ def check_once(
             if not apply:
                 return report
             for index, (row, payload) in enumerate(prepared):
+                if cancelled():
+                    return {**report, "cancelled": True}
                 attempt = row["attempts"] + 1
                 with transactions() as connection:
                     connection.execute(

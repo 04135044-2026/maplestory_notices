@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     )
     qa_daily_limit: int = Field(default=50, ge=0)
     discord_webhook_url: SecretStr | None = None
+    notice_alert_interval_minutes: int = Field(default=30, ge=10)
 
     @field_validator("discord_webhook_url", mode="before")
     @classmethod

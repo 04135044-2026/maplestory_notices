@@ -151,6 +151,8 @@ def build_rows(
             "model_calls",
             "qa_questions",
             "qa_daily_usage",
+            "notice_alerts",
+            "notice_alert_state",
         }
     }
     rejected = []

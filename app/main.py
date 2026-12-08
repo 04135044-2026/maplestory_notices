@@ -24,6 +24,7 @@ from app.images import IMAGE_MIMES
 from app.manage import apply_edit
 from app.model_stats import install_model_stats
 from app.notes import activity_note
+from app.notice_alert_service import NoticeAlerts
 from app.official_http import OfficialHTTP
 from app.overview import present_overview, reward_context
 from app.qa_routes import install_qa
@@ -99,6 +100,8 @@ def create_app(
     clock=None,
     official_http=None,
     qa_worker=None,
+    notice_alerts=None,
+    discord_http=None,
 ):
     settings = settings if settings is not None else Settings()
     if database is None:
@@ -114,8 +117,10 @@ def create_app(
         try:
             if app.state.qa_worker and not app.state.read_only:
                 app.state.qa_worker.start()
+            app.state.notice_alerts.start()
             yield
         finally:
+            app.state.notice_alerts.close()
             if app.state.qa_worker:
                 app.state.qa_worker.close()
             database.close()
@@ -128,6 +133,17 @@ def create_app(
     )
 
     clock = clock or (lambda: datetime.now(UTC))
+    app.state.notice_alerts = (
+        notice_alerts
+        if notice_alerts is not None
+        else NoticeAlerts(
+            database.engine,
+            settings,
+            app.state.official_http,
+            discord_http=discord_http,
+            clock=clock,
+        )
+    )
     app.state.qa_worker = qa_worker
     if (
         qa_worker is None

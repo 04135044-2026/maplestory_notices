@@ -112,6 +112,8 @@ def install_discovery(app, templates, clock, connection_dependency):
                 "message": message,
                 "category": category,
                 "outcomes": OUTCOMES,
+                "alert_view": request.app.state.notice_alerts.view(connection),
+                "alert_test_sent": request.query_params.get("alert_test") == "sent",
             },
         )
 
@@ -125,6 +127,16 @@ def install_discovery(app, templates, clock, connection_dependency):
         connection: Annotated[Connection | None, Depends(connection_dependency)],
     ):
         return listing(request, connection)
+
+    @app.post(
+        "/discover/alerts/test",
+        dependencies=[Depends(require_private_page), Depends(require_write)],
+    )
+    def test_notification(request: Request, form: Annotated[dict, Depends(watch_form)]):
+        if form.get("action") != ["test"]:
+            raise HTTPException(422, "請使用傳送測試訊息按鈕。")
+        request.app.state.notice_alerts.send_test()
+        return RedirectResponse("/discover?alert_test=sent", status_code=303)
 
     @app.post("/discover/navigation/queue", dependencies=[Depends(require_write)])
     def queue_navigation(

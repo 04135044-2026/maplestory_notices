@@ -6,6 +6,12 @@
     <title>{% block title %}新楓之谷公告懶人包{% endblock %}</title>
     <style>
       .qa-page, .qa-activity { min-width: 0; overflow-wrap: anywhere; }
+      .notice-alerts { margin-bottom: 1.5rem; padding: 1rem; background: white; border: 1px solid #d3dfd6; border-radius: .75rem; overflow-wrap: anywhere; }
+      .notice-alerts h2 { margin-top: 0; }
+      .notice-alert-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .5rem 1rem; align-items: start; padding: .6rem 0; border-bottom: 1px solid #d3dfd6; }
+      .notice-alert-title { min-width: 0; }
+      .notice-alert-error { grid-column: 1 / -1; margin: 0; color: #526759; }
+      @media (max-width: 700px) { .notice-alert-row { grid-template-columns: auto minmax(0, 1fr); } .notice-alert-title { grid-column: 1 / -1; } }
       .qa-form label { display: block; width: auto; }
       .qa-form textarea { margin: .5rem 0; }
       .qa-history-filters { align-items: end; }

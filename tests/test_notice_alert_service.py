@@ -1,0 +1,285 @@
+"""Background lifecycle and notification UI: maple_test, fake HTTP, no models."""
+
+import json
+from datetime import timedelta
+
+import pytest
+import sqlalchemy as sa
+from alembic import command
+from bs4 import BeautifulSoup
+from fastapi.testclient import TestClient
+from pydantic import SecretStr, ValidationError
+from test_discord_webhook import WEBHOOK
+from test_notice_alerts import core as core
+from test_notice_list import page, row
+from test_official_http import FakeHTTP, bulletin, reply
+from test_summary_apply import summary_db as summary_db
+
+from app import models as m
+from app import notice_alert_service as service
+from app.config import Settings
+from app.db import Database
+from app.main import create_app, search_connection
+from maintenance.cleanup_issue45_fake_calls import snapshot
+
+
+@pytest.fixture
+def runner(core, settings):
+    configured = settings.model_copy(update={"discord_webhook_url": SecretStr(WEBHOOK)})
+    return service.NoticeAlerts(
+        core.conn.engine,
+        configured,
+        FakeHTTP(),
+        discord_http=core.discord,
+        transactions=core.transactions,
+        clock=lambda: core.tick[0],
+        autostart=False,
+    )
+
+
+@pytest.mark.parametrize("condition", ["read_only", "no_webhook", "no_tables"])
+def test_disabled_conditions_do_not_start_or_fetch(core, runner, condition):
+    if condition == "read_only":
+        runner.settings.maple_py_read_only = True
+    elif condition == "no_webhook":
+        runner.sender = None
+    else:
+        command.downgrade(core.config, "0020_qa_scope_and_progress")
+    runner.start()
+    view = runner.view(core.conn)
+    assert not view["enabled"] and view["reason"] and runner.thread is None
+    assert not runner.official_http.calls and not core.discord.calls
+    assert runner.next_check_at is None
+
+
+def test_loop_checks_immediately_and_keeps_scheduling_after_failure(
+    core, runner, caplog
+):
+    runner.official_http.responses.extend(
+        [RuntimeError("fail " + WEBHOOK), bulletin()[0], page([])]
+    )
+    waits = []
+
+    class Stop:
+        def is_set(self):
+            return False
+
+        def wait(self, seconds):
+            waits.append(seconds)
+            if len(waits) == 2:
+                return True
+            core.tick[0] += timedelta(seconds=seconds)
+            return False
+
+    runner.stop_event = Stop()
+    runner._loop()
+    assert waits == [1800, 1800] and len(runner.official_http.calls) == 3
+    assert runner.next_check_at == core.tick[0] + timedelta(minutes=30)
+    assert runner.last_error is None
+    assert (
+        core.conn.scalar(sa.select(m.notice_alert_state.c.initialized_at))
+        == core.tick[0]
+    )
+    assert WEBHOOK not in caplog.text and not core.discord.calls
+
+
+def test_unexpected_check_error_is_masked_and_next_check_remains_scheduled(
+    core, runner, monkeypatch
+):
+    def broken(*args, **kwargs):
+        raise RuntimeError(WEBHOOK)
+
+    monkeypatch.setattr(service, "check_once", broken)
+    result = runner.run_once()
+    assert WEBHOOK not in result["error"] and result["error"]
+    assert runner.next_check_at == core.tick[0] + timedelta(minutes=30)
+
+
+def test_startup_failure_does_not_stop_app(core, runner, monkeypatch, caplog):
+    def broken(_):
+        raise RuntimeError(WEBHOOK)
+
+    monkeypatch.setattr(service, "available", broken)
+    runner.start()
+    assert runner.start_error and runner.thread is None and runner.next_check_at is None
+    assert WEBHOOK not in caplog.text
+
+
+def test_start_creates_only_one_background_thread_and_close_cancels(
+    core, runner, monkeypatch
+):
+    calls = []
+
+    class Thread:
+        def __init__(self, **kwargs):
+            calls.append(kwargs)
+
+        def start(self):
+            calls.append("start")
+
+        def join(self, **kwargs):
+            calls.append("join")
+
+    monkeypatch.setattr(service.threading, "Thread", Thread)
+    runner.autostart = True
+    runner.start()
+    runner.start()
+    assert calls.count("start") == 1 and callable(calls[0]["target"])
+    runner.close()
+    assert (
+        runner.stop_event.is_set()
+        and calls[-1] == "join"
+        and runner.next_check_at is None
+    )
+
+
+def test_shutdown_cancels_before_send_and_keeps_pending_for_restart(core, runner):
+    core.run()
+    runner.official_http.responses.extend(
+        [bulletin()[0], page([row(1, title="臨時維護")]), *bulletin()]
+    )
+
+    def after_detail():
+        if len(runner.official_http.calls) == 3:
+            runner.stop_event.set()
+
+    runner.official_http.before_request = after_detail
+    result = runner.run_once()
+    assert result["cancelled"] and not core.discord.calls
+    assert core.conn.scalar(sa.select(m.notice_alerts.c.state)) == "pending"
+
+
+def client_app(core, runner):
+    app = create_app(
+        runner.settings,
+        database=Database(),
+        clock=lambda: core.tick[0],
+        notice_alerts=runner,
+    )
+    app.dependency_overrides[search_connection] = lambda: core.conn
+    return app
+
+
+def test_notice_page_status_recent_ten_and_successful_test_without_baseline_write(
+    core, runner
+):
+    core.run([row(n, title=f"維護公告 {n} <img>") for n in range(12)])
+    app = client_app(core, runner)
+    with TestClient(app) as client:
+        before = snapshot(core.conn, core.schema)
+        response = client.get("/discover")
+        soup = BeautifulSoup(response.text, "html.parser")
+        panel = soup.select_one(".notice-alerts")
+        assert "已啟用" in panel.get_text() and "每 30 分鐘" in panel.get_text()
+        assert len(panel.select(".notice-alert-row")) == 10 and not panel.select("img")
+        assert panel.select_one("form")["method"] == "post"
+        assert not panel.select_one("button").has_attr("disabled")
+        assert (
+            WEBHOOK not in response.text and "synthetic-fake-token" not in response.text
+        )
+        core.discord.responses.append(reply(b"", 204))
+        result = client.post(
+            "/discover/alerts/test", data={"action": "test"}, follow_redirects=False
+        )
+        assert result.status_code == 303
+        assert "測試訊息已傳送" in client.get(result.headers["location"]).text
+        assert (
+            "Discord 通知測試"
+            in json.loads(core.discord.calls[0][2]["data"])["content"]
+        )
+        assert snapshot(core.conn, core.schema) == before
+    assert runner.stop_event.is_set()
+
+
+def test_test_notification_does_not_initialize_first_check(core, runner):
+    with TestClient(client_app(core, runner)) as client:
+        core.discord.responses.append(reply(b"", 204))
+        assert (
+            client.post("/discover/alerts/test", data={"action": "test"}).status_code
+            == 200
+        )
+        assert (
+            core.conn.scalar(
+                sa.select(sa.func.count()).select_from(m.notice_alert_state)
+            )
+            == 0
+        )
+        assert (
+            core.conn.scalar(sa.select(sa.func.count()).select_from(m.notice_alerts))
+            == 0
+        )
+
+
+def test_post_permissions_and_disabled_webhook_prevent_http(core, runner):
+    app = client_app(core, runner)
+    with TestClient(app) as client:
+        assert (
+            client.post(
+                "/discover/alerts/test",
+                data={"action": "test"},
+                headers={"sec-fetch-site": "cross-site"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post("/discover/alerts/test", data={"action": "bad"}).status_code
+            == 422
+        )
+        runner.sender = None
+        assert (
+            client.post("/discover/alerts/test", data={"action": "test"}).status_code
+            == 409
+        )
+        panel = BeautifulSoup(client.get("/discover").text, "html.parser").select_one(
+            ".notice-alerts"
+        )
+        assert "尚未設定 Discord Webhook" in panel.get_text() and panel.button.has_attr(
+            "disabled"
+        )
+        app.state.read_only = True
+        assert client.get("/discover").status_code == 404
+        assert (
+            client.post("/discover/alerts/test", data={"action": "test"}).status_code
+            == 404
+        )
+        assert not core.discord.calls
+
+
+def test_test_message_429_sets_deadline_without_initializing(core, runner):
+    with TestClient(client_app(core, runner)) as client:
+        core.discord.responses.append(reply('{"retry_after":1800}', 429))
+        assert (
+            client.post("/discover/alerts/test", data={"action": "test"}).status_code
+            == 429
+        )
+        assert (
+            client.post("/discover/alerts/test", data={"action": "test"}).status_code
+            == 429
+        )
+        assert len(core.discord.calls) == 1
+        state = core.conn.execute(sa.select(m.notice_alert_state)).mappings().one()
+        assert state["initialized_at"] is None
+        assert state["retry_until"] == core.tick[0] + timedelta(minutes=30)
+
+
+def test_test_error_never_exposes_webhook(core, runner, caplog):
+    with TestClient(client_app(core, runner)) as client:
+        core.discord.responses.append(RuntimeError(WEBHOOK))
+        response = client.post("/discover/alerts/test", data={"action": "test"})
+        assert (
+            response.status_code == 502 and WEBHOOK not in response.text + caplog.text
+        )
+
+
+def test_interval_defaults_and_minimum(settings):
+    assert settings.notice_alert_interval_minutes == 30
+    assert (
+        Settings(
+            _env_file=None, maple_py_database_url=None, notice_alert_interval_minutes=10
+        ).notice_alert_interval_minutes
+        == 10
+    )
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None, maple_py_database_url=None, notice_alert_interval_minutes=9
+        )
