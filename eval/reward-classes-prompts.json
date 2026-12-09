@@ -1,0 +1,35 @@
+{
+  "principles_sha256": "1097eca309b035d499d9157a5ad652e6182a0fb63e3d1b7d87a6beef16a876d2",
+  "versions": [
+    {
+      "version": "reward-class-v1-693d4105ea42",
+      "prompt_sha256": "693d4105ea4242a115764f61aceb8a9ba48f8bb39d04a65d4158f2111b71b938",
+      "principles_sha256": "1097eca309b035d499d9157a5ad652e6182a0fb63e3d1b7d87a6beef16a876d2",
+      "change": "Initial approved taxonomy and verbatim annotation principles.",
+      "dev_big_correct": 39,
+      "dev_fine_correct": 35,
+      "dev_count": 40
+    },
+    {
+      "version": "reward-class-v2-b038aeb7adea",
+      "prompt_sha256": "b038aeb7adeaeceba06079b6283be31f8ee66732fe2b478fafb4edff1ed93f56",
+      "principles_sha256": "1097eca309b035d499d9157a5ad652e6182a0fb63e3d1b7d87a6beef16a876d2",
+      "change": "Add only five reviewed dev examples: g027, g029, g079, g080, g120. Principles unchanged.",
+      "dev_big_correct": 39,
+      "dev_fine_correct": 38,
+      "dev_count": 40,
+      "frozen_for_test": true,
+      "test_result": {
+        "count": 79,
+        "big_correct": 78,
+        "fine_correct": 73,
+        "legacy_big_correct": 44,
+        "false_not_item": 0,
+        "uncertain": 3,
+        "uncertain_correct": 2,
+        "passed": true,
+        "runs": 1
+      }
+    }
+  ]
+}

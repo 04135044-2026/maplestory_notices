@@ -78,7 +78,13 @@ def official_table_rows(connection, question, contexts, terms=None):
                 key = (aid, block["id"], index)
                 if key in seen or (index == 0 and header):
                     continue
-                if contains_terms(line, words):
+                cells = [cell.strip() for cell in line.split("|")]
+                matched = (
+                    any(terms.matches_category(cell, question) for cell in cells)
+                    if terms.classes is not None
+                    else contains_terms(line, words)
+                )
+                if matched:
                     seen.add(key)
                     rows.append(
                         {

@@ -5,8 +5,8 @@ from uuid import uuid4
 import sqlalchemy as sa
 
 from app import models as m
+from app.reward_classes import FINE_CLASSES
 from app.search_terms import (
-    APPEARANCE,
     WHITESPACE_TABLE,
     SearchTerms,
     contains_terms,
@@ -54,6 +54,14 @@ def load_terms(connection):
         .mappings()
         .all()
     )
+    from app.reward_class_store import available as classes_available
+    from app.reward_class_store import snapshot
+
+    if classes_available(connection):
+        classes, corrections = snapshot(connection)
+        return SearchTerms(
+            aliases, categories, classes=classes, corrections=corrections
+        )
     return SearchTerms(aliases, categories)
 
 
@@ -132,8 +140,8 @@ def save_alias(connection, term, also_find, exclude_terms=(), *, ident=None, now
 
 def save_category_term(connection, term, category, *, ident=None, now):
     term = _value(term)
-    if category not in APPEARANCE.pattern.split("|"):
-        raise ValueError("請選擇現有外觀類別。")
+    if category not in FINE_CLASSES:
+        raise ValueError("請選擇現有獎勵細類。")
     return _save(
         connection,
         m.search_category_terms,
@@ -165,7 +173,7 @@ def management_view(connection):
     view = {
         "terms_available": available(connection),
         "term_groups": [],
-        "term_categories": APPEARANCE.pattern.split("|"),
+        "term_categories": FINE_CLASSES,
     }
     if not view["terms_available"]:
         return view

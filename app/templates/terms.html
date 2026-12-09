@@ -17,7 +17,7 @@
 {% block content %}
 <section class="terms-page" aria-labelledby="terms-title">
   <h1 id="terms-title">術語</h1>
-  <p>術語可用來找玩家用語與錯字；類別詞可補上名稱中沒有的外觀類別。修改後，下次搜尋與問答就會生效。</p>
+  <p>術語可用來找玩家用語與錯字；類別詞可指定獎勵細類。修改後，下次搜尋與問答就會生效。</p>
   {% if term_error %}<p class="term-error" role="alert">{{ term_error }}</p>{% endif %}
   {% if not terms_available %}
   <p>術語管理尚未啟用，請先升級至 0022_search_terms。</p>

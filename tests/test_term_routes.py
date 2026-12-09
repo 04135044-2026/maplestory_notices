@@ -97,7 +97,7 @@ def test_add_edit_disable_enable_preview_and_search_next_request(terms):
 
 
 def test_category_form_updates_search_and_linked_official_rows(terms):
-    for word, category in [("壁爐", "家具"), ("床", "家具"), ("珈溫的槍", "外觀")]:
+    for word, category in [("壁爐", "家具"), ("床", "家具"), ("珈溫的槍", "點裝")]:
         assert add(terms, "categories", term=word, category=category).status_code == 303
     text = (
         "獎勵 | 數量\n魔法之火壁爐交換券 | 1\n古色古香的床交換券 | 1\n"
@@ -129,7 +129,11 @@ def test_category_form_updates_search_and_linked_official_rows(terms):
     page = terms.client.get("/terms").text
     assert "官方表格列不計入此數" in page
     soup = BeautifulSoup(page, "html.parser")
-    assert len(soup.select("#add-categories-category option")) == 18
+    from app.reward_classes import FINE_CLASSES
+
+    assert [o["value"] for o in soup.select("#add-categories-category option")] == list(
+        FINE_CLASSES
+    )
 
 
 @pytest.mark.parametrize(

@@ -127,6 +127,11 @@ def search_catalog(
     ).mappings():
         if row["search_context"] is None:
             raise ValueError("Replay the Node backup to restore reward search context")
+        if (
+            terms.classes is not None
+            and terms.classify(row["name"], row["category"])["not_item"]
+        ):
+            continue
         # Apply current classification to cached imports without writing them.
         row = {
             **row,

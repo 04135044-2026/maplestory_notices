@@ -155,6 +155,8 @@ def build_rows(
             "notice_alert_state",
             "search_aliases",
             "search_category_terms",
+            "reward_class_models",
+            "reward_class_corrections",
         }
     }
     rejected = []

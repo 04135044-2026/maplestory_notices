@@ -202,6 +202,11 @@ def keyword_methods(connection, question, methods, terms=None):
         mid = reward["method_id"]
         if mid not in methods:
             continue
+        if (
+            terms.classes is not None
+            and terms.classify(reward["name"], reward["category"])["not_item"]
+        ):
+            continue
         name = normalize_search(reward["name"] or "")
         category = normalize_name(
             reward_type(reward["name"], reward["category"], terms=terms)
@@ -212,10 +217,15 @@ def keyword_methods(connection, question, methods, terms=None):
         ):
             explicit.add(mid)
             hits.add(mid)
-        if (len(name) >= 2 and name in needle) or any(
-            reward_matches(reward, term, terms=terms) or term in category
-            for term in query_terms
-        ):
+        category_hit = (
+            terms.matches_category(reward["name"], question)
+            if terms.classes is not None and category_question(question, terms)
+            else any(
+                reward_matches(reward, term, terms=terms) or term in category
+                for term in query_terms
+            )
+        )
+        if (len(name) >= 2 and name in needle) or category_hit:
             hits.add(mid)
     # V2 official reward tables can contain names not normalized into rewards.
     # Read their linked official blocks in one batch, never agent fallback text.
@@ -259,6 +269,14 @@ def keyword_methods(connection, question, methods, terms=None):
         if any(literal_contains(text, value) for value in quoted):
             explicit.add(mid)
             hits.add(mid)
+        if terms.classes is not None and category_question(question, terms):
+            if any(
+                terms.matches_category(cell.strip(), question)
+                for line in text.splitlines()
+                for cell in line.split("|")
+            ):
+                hits.add(mid)
+            continue
         appearance = any(term in needle for term in ("外觀", "點裝")) and any(
             contains_terms(text, [s]) for s in terms.category_words("外觀")
         )

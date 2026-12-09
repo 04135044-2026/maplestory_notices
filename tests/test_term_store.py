@@ -140,7 +140,7 @@ def test_category_validation_and_database_constraints(summary_db):
     ident = save_category_term(conn, "壁 爐", "家具", now=FIXED_NOW)
     with pytest.raises(ValueError, match="已存在"):
         save_category_term(conn, "壁爐（7日）", "家具", now=FIXED_NOW)
-    with pytest.raises(ValueError, match="現有外觀類別"):
+    with pytest.raises(ValueError, match="現有獎勵細類"):
         save_category_term(conn, "床", "成長與強化", now=FIXED_NOW)
     for table, values in [
         (m.search_aliases, {"also_find": []}),

@@ -17,7 +17,7 @@ from app.node_backup.rewards import activity_rewards
 from app.periods import FIXED_NOW, database_state, period_text, reward_availability
 from app.row_builder import append_periods
 from app.search import search_catalog
-from app.search_terms import REWARD_TYPES, normalize_search, reward_matches
+from app.search_terms import REWARD_TYPES, SearchTerms, normalize_search, reward_matches
 from app.term_defaults import BUILTIN_TERMS
 
 GOLDEN = json.loads(
@@ -132,6 +132,7 @@ def test_node_golden_result_sets_and_relative_order(imported):
             case["type"],
             now=FIXED_NOW,
             supplement_notice=False,
+            terms=SearchTerms(),
         )
         actual = [identity(row) for row in rows]
         expected = [row for row in case["all"] if row not in exceptions]
@@ -197,7 +198,7 @@ def test_search_is_select_only_and_returns_current_versions(imported, monkeypatc
     sa.event.listen(connection, "before_cursor_execute", record)
     try:
         rows = search_catalog(connection, "椅子", now=FIXED_NOW)
-        assert rows and len(statements) == 7
+        assert rows and len(statements) == 10
     finally:
         sa.event.remove(connection, "before_cursor_execute", record)
     for row in rows:

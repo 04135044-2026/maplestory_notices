@@ -11,13 +11,14 @@ from app.qa_keys import protect_payload
 
 
 class QuestionCalls:
-    def __init__(self, transactions, question_id, source):
+    def __init__(self, transactions, question_id, source, purpose="玩家問答"):
         self.transactions, self.question_id, self.source = (
             transactions,
             question_id,
             source,
         )
         self.number = 0
+        self.purpose = purpose
 
     def __call__(self, attempt):
         self.number += 1
@@ -28,7 +29,7 @@ class QuestionCalls:
             "target_key": "",
             "method_id": None,
             "attempt_number": self.number,
-            "purpose": "玩家問答",
+            "purpose": self.purpose,
             "key_source": self.source.kind,
             **{
                 key: attempt.get(key)

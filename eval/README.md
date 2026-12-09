@@ -19,6 +19,51 @@ split once, after freezing the prompt. Do not edit the frozen gold file; any
 correction requires a new file and SHA-256. All 119 rows have `not_item == false`:
 evaluate false exclusions of real items, but do not calculate not-item recall.
 
+### Reward classification workflow
+
+The fixed taxonomy lives in `app/reward_classes.py`. Effective classes resolve
+name corrections first, then category terms, model labels and the legacy rules.
+Name corrections are append-only versions; clearing or restoring a correction
+adds another version. Source imports cannot write either classification table.
+
+`eval/reward-classes-prompts.json` records each prompt version, its SHA-256 and
+the approved principles SHA-256. Version 2 adds only five reviewed dev examples;
+the principles are unchanged. Do not tune the frozen prompt using test results.
+
+Use an isolated, migrated `maple_test` schema for development. The maintenance
+CLI defaults to planning; without `--input`, it reads unclassified current names
+from the selected database in a read-only transaction. A candidate JSON file can
+instead be supplied with `--input`. For example:
+
+```powershell
+uv run --no-sync python -m app.reward_class_cli --schema py_test_<uuid> --output eval/results/reward-classes/all
+uv run --no-sync python -m app.reward_class_cli generate --input <candidates.json> --schema py_test_<uuid> --output eval/results/reward-classes/all
+uv run --no-sync python -m app.reward_class_cli apply --apply --input <candidates.json> --schema py_test_<uuid> --output eval/results/reward-classes/all
+```
+
+The plan prints name and estimated batch counts without calling a model.
+Generation uses the website Gemini model and fallbacks, strict structured
+output, one atomic checkpoint per batch, and per-attempt `model_calls` records
+with purpose `獎勵分類`. Call records contain input hashes and sanitized attempt
+metadata, never prompt text or credentials. Invalid labels remain uncertain
+and fall back to legacy rules until reviewed. Resume with the same command:
+completed batches are skipped and input/prompt changes are rejected. If call
+recording fails, repair the missing records before resuming or applying.
+An interrupted batch without a result checkpoint requires checking its saved
+call records before continuing; it is not silently submitted a second time.
+Only documented 429/503/504 failures without received output may be retried
+with `--retry-service`; classification mistakes are never retried as service errors.
+Applying classifications requires `--apply` and database revision
+`0023_reward_classes`. Production application belongs to ticket 49 stage 5.
+
+For evaluation, use `generate --split dev` and `score --split dev` in a dev
+output directory. Freeze with `freeze --output <evaluation-root>`, then use
+`generate --split test --output <evaluation-root>/test` and `score --split test`.
+The root stores a single test-run identity, and the test directory keeps its
+batch checkpoints. Keep that root for resumability and to prevent a second test
+run. If the preregistered thresholds fail, stop and report the errors to the
+maintainer. Do not start the full classification run or apply its results.
+
 ## Hybrid threshold evaluation
 
 The separate 16-question search-trap supplement is

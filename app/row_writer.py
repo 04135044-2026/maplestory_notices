@@ -27,6 +27,8 @@ def write_rows(connection, rows, *, table_rewards=True):
             "notice_alert_state",
             "search_aliases",
             "search_category_terms",
+            "reward_class_models",
+            "reward_class_corrections",
         )
     ):
         raise ValueError("Source row writes cannot include personal data")

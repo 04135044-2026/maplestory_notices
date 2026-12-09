@@ -63,7 +63,7 @@ def literal_contains(value, query):
 class SearchTerms:
     """One request's active terminology; no I/O, patterns or fuzzy matching."""
 
-    def __init__(self, aliases=None, categories=()):
+    def __init__(self, aliases=None, categories=(), *, classes=None, corrections=None):
         if aliases is None:
             aliases = [
                 {"term": t, "also_find": list(a), "exclude_terms": list(e)}
@@ -71,6 +71,50 @@ class SearchTerms:
             ]
         self.aliases = {normalize_name(r["term"]): r for r in aliases}
         self.categories = tuple(categories)
+        self.classes, self.corrections = classes, corrections
+
+    def classify(self, name, category=None):
+        from app.reward_classes import resolve
+
+        return resolve(name, category, terms=self)
+
+    def matches_category(self, name, question):
+        """Known classes take precedence over expanded category keywords."""
+        from app.reward_classes import FINE_CLASSES
+
+        labels = self.category_labels(question)
+        keywords = {*FINE_CLASSES, *REWARD_TYPES, *APPEARANCE.pattern.split("|")}
+        resolved = self.classify(name)
+        if (
+            resolved["fine"] is not None
+            and name not in keywords
+            and literal_contains(question, name)
+            and normalize_name(name)
+        ):
+            return not resolved["not_item"]
+        if resolved["not_item"]:
+            return False
+        if self.classes is None or resolved["fine"] is None:
+            return contains_terms(name, self.category_words(question))
+        if labels == ["外觀"]:
+            return resolved["big"] == REWARD_TYPES[0]
+        synonyms = {
+            "服裝": "點裝",
+            "帽子": "點裝",
+            "勳章": "稱號與勳章",
+            "背景": "背景與主題",
+            "皮膚": "其他外觀",
+            "髮型": "其他外觀",
+            "臉型": "其他外觀",
+            "名牌": "名牌與聊天戒指",
+            "聊天戒指": "名牌與聊天戒指",
+            "角色選擇畫面": "背景與主題",
+        }
+        targets = {synonyms.get(label, label) for label in labels}
+        targets.update(r["category"] for r in self.categories if r["term"] in labels)
+        if not targets.intersection({*FINE_CLASSES, *REWARD_TYPES}):
+            return contains_terms(name, self.category_words(question))
+        return resolved["fine"] in targets or resolved["big"] in targets
 
     def matched_aliases(self, question):
         needle = normalize_name(question)
@@ -85,6 +129,8 @@ class SearchTerms:
         return question + ("\n" + " ".join(words) if words else "")
 
     def category_labels(self, question):
+        from app.reward_classes import FINE_CLASSES
+
         needle = normalize_name(question)
         if "外觀" in needle or "點裝" in needle:
             return ["外觀"]
@@ -94,6 +140,7 @@ class SearchTerms:
                 for term in (
                     *APPEARANCE.pattern.split("|"),
                     *REWARD_TYPES[:-1],
+                    *(FINE_CLASSES if self.classes is not None else ()),
                     *(r["term"] for r in self.categories),
                 )
                 if normalize_name(term) in needle
@@ -103,9 +150,16 @@ class SearchTerms:
     def category_words(self, question):
         labels = self.category_labels(question)
         if labels == ["外觀"]:
+            from app.reward_classes import CLASSES
+
             return [
                 *APPEARANCE.pattern.split("|"),
-                *(r["term"] for r in self.categories),
+                *(CLASSES[REWARD_TYPES[0]] if self.classes is not None else ()),
+                *(
+                    r["term"]
+                    for r in self.categories
+                    if self.classes is None or r["category"] in CLASSES[REWARD_TYPES[0]]
+                ),
             ]
         return list(
             dict.fromkeys(
@@ -120,6 +174,15 @@ class SearchTerms:
 def reward_matches(reward, query, *, terms=None):
     terms = terms if terms is not None else SearchTerms()
     needle = normalize_name(query)
+    if terms.classes is not None:
+        resolved = terms.classify(reward.get("name") or "", reward.get("category"))
+        if resolved["not_item"]:
+            return False
+        if needle and needle in {
+            normalize_name(resolved["fine"] or ""),
+            normalize_name(resolved["big"]),
+        }:
+            return True
     values = [reward.get(k) or "" for k in ("name", "category")]
     if alias := terms.aliases.get(needle):
         return any(
@@ -139,6 +202,8 @@ def reward_matches(reward, query, *, terms=None):
 
 
 def reward_type(name, category=None, *, terms=None):
+    if terms is not None and terms.classes is not None:
+        return terms.classify(name, category)["big"]
     if (
         category
         or APPEARANCE.search(normalize_search(name))

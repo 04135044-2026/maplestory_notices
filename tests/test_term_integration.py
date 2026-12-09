@@ -87,7 +87,7 @@ def test_keyword_alias_applies_to_both_title_fields(web, title_field):
 
 def test_custom_categories_drive_official_rows_classification_and_next_request(web):
     conn = web.conn
-    words = [("壁爐", "家具"), ("床", "家具"), ("珈溫的槍", "外觀")]
+    words = [("壁爐", "家具"), ("床", "家具"), ("珈溫的槍", "點裝")]
     ids = [
         save_category_term(conn, word, category, now=NOW) for word, category in words
     ]

@@ -4,6 +4,9 @@ import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB
 
+from app.reward_class_schema import tables as reward_class_tables
+from app.reward_classes import FINE_CLASSES
+
 metadata = sa.MetaData(
     naming_convention={
         "pk": "pk_%(table_name)s",
@@ -16,6 +19,9 @@ metadata = sa.MetaData(
 
 def identifier(name="id", **kwargs):
     return sa.Column(name, sa.Text, **kwargs)
+
+
+reward_class_models, reward_class_corrections = reward_class_tables(metadata)
 
 
 search_aliases = sa.Table(
@@ -53,8 +59,7 @@ search_category_terms = sa.Table(
     sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
     sa.CheckConstraint("normalized_term <> ''", name="nonempty_category_term"),
     sa.CheckConstraint(
-        "category IN ('椅子','外觀','點裝','服裝','家具','帽子','勳章','背景',"
-        "'皮膚','髮型','臉型','海報','旗幟','名牌','聊天戒指','機器人','特效','角色選擇畫面')",
+        "category IN (" + ",".join(repr(v) for v in FINE_CLASSES) + ")",
         name="known_term_category",
     ),
 )
