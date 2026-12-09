@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "list_cards.html" import group_heading, card_grid %}
 {% block title %}問答 · 新楓之谷公告懶人包{% endblock %}
 {% block content %}<section class="qa-page"><h1>問答</h1>
 {% if not qa_available %}<p role="status">問答尚未啟用，請先升級至 0020_qa_scope_and_progress。</p>{% else %}
@@ -16,13 +17,18 @@
 <button>篩選</button><a href="/qa">清除</a>
 </form>
 {% if qa_history.date_error %}<p role="status">{{ qa_history.date_error }}</p>{% endif %}
-{% for row in qa_history.rows %}
+{% for group in qa_history.rows|question_days %}
+<section class="overview-group qa-history-day" aria-labelledby="qa-day-{{ loop.index }}">
+{% call group_heading(group.title, 'qa-day-' ~ loop.index) %}本頁 {{ group.rows|length }} 題{% endcall %}
+{% call card_grid(2) %}{% for row in group.rows %}
 {% set state, tone = ('找不到答案', 'expiring') if row.status == 'done' and row.refused else ('已找到答案', 'active') if row.status == 'done' else ('失敗', 'ended') if row.status == 'failed' else ('處理中', 'upcoming') %}
-<div class="qa-history-row">
-<div class="qa-history-meta"><time datetime="{{ row.asked_at.isoformat() }}" title="{{ row.asked_at|taipei_time }}">{{ (row.asked_at|taipei_time)[5:] }}</time><span class="state-badge status-{{ tone }}">{{ state }}</span><span class="badge">{{ '全部活動' if row.include_all else '進行中' }}</span></div>
-<a class="qa-history-question" href="/qa/{{ row.id }}" title="{% if row.activity_id %}{{ row.activity_title or '指定活動' }}｜{% endif %}{{ row.question }}">{% if row.activity_id %}<small>{{ row.activity_title or '指定活動' }}｜</small>{% endif %}{{ row.question }}</a>
+<li><div class="activity-row list-card-content qa-history-row">
+<a class="qa-history-question list-card-title" href="/qa/{{ row.id }}" title="{% if row.activity_id %}{{ row.activity_title or '指定活動' }}｜{% endif %}{{ row.question }}">{% if row.activity_id %}<small>{{ row.activity_title or '指定活動' }}｜</small>{% endif %}{{ row.question }}</a>
+<div class="qa-history-meta"><span class="state-badge status-{{ tone }}">{{ state }}</span><span class="badge">{{ '全部活動' if row.include_all else '進行中' }}</span></div>
+<div class="qa-history-footer"><time datetime="{{ row.asked_at.isoformat() }}" title="{{ row.asked_at|taipei_time }}">{{ (row.asked_at|taipei_time)[11:] }}</time>
 <form method="post" action="/qa/{{ row.id }}/delete" class="qa-history-delete"><input type="hidden" name="action" value="delete"><input type="hidden" name="back" value="{{ qa_history.url }}"><button aria-label="刪除提問：{{ row.question }}">刪除</button></form>
-</div>{% else %}<p class="qa-history-empty">{{ qa_history.empty_message }}</p>{% endfor %}
+</div></div></li>{% endfor %}{% endcall %}
+</section>{% else %}<p class="qa-history-empty">{{ qa_history.empty_message }}</p>{% endfor %}
 <nav class="qa-history-pages" aria-label="提問紀錄換頁">{% if qa_history.previous_url %}<a rel="prev" href="{{ qa_history.previous_url }}">‹ 上一頁</a>{% endif %}<span>第 {{ qa_history.page }}／共 {{ qa_history.pages }} 頁</span>{% if qa_history.next_url %}<a rel="next" href="{{ qa_history.next_url }}">下一頁 ›</a>{% endif %}</nav>
 </section>{% endif %}
 {% endif %}</section>{% endblock %}

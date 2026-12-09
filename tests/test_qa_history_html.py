@@ -51,8 +51,7 @@ def test_history_labels_scoped_title_and_usage(web):
             "全部活動" if ident == "answer" else "進行中"
         )
         assert (
-            row.time.get_text() == "12/07 12:00"
-            and row.time["title"] == "2026/12/07 12:00"
+            row.time.get_text() == "12:00" and row.time["title"] == "2026/12/07 12:00"
         )
         assert long_question in link["title"] and not row.select("img")
         if ident == "answer":
@@ -115,3 +114,27 @@ def test_history_empty_and_reversed_date_notice_are_visible(web):
         in soup.select_one('.qa-history [role="status"]').get_text()
     )
     assert len(soup.select(".qa-history-row")) == 1
+
+
+def test_day_cards_use_taipei_boundaries_and_only_count_current_page(web):
+    for n in range(21):
+        add(web, f"new-{n:02}", at=datetime(2026, 12, 7, 16, tzinfo=UTC))
+    add(web, "previous-day", at=datetime(2026, 12, 7, 15, 59, tzinfo=UTC))
+    first = BeautifulSoup(web.client.get("/qa").text, "html.parser")
+    assert first.select_one(".qa-history-day h2").get_text() == "2026/12/08（二）"
+    assert first.select_one(".qa-history-day .overview-meta").get_text() == "本頁 20 題"
+    second = BeautifulSoup(web.client.get("/qa?page=2").text, "html.parser")
+    groups = second.select(".qa-history-day.overview-group")
+    assert [g.h2.get_text() for g in groups] == ["2026/12/08（二）", "2026/12/07（一）"]
+    assert [g.select_one(".overview-meta").get_text() for g in groups] == [
+        "本頁 1 題"
+    ] * 2
+    for group in groups:
+        assert group.h2["id"] == group["aria-labelledby"]
+        grid = group.select_one(".activity-list.card-list-grid")
+        assert grid["style"] == "--card-columns: 2"
+        assert len(grid.select(":scope > li > .activity-row.list-card-content")) == 1
+    assert [r.time.get_text() for r in second.select(".qa-history-row")] == [
+        "00:00",
+        "23:59",
+    ]

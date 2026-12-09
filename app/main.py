@@ -21,6 +21,7 @@ from app.corrections import ACTIONS, ORIGINS
 from app.db import Database, create_database
 from app.discover_routes import install_discovery
 from app.images import IMAGE_MIMES
+from app.list_cards import notice_groups, question_days
 from app.manage import apply_edit
 from app.model_stats import install_model_stats
 from app.notes import activity_note
@@ -43,6 +44,8 @@ from app.writes import (
 
 logger = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+templates.env.filters["question_days"] = question_days
+templates.env.filters["notice_groups"] = notice_groups
 
 
 def valid_span(value):
