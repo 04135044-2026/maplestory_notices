@@ -2,3 +2,4 @@
 questions.jsonl -text
 questions-traps-supplement.jsonl -text
 questions-traps-qa.jsonl -text
+reward-classes-gold.jsonl -text

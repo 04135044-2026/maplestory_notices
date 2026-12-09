@@ -1,5 +1,24 @@
 # Frozen HTTP evaluation
 
+## Reward classes gold (ticket 49)
+
+`eval/reward-classes-gold.jsonl` contains the maintainer-reviewed reward
+classifications: 119 rows, with 40 `dev` rows and 79 `test` rows. It is a
+byte-for-byte copy of the approved LF version of
+`.scratch/python-rewrite/49-stage2/gold-v2.jsonl`. SHA-256:
+`9ff0a9685fde1ec6ff8588820ba9ff9532ed044b3100407d9b590de361cfef93`.
+`eval/.gitattributes` disables text conversion for this file to preserve its bytes.
+
+The 11 annotation principles in `eval/reward-classes-principles.md` are copied
+verbatim from the annotation-principles section of the reviewed
+`.scratch/python-rewrite/49-stage2/gold-v2.md`. Stage 3 must use this principles
+file for its classification prompt.
+
+Only rows with `split == "dev"` may be used to adjust the prompt. Run the `test`
+split once, after freezing the prompt. Do not edit the frozen gold file; any
+correction requires a new file and SHA-256. All 119 rows have `not_item == false`:
+evaluate false exclusions of real items, but do not calculate not-item recall.
+
 ## Hybrid threshold evaluation
 
 The separate 16-question search-trap supplement is
