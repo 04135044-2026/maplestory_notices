@@ -241,17 +241,19 @@ MAPLE_TEST_DATABASE_URL=postgresql://maple_app:<URL_ENCODED_PASSWORD>@127.0.0.1:
 MAPLE_PY_PORT=3221
 ```
 
-### Windows 自動啟動（工單 47，待階段 2 安裝）
+### Windows 自動啟動（工單 47，已安裝，待重開機驗收）
 
 固定啟動入口為 `scripts/start_site.py`。它會切到專案根目錄，要求使用本專案 `.venv` 的 Python，設定 `HF_HUB_OFFLINE=1`、`TRANSFORMERS_OFFLINE=1`，檢查 port 3221，並等待 `.env`／環境變數中 PostgreSQL 主機與 port 的 TCP 連線最多 120 秒。確認是本目錄的網站已在執行時正常結束；其他程序佔用或無法查明歸屬時記錄錯誤並以非零狀態結束。資料庫 TCP 逾時也以非零狀態結束，交由排程重試。此入口固定使用 3221；其他埠仍可用上面的開發啟動指令。
 
-以下命令從主目錄、以目前使用者的普通 PowerShell 執行。**目前只完成腳本與模擬測試，尚未安裝排程；需審查通過且維護者核准階段 2 後，才執行 Install。** 安裝只建立目前使用者的 `MapleNotice-<目前使用者 SID>` 工作，不要求管理員權限或 Windows 密碼，不會立即啟動網站；第一個定時觸發從安裝後 5 分鐘開始，登入觸發也會保留。若同名工作已存在，會先顯示原設定後停止，絕不覆蓋。
+2026-12-09 經審查通過及維護者核准，已用目前使用者的普通權限安裝 `MapleNotice-<目前使用者 SID>` 排程並啟動網站，舊手動程序已停止。首次與意外結束後恢復的 GET `/`、`/qa`、`/discover` 均為 200，通知區均為「已啟用」；結束網站程序後未手動重新啟動，排程在 **198.7 秒（約 3 分 19 秒）**內恢復。網站目前由排程維持，登入自動啟動仍待維護者重開機並登入驗收；證據在本機 `.scratch/python-rewrite/47-stage2/`。
+
+以下命令從主目錄、以目前使用者的普通 PowerShell 執行。安裝不要求管理員權限或 Windows 密碼，不會立即啟動網站；第一個定時觸發從安裝後 5 分鐘開始，登入觸發也會保留。若同名工作已存在，會先顯示原設定後停止，絕不覆蓋。目前已安裝，日常套用使用 Restart，無需再次 Install。
 
 ```powershell
 # Preview the definition without connecting to or changing Task Scheduler.
 powershell -NoProfile -File .\scripts\site-task.ps1 -Action Definition
 
-# Install only after stage 2 is approved.
+# Already installed; this command refuses to overwrite an existing task.
 powershell -NoProfile -File .\scripts\site-task.ps1 -Action Install
 
 # Inspect state, last exit code, and the installed definition.
@@ -281,7 +283,7 @@ Get-ScheduledTask -TaskName $siteTaskName | Get-ScheduledTaskInfo
 
 **往後工單套用新版本，一律使用 `site-task.ps1 -Action Restart`（排程停止再啟動），不再為每張工單另寫臨時啟動腳本或另開手動網站程序。** Restart 只對排程啟動的網站有效，無法重啟原本手動啟動的程序。移除排程不會停止正在執行的網站；若也要停止，請在 Remove 前先停止工作。
 
-暫停維護時，請先 `Disable-ScheduledTask -TaskName $siteTaskName`，再 `Stop-ScheduledTask -TaskName $siteTaskName`，避免定時觸發在 5 分鐘內重新啟動。恢復時先 `Enable-ScheduledTask -TaskName $siteTaskName`，再使用 Restart。若要一併移除，可在停用及停止後執行 Remove。登入後自動啟動、意外結束後最長等待 5 分鐘的恢復驗收，以及維護者重開機登入驗收留階段 2，不在階段 1 執行。
+暫停維護時，請先 `Disable-ScheduledTask -TaskName $siteTaskName`，再 `Stop-ScheduledTask -TaskName $siteTaskName`，避免定時觸發在 5 分鐘內重新啟動。恢復時先 `Enable-ScheduledTask -TaskName $siteTaskName`，再使用 Restart。若要一併移除，可在停用及停止後執行 Remove。實際意外結束後 5 分鐘內的恢復驗收已通過；最後仍需維護者重開機、登入後確認網站約 1 分鐘內可用且沒有跳出視窗，記錄結果後才結案。
 
 開發資料庫遷移只接受 `maple_py`，不會在網站啟動時自動執行：
 
