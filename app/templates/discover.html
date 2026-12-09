@@ -39,15 +39,16 @@
 <nav class="notice-filters" aria-label="公告分類">{% for key, label in [('version', '版本公告'), ('related', '相關異動'), ('routine', '例行維護'), ('all', '全部')] %}<a href="/discover?kind={{ key }}"{% if kind == key %} aria-current="page"{% endif %}>{{ label }}{% if key != 'all' %} {{ counts.get(key, 0) }}{% endif %}</a> {% endfor %}</nav>
 {% for group in entries|notice_groups %}<section class="overview-group saved-notice-group" aria-labelledby="saved-{{ group.kind }}">
 {% call group_heading(group.title, 'saved-' ~ group.kind) %}{{ '共' if group.rows|length == counts.get(group.kind, 0) else '本頁' }} {{ group.rows|length }} 篇{% if group.latest %} · 最新 {{ group.latest.strftime('%Y/%m/%d') }}{% endif %}{% endcall %}
-{% call card_grid(3) %}{% for entry in group.rows %}<li><div class="activity-row list-card-content notice-entry">
+{% call card_grid(3) %}{% for entry in group.rows %}<li><div class="activity-row list-card-content list-card-rows notice-entry">
 <h3><a class="list-card-title" href="/discover/{{ entry.id }}" title="{{ entry.title }}">{{ entry.title }}</a></h3>
-<p>{{ entry.published_date.strftime('%Y/%m/%d') if entry.published_date else '發布日未載明' }} · <span class="badge">{{ category(entry.url, entry.kind) }}</span></p>
-<p class="rule-split badge">{% if entry.has_manual_split %}已人工拆分 · {% endif %}
+<p class="notice-published list-card-line">{{ entry.published_date.strftime('%Y/%m/%d') if entry.published_date else '發布日未載明' }}{% if category(entry.url, entry.kind) == '活動專頁' %} · <span class="badge notice-category">活動專頁</span>{% endif %}</p>
+{% set split_status %}{% if entry.has_manual_split %}已人工拆分 · {% endif %}
 {% if entry.result.outcome == 'failed' %}{{ outcomes.failed }}
 {% elif entry.kind == 'version' and category(entry.url, entry.kind) == '版本公告' %}待整理（版本公告正文）
 {% elif entry.kind == 'version' %}規則拆分：{% if entry.activity_count %}{{ entry.activity_count }} 個活動 · {{ entry.method_count }} 個方法{% elif not read_only %}<a href="/discover/{{ entry.id }}/split">⚠ 拆不出活動，需要人工拆分</a>{% else %}⚠ 拆不出活動，需要人工拆分{% endif %}
-{% else %}{{ outcomes[entry.result.outcome] }}{% endif %}</p>
-<p>最後檢查：{{ entry.checked_at|taipei_time }}</p></div></li>{% endfor %}{% endcall %}</section>
+{% else %}{{ outcomes[entry.result.outcome] }}{% endif %}{% endset %}
+<p class="rule-split badge list-card-line" title="{{ split_status|striptags|trim }}">{{ split_status }}</p>
+<p class="notice-checked list-card-line" title="最後檢查：{{ entry.checked_at|taipei_time }}">最後檢查：{{ entry.checked_at|taipei_time }}</p></div></li>{% endfor %}{% endcall %}</section>
 {% else %}<p>這個分類尚無公告。</p>{% endfor %}
 <nav aria-label="公告分頁">{% if page > 1 %}<a href="/discover?kind={{ kind }}&amp;page={{ page - 1 }}">上一頁</a> · {% endif %}第 {{ page }} / {{ pages }} 頁{% if page < pages %} · <a href="/discover?kind={{ kind }}&amp;page={{ page + 1 }}">下一頁</a>{% endif %}</nav></section>
 <script src="/discover.js" defer></script>

@@ -16,7 +16,7 @@
       .qa-form textarea { margin: .5rem 0; }
       .qa-history-filters { align-items: end; }
       .qa-history-filters label:first-child { flex: 1 1 12rem; min-width: 0; }
-      .qa-history-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-block: .5rem; font-size: .9rem; }
+      .qa-history-meta { display: flex; align-items: center; gap: .4rem; font-size: .9rem; }
       .qa-history-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
       .qa-history-question small { color: #526759; }
       .qa-history-delete { margin: 0; }
@@ -104,6 +104,22 @@
       .notice-entry h3 { margin: .25rem 0; font-size: 1rem; }
       .notice-entry p { margin: .5rem 0; }
       .activity-row.list-card-content { display: block; height: auto; }
+      .activity-row.list-card-rows { display: grid; grid-template-rows: var(--list-card-rows); align-items: stretch; gap: .35rem; line-height: 1.65rem; }
+      .list-card-rows > * { min-width: 0; margin: 0; }
+      .list-card-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      .term-card-aliases { --list-card-rows: 2rem 2rem 2rem minmax(3rem, auto) minmax(3rem, auto); }
+      .term-card-categories { --list-card-rows: 2rem 2rem minmax(3rem, auto) minmax(3rem, auto); }
+      .term-name { display: flex; align-items: center; gap: .25rem; white-space: nowrap; }
+      .term-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .term-name .badge { flex-shrink: 0; }
+      .term-row .list-card-rows > p { margin: 0; }
+      .term-row .term-matches, .term-row .term-editor { margin: 0; }
+      .term-row summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; list-style-position: inside; }
+      .qa-history-row { --list-card-rows: 3.3rem 2.25rem 3rem; }
+      .notice-entry { --list-card-rows: 3.3rem 2rem 2rem 1.65rem; }
+      .notice-entry.list-card-rows > h3, .notice-entry.list-card-rows > p { margin: 0; }
+      .notice-entry .rule-split { justify-self: start; max-width: 100%; }
+      .notice-published { display: flex; align-items: center; gap: .3rem; }
       @media (max-width: 700px) { .card-list-grid { grid-template-columns: minmax(0, 1fr); } }
       .activity-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; min-width: 0; height: 100%; padding: .5rem .75rem; text-decoration: none; color: inherit; }
       .activity-name { flex: 1 1 100%; min-width: 0; color: #165d40; overflow-wrap: anywhere; }

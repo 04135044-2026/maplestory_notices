@@ -43,6 +43,8 @@ def test_history_labels_scoped_title_and_usage(web):
         "failed": ("ended", "失敗"),
     }
     for row in rows:
+        assert "list-card-rows" in row["class"]
+        assert len(row.find_all(recursive=False)) == 3
         link = row.select_one(".qa-history-question")
         ident = link["href"].split("/")[-1]
         tone, label = expected[ident]

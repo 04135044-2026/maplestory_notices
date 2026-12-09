@@ -22,7 +22,7 @@
 {% call group_heading(group.title, 'qa-day-' ~ loop.index) %}本頁 {{ group.rows|length }} 題{% endcall %}
 {% call card_grid(2) %}{% for row in group.rows %}
 {% set state, tone = ('找不到答案', 'expiring') if row.status == 'done' and row.refused else ('已找到答案', 'active') if row.status == 'done' else ('失敗', 'ended') if row.status == 'failed' else ('處理中', 'upcoming') %}
-<li><div class="activity-row list-card-content qa-history-row">
+<li><div class="activity-row list-card-content list-card-rows qa-history-row">
 <a class="qa-history-question list-card-title" href="/qa/{{ row.id }}" title="{% if row.activity_id %}{{ row.activity_title or '指定活動' }}｜{% endif %}{{ row.question }}">{% if row.activity_id %}<small>{{ row.activity_title or '指定活動' }}｜</small>{% endif %}{{ row.question }}</a>
 <div class="qa-history-meta"><span class="state-badge status-{{ tone }}">{{ state }}</span><span class="badge">{{ '全部活動' if row.include_all else '進行中' }}</span></div>
 <div class="qa-history-footer"><time datetime="{{ row.asked_at.isoformat() }}" title="{{ row.asked_at|taipei_time }}">{{ (row.asked_at|taipei_time)[11:] }}</time>

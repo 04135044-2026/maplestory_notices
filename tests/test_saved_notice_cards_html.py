@@ -72,6 +72,36 @@ def test_saved_groups_page_counts_order_and_preserved_entry_information(web):
     assert single.select_one(".saved-notice-group h2").get_text() == "相關異動"
 
 
+def test_only_event_page_category_badges_remain_and_slots_keep_split_links(web):
+    seed_notices(web)
+    web.conn.execute(
+        m.notices.update()
+        .where(m.notices.c.id == "card-1")
+        .values(url="https://maplestory-event.beanfun.com/Event/E99990001/Index")
+    )
+    soup = BeautifulSoup(web.client.get("/discover?kind=all").text, "html.parser")
+    for card in soup.select(".notice-entry"):
+        assert len(card.find_all(recursive=False)) == 4
+        link = card.select_one("h3 a")
+        badges = card.select(".notice-published .badge")
+        if link["href"] == "/discover/card-1":
+            assert [b.get_text() for b in badges] == ["活動專頁"]
+            assert card.select_one(".rule-split a")["href"] == "/discover/card-1/split"
+            assert "需要人工拆分" in card.select_one(".rule-split")["title"]
+        else:
+            assert not badges
+    second = BeautifulSoup(
+        web.client.get("/discover?kind=all&page=2").text, "html.parser"
+    )
+    for group in second.select(".saved-notice-group"):
+        if group.h2.get_text() in ("相關異動", "例行維護"):
+            assert not group.select(".notice-category")
+            assert all(
+                len(c.find_all(recursive=False)) == 4
+                for c in group.select(".notice-entry")
+            )
+
+
 def test_empty_categories_do_not_create_empty_groups(web):
     soup = BeautifulSoup(web.client.get("/discover?kind=routine").text, "html.parser")
     assert not soup.select(".saved-notice-group")
