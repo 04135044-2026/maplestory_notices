@@ -3,6 +3,7 @@
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -44,6 +45,18 @@ def test_powershell_task_operations_and_definition_without_registration(tmp_path
 
     assert value("t:Triggers/t:LogonTrigger/t:Delay") == "PT30S"
     assert value("t:Triggers/t:LogonTrigger/t:UserId") == "S-1-5-21-111-222-333-1001"
+    assert len(root.findall("t:Triggers/*", ns)) == 2
+    periodic = root.find("t:Triggers/t:TimeTrigger", ns)
+    assert periodic is not None
+    assert value("t:Triggers/t:TimeTrigger/t:Enabled") == "true"
+    assert datetime.fromisoformat(
+        value("t:Triggers/t:TimeTrigger/t:StartBoundary")
+    ) == datetime.fromisoformat("2030-01-02T03:04:05+08:00")
+    assert value("t:Triggers/t:TimeTrigger/t:Repetition/t:Interval") == "PT5M"
+    assert value("t:Triggers/t:TimeTrigger/t:Repetition/t:StopAtDurationEnd") == "false"
+    # Omitting both bounds keeps recovery active after the first day and logon.
+    assert periodic.find("t:Repetition/t:Duration", ns) is None
+    assert periodic.find("t:EndBoundary", ns) is None
     assert value("t:Principals/t:Principal/t:LogonType") == "InteractiveToken"
     assert value("t:Principals/t:Principal/t:RunLevel") == "LeastPrivilege"
     assert value("t:Settings/t:ExecutionTimeLimit") == "PT0S"

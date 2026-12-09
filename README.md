@@ -245,7 +245,7 @@ MAPLE_PY_PORT=3221
 
 固定啟動入口為 `scripts/start_site.py`。它會切到專案根目錄，要求使用本專案 `.venv` 的 Python，設定 `HF_HUB_OFFLINE=1`、`TRANSFORMERS_OFFLINE=1`，檢查 port 3221，並等待 `.env`／環境變數中 PostgreSQL 主機與 port 的 TCP 連線最多 120 秒。確認是本目錄的網站已在執行時正常結束；其他程序佔用或無法查明歸屬時記錄錯誤並以非零狀態結束。資料庫 TCP 逾時也以非零狀態結束，交由排程重試。此入口固定使用 3221；其他埠仍可用上面的開發啟動指令。
 
-以下命令從主目錄、以目前使用者的普通 PowerShell 執行。**目前只完成腳本與模擬測試，尚未安裝排程；需審查通過且維護者核准階段 2 後，才執行 Install。** 安裝只建立目前使用者的 `MapleNotice-<目前使用者 SID>` 工作，不要求管理員權限或 Windows 密碼，不會立即啟動網站。若同名工作已存在，會先顯示原設定後停止，絕不覆蓋。
+以下命令從主目錄、以目前使用者的普通 PowerShell 執行。**目前只完成腳本與模擬測試，尚未安裝排程；需審查通過且維護者核准階段 2 後，才執行 Install。** 安裝只建立目前使用者的 `MapleNotice-<目前使用者 SID>` 工作，不要求管理員權限或 Windows 密碼，不會立即啟動網站；第一個定時觸發從安裝後 5 分鐘開始，登入觸發也會保留。若同名工作已存在，會先顯示原設定後停止，絕不覆蓋。
 
 ```powershell
 # Preview the definition without connecting to or changing Task Scheduler.
@@ -264,7 +264,9 @@ powershell -NoProfile -File .\scripts\site-task.ps1 -Action Restart
 powershell -NoProfile -File .\scripts\site-task.ps1 -Action Remove
 ```
 
-工作於目前使用者登入後延遲 30 秒啟動，以 `.venv\Scripts\pythonw.exe` 隱藏執行固定入口；入口使用 `runpy` 在同一個 Python 程序執行 `app` 的 `__main__`，與 `python -m app` 相同，不另外產生背景網站程序。排程持續追蹤前景執行；失敗每 1 分鐘重試、最多 3 次，不設執行時間上限，電池供電時仍執行、不因電源切換停止。同時啟動要求採 IgnoreNew。設定依 [Microsoft Task Scheduler schema](https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-schema)，註冊使用 [TASK_CREATE](https://learn.microsoft.com/en-us/windows/win32/taskschd/taskfolder-registertask) 防止同名工作被覆蓋。
+工作於目前使用者登入後延遲 30 秒啟動，另外每 5 分鐘重複觸發、無期限；網站意外結束後，下一次定時觸發會再嘗試啟動，不只依賴失敗重試的判定。網站仍在執行時，IgnoreNew 會忽略新觸發，固定入口的 port 檢查也會避免重複。時間觸發不設定 Duration 或 EndBoundary，依 [Microsoft RepetitionPattern.Duration 說明](https://learn.microsoft.com/en-us/windows/win32/taskschd/repetitionpattern-duration) 無期限重複。主機睡眠或未登入期間仍不啟動網站。
+
+排程以 `.venv\Scripts\pythonw.exe` 隱藏執行固定入口；入口使用 `runpy` 在同一個 Python 程序執行 `app` 的 `__main__`，與 `python -m app` 相同，不另外產生背景網站程序。排程持續追蹤前景執行，保留啟動失敗每 1 分鐘重試、最多 3 次的設定；不設執行時間上限，電池供電時仍執行、不因電源切換停止。設定依 [Microsoft Task Scheduler schema](https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-schema)，註冊使用 [TASK_CREATE](https://learn.microsoft.com/en-us/windows/win32/taskschd/taskfolder-registertask) 防止同名工作被覆蓋。
 
 每日 UTF-8 日誌位於 `logs/site-YYYY-MM-DD.log`，包含啟動檢查、網站 stdout／stderr 與例外；跨日自動分檔。寫入前會遮蔽資料庫網址及密碼、Webhook、API 金鑰等已設定機密；不輸出 `.env` 設定內容，`logs/` 已加入 `.gitignore`。沒有自動刪除日誌。`Status` 的 State 4 代表執行中，LastTaskResult 0 表示上次正常結束；執行中仍應以 HTTP 回應確認可用性。
 
@@ -277,7 +279,9 @@ Get-ScheduledTask -TaskName $siteTaskName | Get-ScheduledTaskInfo
 # Stop-ScheduledTask -TaskName $siteTaskName
 ```
 
-**往後工單套用新版本，一律使用 `site-task.ps1 -Action Restart`（排程停止再啟動），不再為每張工單另寫臨時啟動腳本或另開手動網站程序。** 移除排程不會停止正在執行的網站；若也要停止，請在 Remove 前先執行 Stop-ScheduledTask。登入後自動啟動、意外結束自動重試與維護者重開機登入驗收留階段 2，不在階段 1 執行。
+**往後工單套用新版本，一律使用 `site-task.ps1 -Action Restart`（排程停止再啟動），不再為每張工單另寫臨時啟動腳本或另開手動網站程序。** Restart 只對排程啟動的網站有效，無法重啟原本手動啟動的程序。移除排程不會停止正在執行的網站；若也要停止，請在 Remove 前先停止工作。
+
+暫停維護時，請先 `Disable-ScheduledTask -TaskName $siteTaskName`，再 `Stop-ScheduledTask -TaskName $siteTaskName`，避免定時觸發在 5 分鐘內重新啟動。恢復時先 `Enable-ScheduledTask -TaskName $siteTaskName`，再使用 Restart。若要一併移除，可在停用及停止後執行 Remove。登入後自動啟動、意外結束後最長等待 5 分鐘的恢復驗收，以及維護者重開機登入驗收留階段 2，不在階段 1 執行。
 
 開發資料庫遷移只接受 `maple_py`，不會在網站啟動時自動執行：
 

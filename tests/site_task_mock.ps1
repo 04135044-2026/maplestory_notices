@@ -10,7 +10,8 @@ $sid = 'S-1-5-21-111-222-333-1001'
 $script:operations = [System.Collections.Generic.List[object]]::new()
 $script:exists = $false
 $script:denyRead = $false
-$xml = New-SiteTaskXml -Root $FixtureRoot -Sid $sid
+$firstCheck = [DateTimeOffset]::Parse('2030-01-02T03:04:05+08:00')
+$xml = New-SiteTaskXml -Root $FixtureRoot -Sid $sid -FirstCheck $firstCheck
 $xml | Set-Content -LiteralPath $XmlOutput -Encoding UTF8
 $script:fakeTask = [pscustomobject]@{ Xml = $xml; State = 3; LastTaskResult = 0 }
 $script:fakeTask | Add-Member ScriptMethod Stop {
@@ -42,12 +43,18 @@ function Connect-SiteTaskFolder { return $script:fakeFolder }
 
 $null = Invoke-SiteTask -Operation Definition -Root $FixtureRoot -Sid $sid
 Assert-True ($script:operations.Count -eq 0) 'Definition changed the scheduler'
+$beforeInstall = [DateTimeOffset]::Now
 $null = Invoke-SiteTask -Operation Install -Root $FixtureRoot -Sid $sid
+$afterInstall = [DateTimeOffset]::Now
 Assert-True ($script:operations.Count -eq 1) 'Install must only register, not start'
 $call = $script:operations[0]
 Assert-True ($call.Name -eq ('MapleNotice-' + $sid)) 'Wrong current-user task name'
 Assert-True ($call.Flags -eq 2) 'Registration must be create-only, never overwrite'
 Assert-True ($call.User -eq $sid -and $null -eq $call.Password -and $call.Logon -eq 3) 'Unexpected credentials or privilege'
+[xml]$installedXml = $call.Xml
+$periodicStart = [DateTimeOffset]::Parse($installedXml.Task.Triggers.TimeTrigger.StartBoundary)
+Assert-True ($periodicStart -ge $beforeInstall.AddMinutes(5) -and $periodicStart -le $afterInstall.AddMinutes(5)) 'First periodic trigger is not five minutes after install'
+Assert-True ($installedXml.Task.Triggers.TimeTrigger.Repetition.Interval -eq 'PT5M') 'Registered definition lost the recovery trigger'
 
 $script:operations.Clear()
 $script:exists = $true

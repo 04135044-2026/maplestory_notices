@@ -9,13 +9,24 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function New-SiteTaskXml {
-    param([string]$Root, [string]$Sid)
+    param(
+        [string]$Root,
+        [string]$Sid,
+        [DateTimeOffset]$FirstCheck = ([DateTimeOffset]::Now.AddMinutes(5))
+    )
     $escapedRoot = [System.Security.SecurityElement]::Escape($Root)
     $escapedSid = [System.Security.SecurityElement]::Escape($Sid)
+    $startBoundary = $FirstCheck.ToString('o')
     @"
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>Maple website at current-user logon</Description></RegistrationInfo>
-  <Triggers><LogonTrigger><Enabled>true</Enabled><Delay>PT30S</Delay><UserId>$escapedSid</UserId></LogonTrigger></Triggers>
+  <Triggers>
+    <LogonTrigger><Enabled>true</Enabled><Delay>PT30S</Delay><UserId>$escapedSid</UserId></LogonTrigger>
+    <TimeTrigger>
+      <Repetition><Interval>PT5M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>
+      <StartBoundary>$startBoundary</StartBoundary><Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
   <Principals><Principal id="SiteUser"><UserId>$escapedSid</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
@@ -86,7 +97,7 @@ function Invoke-SiteTask {
         $xml = New-SiteTaskXml -Root $Root -Sid $Sid
         # TASK_CREATE=2 refuses concurrent replacements; InteractiveToken=3 needs no password.
         $null = $folder.RegisterTask($name, $xml, 2, $Sid, $null, 3, $null)
-        Write-Output ('Installed ' + $name + '. It will run at next logon; not started now.')
+        Write-Output ('Installed ' + $name + '. No immediate start requested; first periodic trigger is in 5 minutes, and logon is also enabled.')
         return
     }
     if (-not $existing) {
