@@ -81,16 +81,16 @@ def import_backup(connection, backup):
     ).scalar_one_or_none()
     if previous is not None and previous.get("import_revision", 1) >= IMPORT_REVISION:
         import_reviews(connection, backup)
-        reapply_splits(connection, FIXED_NOW)
+        reapply_splits(connection, FIXED_NOW, table_rewards=False)
         return {
             **previous,
             "watches": import_watches(connection, backup),
             "corrections": import_corrections(connection, backup),
         }
     rows, report = prepare(backup)
-    write_rows(connection, rows)
+    write_rows(connection, rows, table_rewards=False)
     import_reviews(connection, backup)
-    reapply_splits(connection, FIXED_NOW)
+    reapply_splits(connection, FIXED_NOW, table_rewards=False)
     report["corrections"] = import_corrections(connection, backup)
     report["watches"] = import_watches(connection, backup)
     connection.execute(

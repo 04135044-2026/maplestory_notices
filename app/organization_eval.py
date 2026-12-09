@@ -457,7 +457,7 @@ def main():
                     connection=conn, version_table_schema=state["schema"]
                 )
                 command.upgrade(config, "head")
-                write_rows(conn, prepare(backup, sources))
+                write_rows(conn, prepare(backup, sources), table_rewards=False)
         sa.event.listen(db.engine, "begin", readonly)
         contexts = {s["id"]: [] for s in sources}
         with db.engine.connect() as conn:

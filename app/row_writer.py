@@ -7,7 +7,7 @@ from app import models as m
 from app.notice_rules import pin_rules
 
 
-def write_rows(connection, rows):
+def write_rows(connection, rows, *, table_rewards=True):
     if any(
         rows.get(name)
         for name in (
@@ -30,6 +30,11 @@ def write_rows(connection, rows):
         )
     ):
         raise ValueError("Source row writes cannot include personal data")
+    reward_report = {}
+    if table_rewards:
+        from app.reward_table_rows import enrich_rows
+
+        rows, reward_report = enrich_rows(connection, rows)
     membership = {}
     for name in ("method_blocks", "facts", "rewards", "periods"):
         for row in rows.get(name, {}).values():
@@ -118,3 +123,11 @@ def write_rows(connection, rows):
                 pin_rules(
                     connection, [r["id"] for r in values[start : start + 100]], "node"
                 )
+    for vid in reward_report.get("watch_versions", []):
+        version = rows["activity_versions"][(vid,)]
+        connection.execute(
+            m.activity_versions.update()
+            .where(m.activity_versions.c.id == vid)
+            .values(watch_context=version["watch_context"])
+        )
+    return reward_report

@@ -286,7 +286,16 @@ def split_view(connection, nid, *, method="", version="", form=None):
     }
 
 
-def project_split(connection, notice, snapshot, entries, now, *, previous_entries=None):
+def project_split(
+    connection,
+    notice,
+    snapshot,
+    entries,
+    now,
+    *,
+    previous_entries=None,
+    table_rewards=True,
+):
     html = bytes(snapshot["html"]).decode("utf-8")
     old = current_rows(connection, notice["id"])
     has_agents = any(a["id"].startswith("agent-") for a in old)
@@ -354,7 +363,7 @@ def project_split(connection, notice, snapshot, entries, now, *, previous_entrie
         "copied_facts": copied,
         "untouched_facts": untouched_facts,
     }
-    write_rows(connection, rows)
+    write_rows(connection, rows, table_rewards=table_rewards)
     return report
 
 
@@ -441,7 +450,7 @@ def apply_split(connection, nid, form, now):
     )
 
 
-def reapply_splits(connection, now, nid=None):
+def reapply_splits(connection, now, nid=None, *, table_rewards=True):
     latest = (
         select(
             m.split_versions.c.notice_id, func.max(m.split_versions.c.id).label("id")
@@ -482,7 +491,14 @@ def reapply_splits(connection, now, nid=None):
             "kind": row["kind"],
             "rule_version": row["rule_version"],
         }
-        project_split(connection, notice, snapshot, row["entries"], now)
+        project_split(
+            connection,
+            notice,
+            snapshot,
+            row["entries"],
+            now,
+            table_rewards=table_rewards,
+        )
 
 
 def import_reviews(connection, backup):
