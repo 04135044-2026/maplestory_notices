@@ -5,6 +5,7 @@ import re
 RULE = "reward-table-v1"
 NAME = re.compile("獎勵|道具|物品")
 QUANTITY = re.compile("(?:獎勵|道具|物品)?(?:數量|個數)")
+PLACEHOLDERS = {"", "-", "－", "—", "無"}
 
 
 class UnsupportedTable(ValueError):
@@ -71,7 +72,10 @@ def _grid(cells):
                 or column + width > 64
             ):
                 raise UnsupportedTable("invalid_span")
-            value = cell["text"].strip()
+            value = "\n".join(
+                re.sub(r"[^\S\n]+", " ", line).strip()
+                for line in cell["text"].splitlines()
+            ).strip()
             for y in range(r, r + height):
                 for x in range(column, column + width):
                     if x in grid[y]:
@@ -89,7 +93,7 @@ def _role(value):
     value = re.sub(r"\s", "", value)
     if QUANTITY.fullmatch(value):
         return "quantity"
-    if value.endswith(("條件", "數量", "說明", "備註", "機率")):
+    if value.endswith(("條件", "數量", "個數", "說明", "備註", "機率")):
         return "condition"
     if NAME.search(value):
         return "name"
@@ -133,6 +137,11 @@ def extract_table(structure, *, safety=None, title=None):
                 for c in range(len(grid[0]))
             ]
             candidate = [_role(value) for value in combined]
+            for column in range(1, len(candidate)):
+                if candidate[column - 1] == "name" and re.search(
+                    "數量|個數", combined[column]
+                ):
+                    candidate[column] = "quantity"
             # A merged title above the real headers is not a reward column.
             if "name" in candidate and not any(
                 width > 1 and r == count - 1 for r, width in spans
@@ -153,20 +162,41 @@ def extract_table(structure, *, safety=None, title=None):
         }:
             raise UnsupportedTable("ambiguous_quantity_pairing")
         result = []
+        skipped_placeholder_cells = 0
         for index, row in enumerate(grid[header_count:], header_count):
             if row == headings:
                 continue
             for column in names:
                 name = row[column]
-                if not name or len(name.splitlines()) > 1 or name == headings[column]:
-                    raise UnsupportedTable("ambiguous_reward_name")
                 quantity = quantities[column]
-                result.append(
-                    {
+                quantity_value = row[quantity] if quantity is not None else ""
+                if name in PLACEHOLDERS:
+                    if quantity_value not in PLACEHOLDERS:
+                        raise UnsupportedTable("ambiguous_reward_name")
+                    skipped_placeholder_cells += 1
+                    continue
+                names_in_cell = name.splitlines()
+                if len(names_in_cell) > 1:
+                    if not quantity_value:
+                        quantities_in_cell = [""] * len(names_in_cell)
+                    else:
+                        quantities_in_cell = quantity_value.splitlines()
+                        if len(quantities_in_cell) != len(names_in_cell):
+                            raise UnsupportedTable("ambiguous_reward_quantity")
+                else:
+                    quantities_in_cell = [quantity_value]
+                for line, (name, amount) in enumerate(
+                    zip(names_in_cell, quantities_in_cell, strict=True)
+                ):
+                    if name in PLACEHOLDERS:
+                        if amount not in PLACEHOLDERS:
+                            raise UnsupportedTable("ambiguous_reward_name")
+                        continue
+                    if name == headings[column]:
+                        raise UnsupportedTable("ambiguous_reward_name")
+                    item = {
                         "name": name,
-                        "quantity": (row[quantity] or None)
-                        if quantity is not None
-                        else None,
+                        "quantity": amount or None,
                         "condition": " · ".join(
                             f"{heading}：{value}"
                             for heading, value, role in zip(
@@ -181,10 +211,17 @@ def extract_table(structure, *, safety=None, title=None):
                         "row": index,
                         "column": column,
                     }
-                )
+                    if len(names_in_cell) > 1:
+                        item["line"] = line
+                    result.append(item)
         if not result:
             raise UnsupportedTable("no_reward_rows")
-        return {"rows": result, "reason": None, "headings": headings}
+        return {
+            "rows": result,
+            "reason": None,
+            "headings": headings,
+            "skipped_placeholder_cells": skipped_placeholder_cells,
+        }
     except (UnsupportedTable, TypeError, KeyError) as exc:
         return {
             "rows": [],
@@ -192,4 +229,5 @@ def extract_table(structure, *, safety=None, title=None):
             if isinstance(exc, UnsupportedTable)
             else "invalid_structure",
             "headings": headings,
+            "skipped_placeholder_cells": 0,
         }

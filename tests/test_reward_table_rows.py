@@ -53,6 +53,42 @@ def test_common_writer_adds_rows_with_periods_and_watch_context(summary_db):
     assert len(rewards(conn)) == before
 
 
+def test_multiline_rewards_keep_line_identity_and_backfill_is_repeatable(summary_db):
+    conn, *_ = summary_db
+    rows = prepared(
+        "<table><tr><th>任務</th><th>獎勵</th><th>發放數量</th>"
+        "<th>追加獎勵</th><th>數量</th></tr>"
+        "<tr><td>創建  \t角色</td><td>測試椅子<br>測試椅子</td><td>1<br>1</td>"
+        "<td>—</td><td>—</td></tr></table>"
+    )
+    rows["rewards"] = {}
+    rows["periods"] = {
+        k: r for k, r in rows["periods"].items() if r["reward_id"] is None
+    }
+    write_rows(conn, rows, table_rewards=False)
+    report = backfill(conn)
+    assert report["new_rewards"] == 2
+    assert sum(e["skipped_placeholder_cells"] for e in report["methods"]) == 1
+    assert backfill(conn, apply=True)["new_rewards"] == 2
+    added = rewards(conn)
+    assert len(added) == 2 and len({r["id"] for r in added}) == 2
+    assert all(
+        (r["name"], r["quantity"], r["condition"])
+        == ("測試椅子", "1", "任務：創建 角色")
+        for r in added
+    )
+    assert backfill(conn, apply=True)["new_rewards"] == 0
+    contexts = conn.scalars(sa.select(m.activity_versions.c.watch_context)).all()
+    assert (
+        sum(
+            w["kind"] == "reward" and w["label"] == "測試椅子"
+            for context in contexts
+            for w in context or []
+        )
+        == 1
+    )
+
+
 def test_default_backfill_is_read_only_apply_idempotent_and_preserves_existing(
     summary_db,
 ):

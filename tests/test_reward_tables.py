@@ -58,8 +58,9 @@ def test_rowspan_condition_and_name_parentheses_are_preserved():
             "merged_data_columns",
         ),
         (
-            "<tr><th>獎勵</th></tr><tr><td>A</td></tr><tr><td>B<br>C</td></tr>",
-            "ambiguous_reward_name",
+            "<tr><th>獎勵</th><th>數量</th></tr>"
+            "<tr><td>A</td><td>1</td></tr><tr><td>B<br>C</td><td>2</td></tr>",
+            "ambiguous_reward_quantity",
         ),
         (
             "<tr><th>數量</th><th>道具</th></tr><tr><td>1</td><td>B</td></tr>",
@@ -96,7 +97,7 @@ def test_text_and_pipe_separators_are_never_used_as_columns():
     )
 
 
-def test_overlapping_spans_and_empty_reward_refuse_every_row():
+def test_overlapping_spans_are_refused_but_empty_reward_cells_are_skipped():
     cells = [
         [{"text": "條件", "rowspan": 2}, {"text": "道具"}],
         [{"text": "A", "colspan": 2}],
@@ -106,7 +107,8 @@ def test_overlapping_spans_and_empty_reward_refuse_every_row():
         == "inconsistent_columns"
     )
     result = parse(table("<tr><th>獎勵</th></tr><tr><td>A</td></tr><tr><td></td></tr>"))
-    assert result["rows"] == []
+    assert [r["name"] for r in result["rows"]] == ["A"]
+    assert result["skipped_placeholder_cells"] == 1
 
 
 @pytest.mark.parametrize(
@@ -267,3 +269,64 @@ def test_identical_parallel_rewards_keep_column_identity():
     )
     assert result["reason"] is None and len(result["rows"]) == 2
     assert [r["column"] for r in result["rows"]] == [0, 2]
+
+
+@pytest.mark.parametrize("placeholder", ["", "-", "－", "—", "無"])
+@pytest.mark.parametrize("quantity", ["", "-", "－", "—", "無"])
+def test_empty_parallel_reward_skips_only_its_cell(placeholder, quantity):
+    result = parse(
+        table(
+            "<tr><th>任務</th><th>新創角色獎勵</th><th>數量</th>"
+            "<th>蕾媞獎勵</th><th>數量</th></tr>"
+            f"<tr><td>創建</td><td>壁爐交換券</td><td>1</td><td>{placeholder}</td><td>{quantity}</td></tr>"
+        )
+    )
+    assert result["reason"] is None
+    assert [(r["name"], r["quantity"]) for r in result["rows"]] == [("壁爐交換券", "1")]
+    assert result["skipped_placeholder_cells"] == 1
+
+
+@pytest.mark.parametrize("placeholder", ["", "-", "－", "—", "無"])
+def test_missing_name_with_real_quantity_refuses_entire_table(placeholder):
+    result = parse(
+        table(
+            "<tr><th>獎勵</th><th>數量</th></tr>"
+            f"<tr><td>A</td><td>1</td></tr><tr><td>{placeholder}</td><td>2</td></tr>"
+        )
+    )
+    assert result["rows"] == []
+    assert result["reason"] == "ambiguous_reward_name"
+
+
+@pytest.mark.parametrize(
+    "quantities,expected", [("", [None, None]), ("1<br>2", ["1", "2"])]
+)
+def test_multiline_rewards_split_and_pair_quantities(quantities, expected):
+    result = parse(
+        table(
+            "<tr><th>任務Boss</th><th>獎勵</th><th>數量</th><th>追加獎勵</th></tr>"
+            f"<tr><td>Boss</td><td>A<br>B</td><td>{quantities}</td><td>C<br>D</td></tr>"
+        )
+    )
+    assert result["reason"] is None
+    assert [r["name"] for r in result["rows"]] == ["A", "B", "C", "D"]
+    assert [r["quantity"] for r in result["rows"]] == expected + [None, None]
+
+
+def test_prefixed_adjacent_quantities_are_not_conditions_and_spaces_are_normalized():
+    result = parse(
+        table(
+            "<tr><th>累積數量</th><th>完成數量</th><th>動量獎勵</th><th>發放數量</th>"
+            "<th>高級通行證獎勵</th><th>寶箱內數量</th><th>備註</th></tr>"
+            "<tr><td>10</td><td>20</td><td>A + B</td><td>1</td><td>C</td><td>10</td>"
+            "<td>抵達楓之谷世界  \t\t(角色創建)<br>第二  行</td></tr>"
+        )
+    )
+    assert result["reason"] is None
+    assert [r["quantity"] for r in result["rows"]] == ["1", "10"]
+    assert result["rows"][0]["name"] == "A + B"
+    assert all(
+        r["condition"]
+        == "累積數量：10 · 完成數量：20 · 備註：抵達楓之谷世界 (角色創建)\n第二 行"
+        for r in result["rows"]
+    )

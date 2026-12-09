@@ -147,6 +147,7 @@ def enrich_rows(connection, source_rows):
             "reason": parsed["reason"],
             "rows": parsed["rows"],
             "headings": parsed["headings"],
+            "skipped_placeholder_cells": parsed["skipped_placeholder_cells"],
         }
         if link["role"] != "own":
             shared.setdefault(
@@ -158,6 +159,7 @@ def enrich_rows(connection, source_rows):
                     "treatment": "own" if effective_own else "report_only",
                     "rows": parsed["rows"],
                     "headings": parsed["headings"],
+                    "skipped_placeholder_cells": parsed["skipped_placeholder_cells"],
                     "reason": parsed["reason"],
                 },
             )
