@@ -1,5 +1,6 @@
 """Real write boundary, backfill, version history, shared reports and Node safety."""
 
+import pytest
 import sqlalchemy as sa
 from test_summary_apply import HTML, URL
 from test_summary_apply import summary_db as summary_db
@@ -8,6 +9,7 @@ from app import models as m
 from app.discovery import prepare_notice
 from app.periods import FIXED_NOW
 from app.reward_table_backfill import backfill
+from app.reward_table_rows import enrich_rows
 from app.row_writer import write_rows
 
 TABLE = (
@@ -40,7 +42,7 @@ def test_common_writer_adds_rows_with_periods_and_watch_context(summary_db):
     assert report["methods"][0]["reason"] is None
     added = [r for r in rewards(conn) if (r["search_context"] or {}).get("table_rule")]
     assert {r["name"] for r in added} == {"測試椅子(永久)", "測試幣"}, report
-    assert all(r["condition"] == "10次" and r["source_id"] for r in added)
+    assert all(r["condition"] == "階段：10次" and r["source_id"] for r in added)
     assert any(e["rows"] for e in report["methods"])
     contexts = conn.scalars(sa.select(m.activity_versions.c.watch_context)).all()
     assert any(
@@ -71,9 +73,12 @@ def test_default_backfill_is_read_only_apply_idempotent_and_preserves_existing(
     assert len(rewards(conn)) == len(before) + 2
 
 
-def test_existing_legacy_rewards_are_untouched_in_all_versions(summary_db):
+@pytest.mark.parametrize("role", ["own", "shared"])
+def test_existing_legacy_rewards_are_untouched_in_all_versions(summary_db, role):
     conn, *_ = summary_db
     rows = prepared()
+    for link in rows["method_blocks"].values():
+        link["role"] = role
     write_rows(conn, rows)
     conn.execute(m.rewards.update().values(search_context={}))
     before = rewards(conn)
@@ -83,19 +88,38 @@ def test_existing_legacy_rewards_are_untouched_in_all_versions(summary_db):
     assert any(e["reason"] == "existing_legacy_rewards" for e in report["methods"])
 
 
-def test_shared_tables_report_counts_and_examples_without_inserting(summary_db):
+@pytest.mark.parametrize("method_count", [1, 2])
+def test_shared_tables_write_only_for_one_method(summary_db, method_count):
     conn, *_ = summary_db
     rows = prepared()
     for link in rows["method_blocks"].values():
         link["role"] = "shared"
+    if method_count == 2:
+        link = next(
+            r
+            for r in rows["method_blocks"].values()
+            if r["source_id"]
+            in {
+                b["source_id"]
+                for b in rows["original_blocks"].values()
+                if b["kind"] == "table"
+            }
+        )
+        method = rows["methods"][(link["method_id"],)]
+        rows["methods"][("shared-peer",)] = {**method, "id": "shared-peer"}
+        peer = {**link, "method_id": "shared-peer"}
+        key = tuple(peer[c.name] for c in m.method_blocks.primary_key.columns)
+        rows["method_blocks"][key] = peer
     rows["rewards"] = {}
     rows["periods"] = {
         k: r for k, r in rows["periods"].items() if r["reward_id"] is None
     }
     report = write_rows(conn, rows)
-    assert not rewards(conn)
+    assert len(rewards(conn)) == (2 if method_count == 1 else 0)
     assert any(
-        g["row_count"] == 2 and g["method_count"] >= 1 and len(g["examples"]) == 2
+        g["row_count"] == 2
+        and g["method_count"] == method_count
+        and len(g["examples"]) == 2
         for g in report["shared"]
     )
 
@@ -135,3 +159,86 @@ def test_same_reward_in_different_rows_has_one_watch_target(summary_db):
     contexts = conn.scalars(sa.select(m.activity_versions.c.watch_context)).all()
     targets = [w for c in contexts for w in c or [] if w["kind"] == "reward"]
     assert len({w["id"] for w in targets}) == len(targets) == 1
+
+
+def test_shared_count_includes_current_own_method_outside_partial_projection(
+    summary_db,
+):
+    conn, *_ = summary_db
+    rows = prepared()
+    block = next(
+        b
+        for b in rows["original_blocks"].values()
+        if b["kind"] == "table"
+        and any(
+            r["source_id"] == b["source_id"] for r in rows["method_blocks"].values()
+        )
+    )
+    own = next(
+        r
+        for r in rows["method_blocks"].values()
+        if r["source_id"] == block["source_id"]
+    )
+    peer = next(
+        r
+        for r in rows["method_blocks"].values()
+        if r["activity_id"] != own["activity_id"]
+    )
+    source_link = next(
+        r for r in rows["activity_blocks"].values() if r["block_id"] == block["id"]
+    )
+    peer_source = {
+        **source_link,
+        **{k: peer[k] for k in ("activity_id", "activity_version_id")},
+    }
+    rows["activity_blocks"][
+        tuple(peer_source[c.name] for c in m.activity_blocks.primary_key.columns)
+    ] = peer_source
+    peer_link = {**peer, "source_id": own["source_id"], "role": "own"}
+    rows["method_blocks"][
+        tuple(peer_link[c.name] for c in m.method_blocks.primary_key.columns)
+    ] = peer_link
+    own["role"] = "shared"
+    write_rows(conn, rows, table_rewards=False)
+    # Only the first activity is projected again; the other activity remains current.
+    rows["activity_versions"] = {
+        k: v
+        for k, v in rows["activity_versions"].items()
+        if v["activity_id"] == own["activity_id"]
+    }
+    rows["method_blocks"] = {
+        k: v
+        for k, v in rows["method_blocks"].items()
+        if v["activity_id"] == own["activity_id"]
+    }
+    rows["rewards"] = {}
+    _, report = enrich_rows(conn, rows)
+    table = next(g for g in report["shared"] if g["block_id"] == block["id"])
+    assert table["method_count"] == 2 and table["treatment"] == "report_only"
+    assert not any(e["source_id"] == own["source_id"] for e in report["methods"])
+
+
+def test_parallel_rewards_write_distinct_groups_and_idempotent_watch_targets(
+    summary_db,
+):
+    conn, *_ = summary_db
+    rows = prepared(
+        "<table><tr><th>階段</th><th>一般獎勵</th><th>數量</th>"
+        "<th>進階獎勵</th><th>數量</th></tr>"
+        "<tr><td>10</td><td>測試幣</td><td>1</td><td>測試幣</td><td>5</td></tr></table>"
+    )
+    write_rows(conn, rows)
+    write_rows(conn, rows)
+    assert {
+        (r["group_name"], r["quantity"], r["condition"]) for r in rewards(conn)
+    } == {
+        ("一般獎勵", "1", "階段：10"),
+        ("進階獎勵", "5", "階段：10"),
+    }
+    targets = [
+        w
+        for c in conn.scalars(sa.select(m.activity_versions.c.watch_context))
+        for w in c or []
+        if w["kind"] == "reward"
+    ]
+    assert len({w["id"] for w in targets}) == len(targets) == 2

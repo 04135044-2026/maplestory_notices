@@ -1,5 +1,6 @@
 """Attach structured own-table rewards at the common source-write boundary."""
 
+from collections import defaultdict
 from copy import deepcopy
 from urllib.parse import urlsplit
 
@@ -64,6 +65,53 @@ def enrich_rows(connection, source_rows):
         if (r.search_context or {}).get("table_rule") != RULE
     }
     checks = safety_checks(rows.get("source_snapshots", {}))
+    table_methods = defaultdict(set)
+    if any(link["role"] != "own" for link in methods):
+        # Include current methods outside a selective manual-split projection.
+        current = (
+            m.method_blocks.join(
+                m.activity_blocks,
+                (
+                    m.method_blocks.c.activity_version_id
+                    == m.activity_blocks.c.activity_version_id
+                )
+                & (m.method_blocks.c.activity_id == m.activity_blocks.c.activity_id)
+                & (m.method_blocks.c.source_id == m.activity_blocks.c.source_id),
+            )
+            .join(
+                m.activity_versions,
+                m.activity_versions.c.id == m.method_blocks.c.activity_version_id,
+            )
+            .join(
+                m.activities,
+                (m.activities.c.id == m.activity_versions.c.activity_id)
+                & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
+                & (
+                    m.activities.c.source_fingerprint
+                    == m.activity_versions.c.source_fingerprint
+                )
+                & (
+                    m.activities.c.result_fingerprint
+                    == m.activity_versions.c.result_fingerprint
+                ),
+            )
+        )
+        incoming = {
+            r["activity_id"] for r in rows.get("activity_versions", {}).values()
+        }
+        for block_id, method_id in connection.execute(
+            sa.select(m.activity_blocks.c.block_id, m.method_blocks.c.method_id)
+            .select_from(current)
+            .where(
+                m.activity_blocks.c.block_id.in_({b["id"] for b in available.values()}),
+                m.method_blocks.c.activity_id.not_in(incoming),
+            )
+        ):
+            table_methods[block_id].add(method_id)
+    for link in methods:
+        block = available.get((link["activity_version_id"], link["source_id"]))
+        if block and block["kind"] == "table":
+            table_methods[block["id"]].add(link["method_id"])
     report, shared = [], {}
     versions = {r["id"]: r for r in rows.get("activity_versions", {}).values()}
     changed = set()
@@ -80,9 +128,14 @@ def enrich_rows(connection, source_rows):
         safety = "missing_safety_evidence"
         if check is not None:
             cells, safety = check
-            if cells is not None and cells != block["structure"].get("cells"):
+            if (
+                "table" not in block["structure"]
+                and cells is not None
+                and cells != block["structure"].get("cells")
+            ):
                 safety = "saved_structure_mismatch"
         parsed = extract_table(block["structure"], safety=safety or False)
+        effective_own = link["role"] == "own" or len(table_methods[block["id"]]) == 1
         entry = {
             "method_id": mid,
             "activity_id": link["activity_id"],
@@ -90,28 +143,28 @@ def enrich_rows(connection, source_rows):
             "source_id": sid,
             "block_id": block["id"],
             "role": link["role"],
+            "effective_role": "own" if effective_own else "report_only",
             "reason": parsed["reason"],
             "rows": parsed["rows"],
             "headings": parsed["headings"],
         }
         if link["role"] != "own":
-            group = shared.setdefault(
+            shared.setdefault(
                 block["id"],
                 {
                     "block_id": block["id"],
                     "source_id": sid,
-                    "method_ids": set(),
+                    "method_ids": table_methods[block["id"]],
+                    "treatment": "own" if effective_own else "report_only",
                     "rows": parsed["rows"],
                     "headings": parsed["headings"],
                     "reason": parsed["reason"],
                 },
             )
-            group["method_ids"].add(mid)
-            # Legacy extraction must not write shared-table rewards for new methods.
-        elif mid in protected:
+        if effective_own and mid in protected:
             report.append({**entry, "reason": "existing_legacy_rewards", "rows": []})
             continue
-        else:
+        if effective_own:
             report.append(entry)
         if mid in protected:
             continue
@@ -132,7 +185,7 @@ def enrich_rows(connection, source_rows):
             for k, r in rows.get("periods", {}).items()
             if r["reward_id"] not in removed
         }
-        if link["role"] != "own":
+        if not effective_own:
             continue
         for item in parsed["rows"]:
             identity = fingerprint([RULE, vid, mid, sid, item])
@@ -223,4 +276,13 @@ def enrich_rows(connection, source_rows):
         "methods": report,
         "shared": list(shared.values()),
         "watch_versions": sorted({vid for vid, _ in changed}),
+        "coverage": {
+            "eligible_table_methods": len(
+                set().union(*table_methods.values()) - protected
+            ),
+            "eligible_writable_methods": len(
+                {e["method_id"] for e in report if e["method_id"] not in protected}
+            ),
+            "extracted_methods": len({e["method_id"] for e in report if e["rows"]}),
+        },
     }

@@ -3,11 +3,8 @@
 import re
 
 RULE = "reward-table-v1"
-NAME = re.compile("獎勵|道具|物品|內容")
-QUANTITY = re.compile("數量|個數")
-CONDITION = re.compile(
-    "階段|條件|名次|累積|等級|排名|次數|天數|需求|達成|級別|積分|分數"
-)
+NAME = re.compile("獎勵|道具|物品")
+QUANTITY = re.compile("(?:獎勵|道具|物品)?(?:數量|個數)")
 
 
 class UnsupportedTable(ValueError):
@@ -90,18 +87,23 @@ def _grid(cells):
 
 def _role(value):
     value = re.sub(r"\s", "", value)
-    if QUANTITY.search(value):
+    if QUANTITY.fullmatch(value):
         return "quantity"
-    if CONDITION.search(value):
+    if value.endswith(("條件", "數量", "說明", "備註", "機率")):
         return "condition"
     if NAME.search(value):
         return "name"
-    return None
+    return "condition"
 
 
 def extract_table(structure, *, safety=None, title=None):
     """Reject the entire table on any ambiguity; never parse text's pipes."""
+    headings = []
     try:
+        if not isinstance(structure, dict):
+            raise UnsupportedTable("invalid_structure")
+        if "table" in structure and safety == "missing_safety_evidence":
+            safety = False
         if safety:
             raise UnsupportedTable(safety)
         if structure.get("images") or structure.get("image"):
@@ -117,17 +119,23 @@ def extract_table(structure, *, safety=None, title=None):
                 raise UnsupportedTable(safety)
             cells = structure.get("cells")
         grid, spans = _grid(cells)
-        header_count, roles, headings = None, None, None
+        header_count, roles = None, None
+        headings = grid[0]
         for count in range(1, min(4, len(grid) - 1) + 1):
+            if count > 1 and not any(
+                r == count - 2 and width > 1 for r, width in spans
+            ):
+                # Only merged header rows justify looking past the first row.
+                # A reward-like value in a data row is never a header.
+                break
             combined = [
                 next((grid[r][c] for r in range(count - 1, -1, -1) if grid[r][c]), "")
                 for c in range(len(grid[0]))
             ]
             candidate = [_role(value) for value in combined]
-            if (
-                candidate.count("name") == 1
-                and candidate.count("quantity") <= 1
-                and all(candidate)
+            # A merged title above the real headers is not a reward column.
+            if "name" in candidate and not any(
+                width > 1 and r == count - 1 for r, width in spans
             ):
                 header_count, roles, headings = count, candidate, combined
                 break
@@ -135,34 +143,45 @@ def extract_table(structure, *, safety=None, title=None):
             raise UnsupportedTable("ambiguous_header")
         if any(r >= header_count and width > 1 for r, width in spans):
             raise UnsupportedTable("merged_data_columns")
+        names = [c for c, role in enumerate(roles) if role == "name"]
+        quantities = {
+            c: c + 1 if c + 1 < len(roles) and roles[c + 1] == "quantity" else None
+            for c in names
+        }
+        if {c for c, role in enumerate(roles) if role == "quantity"} != {
+            c for c in quantities.values() if c is not None
+        }:
+            raise UnsupportedTable("ambiguous_quantity_pairing")
         result = []
         for index, row in enumerate(grid[header_count:], header_count):
             if row == headings:
                 continue
-            name = row[roles.index("name")]
-            if (
-                not name
-                or len(name.splitlines()) > 1
-                or _role(name) == "name"
-                and name == headings[roles.index("name")]
-            ):
-                raise UnsupportedTable("ambiguous_reward_name")
-            result.append(
-                {
-                    "name": name,
-                    "quantity": row[roles.index("quantity")] or None
-                    if "quantity" in roles
-                    else None,
-                    "condition": " · ".join(
-                        value
-                        for value, role in zip(row, roles, strict=True)
-                        if role == "condition" and value
-                    )
-                    or None,
-                    "group_name": title or headings[roles.index("name")],
-                    "row": index,
-                }
-            )
+            for column in names:
+                name = row[column]
+                if not name or len(name.splitlines()) > 1 or name == headings[column]:
+                    raise UnsupportedTable("ambiguous_reward_name")
+                quantity = quantities[column]
+                result.append(
+                    {
+                        "name": name,
+                        "quantity": (row[quantity] or None)
+                        if quantity is not None
+                        else None,
+                        "condition": " · ".join(
+                            f"{heading}：{value}"
+                            for heading, value, role in zip(
+                                headings, row, roles, strict=True
+                            )
+                            if role == "condition" and value
+                        )
+                        or None,
+                        "group_name": headings[column]
+                        if len(names) > 1
+                        else title or headings[column],
+                        "row": index,
+                        "column": column,
+                    }
+                )
         if not result:
             raise UnsupportedTable("no_reward_rows")
         return {"rows": result, "reason": None, "headings": headings}
@@ -172,5 +191,5 @@ def extract_table(structure, *, safety=None, title=None):
             "reason": str(exc)
             if isinstance(exc, UnsupportedTable)
             else "invalid_structure",
-            "headings": [],
+            "headings": headings,
         }
