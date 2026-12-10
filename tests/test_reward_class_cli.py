@@ -45,6 +45,7 @@ def test_batches_resume_without_duplicate_calls_or_prompt_storage(
     assert batches[0]["labels"][0]["fine"] == "家具"
     call = conn.execute(sa.select(m.model_calls)).mappings().one()
     assert call["purpose"] == "獎勵分類" and call["success"]
+    assert call["run_id"].startswith("reward-class:")
     assert "壁爐" not in json.dumps(dict(call), default=str, ensure_ascii=False)
     with pytest.raises(ValueError, match="inputs or prompt changed"):
         cli.generate([dict(id="y", name="床")], tmp_path, transactions)

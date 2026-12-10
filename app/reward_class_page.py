@@ -33,7 +33,7 @@ def available(connection):
 def inventory(connection):
     versions, activities, rewards = m.activity_versions, m.activities, m.rewards
     query = (
-        sa.select(rewards)
+        sa.select(rewards, activities.c.title.label("activity_title"))
         .join(versions, rewards.c.activity_version_id == versions.c.id)
         .join(
             activities,
@@ -61,11 +61,24 @@ def inventory(connection):
                 old_categories=set(),
                 headers=set(),
                 sources=set(),
+                origins={},
             ),
         )
         entry["variants"].add(row["name"])
         entry["methods"].add(row["method_id"])
         entry["sources"].add((row["snapshot_id"], row["source_id"]))
+        origin = entry["origins"].setdefault(
+            row["activity_id"],
+            dict(
+                id=row["activity_id"],
+                title=row["activity_title"],
+                headers=set(),
+                sources=set(),
+            ),
+        )
+        origin["sources"].add((row["snapshot_id"], row["source_id"]))
+        if row["group_name"]:
+            origin["headers"].add(row["group_name"])
         if row["category"]:
             entry["old_categories"].add(row["category"])
         if row["group_name"]:
@@ -208,6 +221,22 @@ def view(connection, params):
     pages = max(1, math.ceil(len(selected) / 50))
     page = min(page, pages)
     visible = selected[(page - 1) * 50 : page * 50]
+    from app.reward_tables import extract_table
+
+    sources = {source for row in visible for source in row["sources"] if source[1]}
+    headings = {}
+    if sources:
+        for block in connection.execute(
+            sa.select(m.original_blocks).where(
+                sa.tuple_(
+                    m.original_blocks.c.snapshot_id, m.original_blocks.c.source_id
+                ).in_(sources),
+                m.original_blocks.c.kind == "table",
+            )
+        ).mappings():
+            headings[(block["snapshot_id"], block["source_id"])] = extract_table(
+                block["structure"], safety=False
+            )["headings"]
     histories = {}
     if visible:
         table = m.reward_class_corrections
@@ -218,6 +247,19 @@ def view(connection, params):
         ).mappings():
             histories.setdefault(row["normalized_name"], []).append(dict(row))
     for row in visible:
+        origins = sorted(row["origins"].values(), key=lambda r: (r["title"], r["id"]))
+        row["origin_extra"] = max(0, len(origins) - 3)
+        row["origin_examples"] = [
+            dict(
+                id=r["id"],
+                title=r["title"],
+                headers=sorted(
+                    r["headers"]
+                    | {h for source in r["sources"] for h in headings.get(source, [])}
+                ),
+            )
+            for r in origins[:3]
+        ]
         row["history"] = histories.get(row["key"], [])
         row["has_correction"] = bool(
             row["history"] and not row["history"][0]["cleared"]

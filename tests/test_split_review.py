@@ -1,7 +1,9 @@
 """Review regressions: agent-only bases and selective summary preservation."""
 
+import hashlib
 import json
 from copy import deepcopy
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
@@ -526,6 +528,33 @@ def test_only_affected_activity_changes_and_unchanged_method_facts_survive_repla
     reapply_splits(conn, FIXED_NOW, nid)
     assert state(conn, nid) == after
     assert reward_rows() == saved_rewards
+
+    # The same Node backup must remain stable after both normal and fast imports.
+    def rewards_hash():
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                sa.select(m.rewards).order_by(m.rewards.c.id)
+            ).mappings()
+        ]
+        return hashlib.sha256(
+            json.dumps(rows, sort_keys=True, default=str).encode()
+        ).hexdigest()
+
+    baseline_hash = rewards_hash()
+    frozen_hashes = {
+        str(p): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in Path("eval").rglob("*")
+        if p.is_file()
+    }
+    import_backup(conn, backup)
+    assert rewards_hash() == baseline_hash
+    import_backup(conn, backup)
+    assert rewards_hash() == baseline_hash
+    assert all(
+        hashlib.sha256(Path(p).read_bytes()).hexdigest() == digest
+        for p, digest in frozen_hashes.items()
+    )
     import_backup(conn, changed_backup({"schedule.json": b'{"enabled":false}'}))
     assert state(conn, nid) == after
     assert reward_rows() == saved_rewards

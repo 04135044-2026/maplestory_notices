@@ -161,9 +161,10 @@ class ClassWorker:
                 batch = job["inputs"][job["processed"] : job["processed"] + 25]
                 calls = QuestionCalls(
                     self.transactions,
-                    f"reward-class:{job['id']}:{job['processed']}",
+                    f"{job['id']}:{job['processed']}",
                     source,
                     purpose="獎勵分類",
+                    run_id_prefix="reward-class:",
                 )
                 recording_failed = []
 

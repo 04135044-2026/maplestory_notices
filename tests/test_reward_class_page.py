@@ -124,6 +124,13 @@ def test_paging_filters_normalization_method_counts_and_escaping(classes):
     assert "&lt;script&gt;" in page.text and "<script>alert" not in page.text
     row = soup.select_one('[data-reward-key="壁爐"]')
     assert row and row.find_all("td")[4].text == "1"
+    origin = row.select_one(".reward-class-origins a")
+    assert origin and origin["href"].startswith("/activities/")
+    assert origin.text == classes.conn.scalar(
+        sa.select(m.activities.c.title).where(
+            m.activities.c.id == origin["href"].removeprefix("/activities/")
+        )
+    )
     assert soup.select_one('a[rel="next"]')
     filtered = classes.client.get("/rewards/classes?uncertain=1")
     assert (
@@ -233,6 +240,10 @@ def test_single_job_batches_waiting_and_immediate_results(classes):
     assert {
         r.purpose for r in classes.conn.execute(sa.select(m.model_calls.c.purpose))
     } == {"獎勵分類"}
+    assert all(
+        r.startswith("reward-class:")
+        for r in classes.conn.scalars(sa.select(m.model_calls.c.run_id))
+    )
 
 
 def test_failure_is_sanitized_and_unclassified_names_remain(classes):

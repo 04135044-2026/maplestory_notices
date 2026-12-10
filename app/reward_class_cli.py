@@ -144,7 +144,13 @@ def generate(
     source = site_key_source()
     if source is None:
         raise ValueError("Configure the website Gemini key")
-    calls = QuestionCalls(transactions, manifest["run_id"], source, purpose="獎勵分類")
+    calls = QuestionCalls(
+        transactions,
+        manifest["run_id"].removeprefix("reward-class:"),
+        source,
+        purpose="獎勵分類",
+        run_id_prefix="reward-class:",
+    )
     attempts_path = output / "attempts.jsonl"
     if attempts_path.exists():
         calls.number = len(attempts_path.read_text(encoding="utf-8").splitlines())

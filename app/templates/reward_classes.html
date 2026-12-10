@@ -54,6 +54,7 @@
 <tbody>{% for row in rows %}<tr data-reward-key="{{ row.key }}">
 <td>{{ row.name }}</td><td>{{ row.fine or '尚未分類' }}</td><td>{{ row.big }}</td><td><span class="reward-class-badge">{{ row.badge }}</span>{% if row.not_item and row.uncertain %}<br><small>待確認</small>{% endif %}<br><small>判定來源：{{ row.source }}</small></td><td>{{ row.method_count }}</td>
 <td><details class="reward-class-editor"><summary>修改</summary>
+<div class="reward-class-origins">出現在：<ul>{% for origin in row.origin_examples %}<li><a href="/activities/{{ origin.id }}">{{ origin.title }}</a>{% if origin.headers %}（表頭：{{ origin.headers|join('／') }}）{% endif %}</li>{% endfor %}</ul>{% if row.origin_extra %}<p>另有 {{ row.origin_extra }} 個</p>{% endif %}</div>
 <form action="/rewards/classes/correct" method="post">
 <input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}">
 <label>細類<select name="fine">{% for value in fine_classes %}<option{% if row.fine == value or not row.fine and value == '其他' %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>

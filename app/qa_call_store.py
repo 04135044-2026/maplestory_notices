@@ -11,7 +11,15 @@ from app.qa_keys import protect_payload
 
 
 class QuestionCalls:
-    def __init__(self, transactions, question_id, source, purpose="玩家問答"):
+    def __init__(
+        self,
+        transactions,
+        question_id,
+        source,
+        purpose="玩家問答",
+        *,
+        run_id_prefix="qa:",
+    ):
         self.transactions, self.question_id, self.source = (
             transactions,
             question_id,
@@ -19,13 +27,14 @@ class QuestionCalls:
         )
         self.number = 0
         self.purpose = purpose
+        self.run_id_prefix = run_id_prefix
 
     def __call__(self, attempt):
         self.number += 1
         attempt = protect_payload(attempt, self.source)
         usage = attempt.get("usage") or {}
         row = {
-            "run_id": "qa:" + self.question_id,
+            "run_id": self.run_id_prefix + self.question_id,
             "target_key": "",
             "method_id": None,
             "attempt_number": self.number,
