@@ -27,6 +27,7 @@ OUTCOMES = {
     "related": "已保存異動比對",
     "unmatched": "未找到對應異動",
     "failed": "失敗",
+    "unchanged": "未變更",
 }
 CHANGES = {"new": "新增", "updated": "來源已更新", "unchanged": "沒有變化"}
 
@@ -189,6 +190,15 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
                 m.notices.c.kind,
                 m.notice_registry,
                 effective_rule().label("rule_version"),
+                m.notice_rule_versions.c.rule_version.label("base_rule_version"),
+                select(m.source_snapshots.c.sha256)
+                .where(m.source_snapshots.c.id == m.notice_registry.c.snapshot_id)
+                .scalar_subquery()
+                .label("snapshot_sha256"),
+                select(m.notice_rule_upgrades.c.upgraded_at)
+                .where(m.notice_rule_upgrades.c.notice_id == m.notices.c.id)
+                .scalar_subquery()
+                .label("upgraded_at"),
             )
             .select_from(
                 m.notices.outerjoin(
@@ -223,6 +233,64 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
         )
         + 1
     )
+    rule_version = (old["rule_version"] or "node") if old else "v2"
+    if (
+        old
+        and not error
+        and old["snapshot_id"]
+        and old["snapshot_sha256"]
+        == hashlib.sha256(detail["html"].encode()).hexdigest()
+    ):
+        success = (
+            connection.execute(
+                select(m.notice_imports)
+                .where(
+                    m.notice_imports.c.notice_id == nid,
+                    m.notice_imports.c.result["outcome"].astext != "failed",
+                )
+                .order_by(m.notice_imports.c.attempt.desc())
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+        previous_rule = success["result"].get("rule_version") if success else None
+        if previous_rule is None:
+            checked = success["checked_at"] if success else old["checked_at"]
+            previous_rule = (
+                (old["base_rule_version"] or "node")
+                if old["upgraded_at"] and (not checked or old["upgraded_at"] > checked)
+                else rule_version
+            )
+        if previous_rule == rule_version:
+            result = dict(
+                outcome="unchanged",
+                activities=[],
+                matches=[],
+                rule_version=rule_version,
+            )
+            connection.execute(
+                m.notice_registry.update()
+                .where(m.notice_registry.c.notice_id == nid)
+                .values(
+                    checked_at=checked_at,
+                    attempts=attempts,
+                    result=result,
+                    published_date=old["published_date"]
+                    or published_date(detail.get("date"))
+                    or published_date((candidate or {}).get("date")),
+                )
+            )
+            connection.execute(
+                m.notice_imports.insert().values(
+                    notice_id=nid,
+                    attempt=attempts,
+                    checked_at=checked_at,
+                    snapshot_id=old["snapshot_id"],
+                    result=result,
+                )
+            )
+            return nid
     connection.execute(
         insert(m.notices)
         .values(id=nid, url=url, title=title, kind=kind)
@@ -231,7 +299,6 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
             set_={"url": url, "title": title, "kind": kind},
         )
     )
-    rule_version = (old["rule_version"] or "node") if old else "v2"
     pin_rules(connection, [nid], rule_version)
     if not error:
         prepared = prepare_notice(url, detail, checked_at, rule_version=rule_version)
@@ -325,6 +392,8 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
         result["message"] = error["public_message"]
         if error.get("http_status") is not None:
             result["http_status"] = error["http_status"]
+    else:
+        result["rule_version"] = rule_version
     if not error:
         rows, _ = prepared
         by_id = {a["id"]: a for a in activities}
@@ -557,6 +626,7 @@ def notice_detail(connection, nid):
     return {
         "entry": entry,
         "latest": imports[0],
+        "imports": imports,
         "snapshots": list(snapshots.values()),
         "activities": activities,
     }

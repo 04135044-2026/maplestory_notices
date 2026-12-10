@@ -5,9 +5,10 @@
 <p>發布日：{{ entry.published_date.strftime('%Y/%m/%d') if entry.published_date else '發布日未載明' }}</p>
 <p><span class="badge">{{ category(entry.url, entry.kind) }}</span> · 最後檢查：{{ entry.checked_at|taipei_time }} · 已嘗試 {{ entry.attempts }} 次</p>
 <p><a href="{{ entry.url }}" target="_blank" rel="noopener noreferrer">官方網址 ↗</a>{% if entry.snapshot_id %} · <a href="/discover/{{ entry.id }}/original">查看已保存原文</a>{% endif %}</p>
-{% if not read_only and (entry.has_manual_split or entry.result.outcome in ['pending','unrecognized','split']) %}<p><a href="/discover/{{ entry.id }}/split">{{ '調整拆分' if entry.has_manual_split or entry.result.outcome == 'split' else '人工拆分' }}</a></p>{% endif %}
+{% if not read_only and (entry.has_manual_split or entry.result.outcome in ['pending','unrecognized','split'] or entry.result.outcome == 'unchanged' and activities) %}<p><a href="/discover/{{ entry.id }}/split">{{ '調整拆分' if entry.has_manual_split or entry.result.outcome in ['split','unchanged'] else '人工拆分' }}</a></p>{% endif %}
 {% set result = entry.result %}<section class="notice-result">
 {% if entry.has_manual_split %}<h2>已人工拆分</h2><ul>{% for a in activities %}<li><a href="/activities/{{ a.id }}">{{ a.title }}</a></li>{% endfor %}</ul>
+{% elif result.outcome == 'unchanged' %}<h2>未變更</h2><p>內容與規則版本沒有變更，沿用已保存的活動與獎勵。</p><ul>{% for a in activities %}<li><a href="/activities/{{ a.id }}">{{ a.title }}</a></li>{% endfor %}</ul>
 {% elif result.outcome == 'failed' %}
 <h2>匯入失敗</h2><p role="alert">{{ error_message(latest) }}</p>
 <form method="post" action="/discover/{{ entry.id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form>
@@ -20,5 +21,6 @@
 {% elif result.outcome == 'related' %}<h2>已保存對應活動的異動</h2>{% for match in result.matches %}<article><pre>{{ match.text }}</pre>{% for activity in match.activities %}<a href="/activities/{{ activity.id }}">{{ activity.title }}</a> {% endfor %}</article>{% endfor %}
 {% else %}<h2>這份公告未找到可對應已收錄活動的異動</h2>{% endif %}
 </section>
+<section><h2>匯入紀錄</h2><ul>{% for attempt in imports %}<li>{{ attempt.checked_at|taipei_time }} · {{ outcomes.get(attempt.result.outcome, attempt.result.outcome) }}</li>{% endfor %}</ul></section>
 <section><h2>快照紀錄</h2><ul>{% for snapshot in snapshots %}<li>{{ (snapshot.captured_at or snapshot.checked_at)|taipei_time }}{% if snapshot.snapshot_id == entry.snapshot_id %} · 目前{% endif %} · <a href="/discover/{{ entry.id }}/original?snapshot={{ snapshot.snapshot_id }}">查看已保存原文</a></li>{% else %}<li>尚無快照。</li>{% endfor %}</ul></section>
 {% endblock %}

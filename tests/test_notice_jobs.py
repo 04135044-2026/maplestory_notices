@@ -300,6 +300,11 @@ def test_done_tracked_source_requeues_outside_window_and_versions_are_first(
         lambda *args: ({}, {tracked["urlLink"]: [{"track": True}]}),
     )
     http.candidates = [row(123, title="例行維護")]
+    connection.execute(
+        m.notice_imports.update()
+        .where(m.notice_imports.c.notice_id == fingerprint(tracked["urlLink"])[:24])
+        .values(checked_at=FIXED_NOW - timedelta(hours=6))
+    )
     prior = len(http.calls)
     action(client)
     source = [call for call in http.calls[prior:] if urlsplit(call[1]).path != "/main"]
@@ -331,6 +336,11 @@ def test_removed_source_retains_its_previously_saved_snapshot(queue_web, monkeyp
         )
     )
     assert snapshot is not None
+    connection.execute(
+        m.notice_imports.update()
+        .where(m.notice_imports.c.notice_id == nid)
+        .values(checked_at=FIXED_NOW - timedelta(hours=6))
+    )
     activities = list(connection.execute(sa.select(m.activities)).mappings())
     monkeypatch.setattr(
         module,

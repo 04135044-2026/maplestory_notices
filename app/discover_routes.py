@@ -221,7 +221,13 @@ def install_discovery(app, templates, clock, connection_dependency):
         transactions: Annotated[object, Depends(discover_transactions)],
         gate: Annotated[object, Depends(discover_gate)],
     ):
-        check_notices(transactions, app.state.official_http, clock, gate)
+        check_notices(
+            transactions,
+            app.state.official_http,
+            clock,
+            gate,
+            recheck_hours=app.state.notice_recheck_hours,
+        )
         return RedirectResponse(safe_back("/discover"), status_code=303)
 
     @app.post("/discover/continue", dependencies=[Depends(require_write)])
@@ -281,6 +287,7 @@ def install_discovery(app, templates, clock, connection_dependency):
                 **detail,
                 "category": category,
                 "changes": CHANGES,
+                "outcomes": OUTCOMES,
                 "error_message": error_message,
             },
         )

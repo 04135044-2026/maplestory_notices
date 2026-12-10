@@ -2,6 +2,7 @@
 
 import time
 from contextlib import contextmanager
+from datetime import timedelta
 
 from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
@@ -88,17 +89,36 @@ def select_candidates(candidates, tracking, notices):
     )
 
 
-def enqueue(connection, candidates, tracking, run_id, now):
+def enqueue(connection, candidates, tracking, run_id, now, *, recheck_hours=6):
     existing = {
         j["notice_id"]: j for j in connection.execute(select(m.notice_jobs)).mappings()
     }
     added = 0
+    successful = dict(
+        connection.execute(
+            select(
+                m.notice_imports.c.notice_id, func.max(m.notice_imports.c.checked_at)
+            )
+            .where(m.notice_imports.c.result["outcome"].astext != "failed")
+            .group_by(m.notice_imports.c.notice_id)
+        ).all()
+    )
     for candidate in candidates:
         url = candidate["url"]
         nid = fingerprint(url)[:24]
         current = existing.get(nid)
         tracked = any(a["track"] for a in tracking.get(url, []))
         if current and not (current["state"] == "done" and tracked):
+            continue
+        if (
+            current
+            and current["state"] == "done"
+            and tracked
+            and (
+                nid in successful
+                and now - successful[nid] < timedelta(hours=recheck_hours)
+            )
+        ):
             continue
         connection.execute(
             insert(m.notices)
@@ -293,7 +313,7 @@ def process_batch(transactions, http, clock, gate, *, retry_id=None, wait=time.s
         return {"items": results, "remaining": remaining}
 
 
-def check_notices(transactions, http, clock, gate, *, wait=time.sleep):
+def check_notices(transactions, http, clock, gate, *, wait=time.sleep, recheck_hours=6):
     with gate():
         now = clock()
         report = collect_announcements(http, now)
@@ -318,7 +338,9 @@ def check_notices(transactions, http, clock, gate, *, wait=time.sleep):
                 )
                 .returning(m.discovery_runs.c.id)
             )
-            added = enqueue(connection, selected, tracking, run_id, now)
+            added = enqueue(
+                connection, selected, tracking, run_id, now, recheck_hours=recheck_hours
+            )
             connection.execute(
                 update(m.discovery_runs)
                 .where(m.discovery_runs.c.id == run_id)

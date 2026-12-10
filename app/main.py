@@ -139,6 +139,7 @@ def create_app(
     app = FastAPI(title="Maple Python", lifespan=lifespan)
     app.state.database = database
     app.state.read_only = settings.maple_py_read_only
+    app.state.notice_recheck_hours = settings.notice_recheck_hours
     app.state.official_http = (
         official_http if official_http is not None else OfficialHTTP()
     )
