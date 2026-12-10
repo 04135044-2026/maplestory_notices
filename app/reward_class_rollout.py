@@ -4,12 +4,13 @@ import argparse
 import hashlib
 import json
 import os
-import pickle
 import re
 import shutil
 import socket
 import subprocess
 import sys
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -24,6 +25,7 @@ from app.notice_jobs import write_lock
 from app.notice_rules import effective_rule
 from app.reward_class_cli import GOLD_SHA256, digest, read_batches, write
 from app.reward_class_store import apply_models, unclassified_candidates
+from app.reward_classes import FINE_CLASSES
 from app.reward_classify import (
     PRINCIPLES_SHA256,
     PROMPT_SHA256,
@@ -33,13 +35,31 @@ from app.reward_classify import (
 from app.reward_table_backfill import backfill
 from app.reward_table_backfill import plan as backfill_plan
 from app.search_terms import normalize_name
+from app.term_store import load_terms
 
-SOURCE_SHA = "b2ff92353a798d5c4be90683126e8559fe463d956776c8e4f71fb9965e4b1203"
 LABELS_SHA = "ac0e2c63a048864b668040a0579a75b9c3719a8024fb83d5b02aa2a5325aea38"
 BASE = ROOT / ".scratch/python-rewrite"
 HEAD = "0024_reward_class_jobs"
 OLD = "0022_search_terms"
 TOKEN_FIELDS = ("input_tokens", "output_tokens", "total_tokens", "reasoning_tokens")
+SOURCE_TABLES = (
+    "notices",
+    "source_snapshots",
+    "original_blocks",
+    "activities",
+    "activity_versions",
+    "methods",
+    "method_versions",
+    "activity_blocks",
+    "method_blocks",
+    "rewards",
+    "periods",
+    "notice_rule_versions",
+    "notice_rule_upgrades",
+    "split_versions",
+    "imported_split_reviews",
+    "search_category_terms",
+)
 
 
 class RolloutError(ValueError):
@@ -63,10 +83,7 @@ def rows_sha(rows):
     return sha(json.dumps(sorted(encoded), ensure_ascii=False).encode())
 
 
-def load_artifacts(snapshot, artifacts):
-    raw = snapshot.read_bytes()
-    require(sha(raw) == SOURCE_SHA, "Source snapshot checksum differs")
-    source = pickle.loads(raw)  # Only the fixed, previously verified local checkpoint.
+def load_artifacts(artifacts):
     for name, expected in (
         ("reward-classes-gold.jsonl", GOLD_SHA256),
         ("reward-classes-principles.md", PRINCIPLES_SHA256),
@@ -93,7 +110,7 @@ def load_artifacts(snapshot, artifacts):
     labels = [r for batch in batches.values() for r in batch["labels"]]
     require(digest(labels) == LABELS_SHA, "Reviewed classification labels differ")
     require(
-        len(labels) == 622
+        len(labels) == len(inputs)
         and {normalize_name(r["name"]) for r in labels} == {r["id"] for r in inputs},
         "Classification names differ",
     )
@@ -111,48 +128,151 @@ def load_artifacts(snapshot, artifacts):
         len(calls) == 33 and sum(r["total_tokens"] or 0 for r in calls) == 124469,
         "Expected 33 calls / 124469 tokens",
     )
-    return source, batches, runs, calls
+    return batches, runs, calls
 
 
-def baseline(connection, source, *, schema=None, revision=OLD):
+def fingerprint(connection, *, schema=None):
     version = sa.Table(
         "alembic_version",
         sa.MetaData(),
         sa.Column("version_num", sa.Text),
         schema=schema,
     )
-    require(
-        connection.scalar(sa.select(version.c.version_num)) == revision,
-        "Migration revision differs; stop and inspect actual state",
-    )
-    rewards = [dict(r) for r in connection.execute(sa.select(m.rewards)).mappings()]
-    require(
-        len(rewards) == 452 and rows_sha(rewards) == rows_sha(source["rewards"]),
-        "Reward count or checksum differs from snapshot",
-    )
-    terms = sorted(
-        connection.execute(
+    tables = {}
+    for name in SOURCE_TABLES:
+        rows = connection.execute(sa.select(m.metadata.tables[name])).mappings().all()
+        tables[name] = dict(count=len(rows), sha256=rows_sha(rows))
+    terms = [
+        dict(r)
+        for r in connection.execute(
             sa.select(
-                m.search_category_terms.c.term, m.search_category_terms.c.category
-            )
-        ).all()
+                m.search_category_terms.c.term,
+                m.search_category_terms.c.category,
+                m.search_category_terms.c.enabled,
+            ).order_by(m.search_category_terms.c.term)
+        ).mappings()
+    ]
+    return dict(
+        revision=connection.scalar(sa.select(version.c.version_num)),
+        tables=tables,
+        category_terms=terms,
+    )
+
+
+def artifact_identity(batches, calls):
+    labels = [r for batch in batches.values() for r in batch["labels"]]
+    return dict(
+        labels_sha256=digest(labels),
+        prompt_sha256=PROMPT_SHA256,
+        calls_sha256=rows_sha(calls),
+        calls=len(calls),
+        tokens={f: sum(r[f] or 0 for r in calls) for f in TOKEN_FIELDS},
+    )
+
+
+def make_plan(connection, batches, calls, *, database, schema=None):
+    before = fingerprint(connection, schema=schema)
+    require(before["revision"] == OLD, "Planning requires revision " + OLD)
+    require(
+        all(r["category"] in FINE_CLASSES for r in before["category_terms"]),
+        "Unmapped category terms; maintainer decision required",
+    )
+    report, _, _, additions = backfill_plan(connection)
+    all_rewards = {
+        r["id"]: dict(r) for r in connection.execute(sa.select(m.rewards)).mappings()
+    }
+    all_rewards.update({r["id"]: r for r in additions.values()})
+    labels = {
+        normalize_name(r["name"]): r
+        for batch in batches.values()
+        for r in batch["labels"]
+    }
+    current = candidates(report["candidates"])
+    current_keys = {r["id"] for r in current}
+    new_names = [r for r in current if r["id"] not in labels]
+    terms = load_terms(connection)
+    pending = [
+        r["id"] for r in new_names if terms.classify(r["name"])["source"] == "舊規則"
+    ]
+    plan = dict(
+        format_version=1,
+        created_at=datetime.now(UTC).isoformat(),
+        database=database,
+        schema=schema,
+        fingerprint=before,
+        artifacts=artifact_identity(batches, calls),
+        rewards_before=before["tables"]["rewards"]["count"],
+        new_rewards=len(additions),
+        rewards_after=len(all_rewards),
+        rewards_after_sha256=rows_sha(all_rewards.values()),
+        current_names=len(current),
+        reviewed_classes=len(labels),
+        reviewed_names_present=len(current_keys & labels.keys()),
+        reviewed_names_absent=[
+            dict(id=k, name=labels[k]["name"])
+            for k in sorted(labels.keys() - current_keys)
+        ],
+        reviewed_names_absent_count=len(labels.keys() - current_keys),
+        new_names=new_names,
+        new_names_count=len(new_names),
+        unclassified_names=sorted(pending),
+        unclassified_count=len(pending),
+        node_manual_splits=split_plan(connection, additions),
+        backfill={k: v for k, v in report.items() if k != "candidates"},
+    )
+    plan["plan_sha256"] = digest(plan)
+    return plan
+
+
+def read_plan(path, batches, calls, *, database, schema):
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    require(
+        plan.get("plan_sha256")
+        == digest({k: v for k, v in plan.items() if k != "plan_sha256"}),
+        "Plan checksum differs; regenerate and request approval",
     )
     require(
-        terms == [("壁爐", "家具"), ("床", "家具")],
-        "Category terms differ from reviewed baseline",
+        plan.get("format_version") == 1
+        and plan.get("database") == database
+        and plan.get("schema") == schema,
+        "Plan targets another database or schema",
     )
-    # Name-only classifications are valid only for the same saved source material.
-    for name in source.keys() - {"rewards"}:
-        actual = connection.execute(sa.select(m.metadata.tables[name])).mappings().all()
-        require(
-            rows_sha(actual) == rows_sha(source[name]), "Source table differs: " + name
-        )
-    return dict(
-        rewards=len(rewards),
-        rewards_sha256=rows_sha(rewards),
-        revision=revision,
-        category_terms=[list(t) for t in terms],
+    require(
+        plan.get("artifacts") == artifact_identity(batches, calls),
+        "Plan classification artifacts differ",
     )
+    return plan
+
+
+def verify_plan(connection, plan, *, migrated=False):
+    actual = fingerprint(connection, schema=plan["schema"])
+    if migrated:
+        require(actual["revision"] == HEAD, "Migration revision differs")
+        actual["revision"] = plan["fingerprint"]["revision"]
+    require(
+        actual == plan["fingerprint"],
+        "Database fingerprint differs from plan; regenerate plan for approval",
+    )
+
+
+@contextmanager
+def transaction(database, schema, *, readonly=False):
+    with database.engine.connect() as connection:
+        if readonly:
+            connection = connection.execution_options(isolation_level="REPEATABLE READ")
+        if schema:
+            connection = connection.execution_options(
+                schema_translate_map={None: schema}
+            )
+        with connection.begin():
+            if readonly:
+                connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+            require(
+                connection.scalar(sa.text("SELECT current_database()"))
+                == database.engine.url.database,
+                "Database mismatch",
+            )
+            yield connection
 
 
 def node_splits(connection):
@@ -183,8 +303,9 @@ def node_splits(connection):
     return sorted(result, key=lambda r: r["id"])
 
 
-def split_plan(connection):
-    _, _, _, additions = backfill_plan(connection)
+def split_plan(connection, additions=None):
+    if additions is None:
+        _, _, _, additions = backfill_plan(connection)
     return [
         dict(
             r,
@@ -213,16 +334,20 @@ def totals(connection):
     return {key: int(value) for key, value in row.items()}
 
 
-def apply_data(connection, batches, runs, calls):
+def apply_data(connection, batches, runs, calls, plan):
     before_calls = totals(connection)
     node_before = node_splits(connection)
-    plan = call_import.import_runs(connection, runs)
+    imported_plan = call_import.import_runs(connection, runs)
     require(
-        not plan["invalid"] and plan["new"] == 33 and plan["existing"] == 0,
+        not imported_plan["invalid"]
+        and imported_plan["new"] == len(calls)
+        and imported_plan["existing"] == 0,
         "Model attempts already present or differ; inspect before retry",
     )
     report = backfill(connection, apply=True)
-    require(report["new_rewards"] == 1073, "Backfill count differs from reviewed trial")
+    require(
+        report["new_rewards"] == plan["new_rewards"], "Backfill count differs from plan"
+    )
     for batch in batches.values():
         apply_models(
             connection,
@@ -233,7 +358,7 @@ def apply_data(connection, batches, runs, calls):
     imported = call_import.import_runs(connection, runs, apply=True)
     after_calls = totals(connection)
     require(
-        after_calls["count"] - before_calls["count"] == 33,
+        after_calls["count"] - before_calls["count"] == plan["artifacts"]["calls"],
         "Model call count delta differs",
     )
     for field in TOKEN_FIELDS:
@@ -242,16 +367,20 @@ def apply_data(connection, batches, runs, calls):
             == sum(r[field] or 0 for r in calls),
             "Model token delta differs: " + field,
         )
+    rewards = connection.execute(sa.select(m.rewards)).mappings().all()
     require(
-        connection.scalar(sa.select(sa.func.count()).select_from(m.rewards)) == 1525,
-        "Final reward count differs",
+        len(rewards) == plan["rewards_after"]
+        and rows_sha(rewards) == plan["rewards_after_sha256"],
+        "Final reward count or checksum differs from plan",
     )
     stored = {
         r["normalized_name"]: dict(r)
         for r in connection.execute(sa.select(m.reward_class_models)).mappings()
     }
     require(
-        len(stored) == 622 and not unclassified_candidates(connection),
+        len(stored) == plan["reviewed_classes"]
+        and sorted(r["id"] for r in unclassified_candidates(connection))
+        == plan["unclassified_names"],
         "Classification coverage differs",
     )
     for batch in batches.values():
@@ -265,21 +394,26 @@ def apply_data(connection, batches, runs, calls):
             )
     require(backfill(connection)["new_rewards"] == 0, "Backfill is not idempotent")
     node_after = {r["id"]: r for r in node_splits(connection)}
+    node_report = [
+        dict(
+            r, rewards_before=r["rewards"], rewards_after=node_after[r["id"]]["rewards"]
+        )
+        for r in node_before
+    ]
+    require(
+        node_report == plan["node_manual_splits"], "Node split counts differ from plan"
+    )
     return dict(
-        rewards_before=452,
-        rewards_after=1525,
-        classes=622,
+        plan_sha256=plan["plan_sha256"],
+        rewards_before=plan["rewards_before"],
+        rewards_after=len(rewards),
+        classes=len(stored),
+        new_names_count=plan["new_names_count"],
+        unclassified_count=plan["unclassified_count"],
         calls_before=before_calls,
         calls_after=after_calls,
         imported=imported,
-        node_manual_splits=[
-            {
-                **r,
-                "rewards_before": r["rewards"],
-                "rewards_after": node_after[r["id"]]["rewards"],
-            }
-            for r in node_before
-        ],
+        node_manual_splits=node_report,
         backfill={k: v for k, v in report.items() if k != "candidates"},
     )
 
@@ -381,19 +515,38 @@ throw
             )
 
 
+def failure_recovery(state):
+    if not state["apply"]:
+        return (
+            "Read-only planning failed; website and database were not changed. "
+            "Regenerate a plan for approval."
+        )
+    if state["site_state"] == "untouched":
+        return (
+            "Website was not stopped. Inspect checkpoint/database; "
+            "if the plan is stale, regenerate it for approval."
+        )
+    return (
+        "Keep site offline; inspect checkpoint, backup and actual database "
+        "before recovery. Site control was attempted; do not rerun blindly."
+    )
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--database", choices=["maple_test", "maple_py"], default="maple_test"
     )
     parser.add_argument("--schema")
-    parser.add_argument(
-        "--snapshot", type=Path, default=BASE / "49-stage1/source-snapshot.pickle"
-    )
     parser.add_argument("--artifacts", type=Path, default=BASE / "49-stage3")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--plan", type=Path)
     args = parser.parse_args(argv)
+    require(
+        bool(args.plan) == args.apply,
+        "Applying requires --apply --plan; planning must omit both",
+    )
     if args.database == "maple_test":
         require(
             bool(re.fullmatch(r"py_test_[0-9a-f]{32}", args.schema or "")),
@@ -401,7 +554,12 @@ def main(argv=None):
         )
     else:
         require(args.schema is None, "Production uses its default schema")
-    source, batches, runs, calls = load_artifacts(args.snapshot, args.artifacts)
+    batches, runs, calls = load_artifacts(args.artifacts)
+    plan = (
+        read_plan(args.plan, batches, calls, database=args.database, schema=args.schema)
+        if args.apply
+        else None
+    )
     settings = Settings()
     require(
         not (
@@ -425,46 +583,58 @@ def main(argv=None):
         phase="artifacts_verified",
         production=args.database == "maple_py",
         apply=args.apply,
+        site_state="untouched",
     )
     write(checkpoint, state)
     database = None
     try:
-        if args.apply and args.database == "maple_py":
-            state["phase"] = "stopping_site"
+        database = create_database(url)
+        if not args.apply:
+            state["phase"] = "planning"
+            write(checkpoint, state)
+            with transaction(database, args.schema, readonly=True) as connection:
+                plan = make_plan(
+                    connection,
+                    batches,
+                    calls,
+                    database=args.database,
+                    schema=args.schema,
+                )
+            write(args.output / "plan.json", plan)
+            state.update(status="planned", phase="no_writes")
+            state["plan_sha256"] = plan["plan_sha256"]
+            write(checkpoint, state)
+            print(
+                json.dumps(
+                    {
+                        k: plan[k]
+                        for k in (
+                            "plan_sha256",
+                            "rewards_before",
+                            "new_rewards",
+                            "rewards_after",
+                            "reviewed_classes",
+                            "reviewed_names_absent_count",
+                            "new_names_count",
+                            "unclassified_count",
+                        )
+                    }
+                )
+            )
+            return
+        state.update(phase="pre_stop_check", plan_sha256=plan["plan_sha256"])
+        write(checkpoint, state)
+        with transaction(database, args.schema, readonly=True) as connection:
+            verify_plan(connection, plan)
+        if args.database == "maple_py":
+            state.update(phase="stopping_site", site_state="stop_attempted")
             write(checkpoint, state)
             site("stop", args.output)
-        database = create_database(url)
-        with database.engine.begin() as connection:
-            connection = (
-                connection.execution_options(schema_translate_map={None: args.schema})
-                if args.schema
-                else connection
-            )
-            if not args.apply:
-                connection.exec_driver_sql("SET TRANSACTION READ ONLY")
-            require(
-                connection.scalar(sa.text("SELECT current_database()"))
-                == args.database,
-                "Database mismatch",
-            )
-            if args.apply:
-                write_lock(connection)
-            state["baseline"] = baseline(connection, source, schema=args.schema)
-            write(checkpoint, state)
-            trial = backfill(connection)
-            write(
-                args.output / "plan.json",
-                {k: v for k, v in trial.items() if k != "candidates"}
-                | dict(
-                    node_manual_splits=split_plan(connection),
-                    model_calls=33,
-                    total_tokens=124469,
-                ),
-            )
-        if not args.apply:
-            state.update(status="planned", phase="no_writes")
-            write(checkpoint, state)
-            return
+            state["site_state"] = "stopped"
+        state["phase"] = "post_stop_check"
+        write(checkpoint, state)
+        with transaction(database, args.schema, readonly=True) as connection:
+            verify_plan(connection, plan)
         state["phase"] = "backing_up"
         write(checkpoint, state)
         state["backup"] = backup(url, args.schema, args.output)
@@ -480,24 +650,19 @@ def main(argv=None):
                     check=True,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
-        with database.engine.begin() as connection:
-            connection = (
-                connection.execution_options(schema_translate_map={None: args.schema})
-                if args.schema
-                else connection
-            )
+        with transaction(database, args.schema) as connection:
             write_lock(connection)
             if args.database == "maple_test":
-                baseline(connection, source, schema=args.schema)
+                verify_plan(connection, plan)
                 config = Config(str(ROOT / "alembic.ini"))
                 config.attributes.update(
                     connection=connection, version_table_schema=args.schema
                 )
                 command.upgrade(config, HEAD)
-            baseline(connection, source, schema=args.schema, revision=HEAD)
+            verify_plan(connection, plan, migrated=True)
             state["phase"] = "applying"
             write(checkpoint, state)
-            report = apply_data(connection, batches, runs, calls)
+            report = apply_data(connection, batches, runs, calls, plan)
             write(args.output / "report-pending-commit.json", report)
         state.update(phase="committed", status="applied")
         write(checkpoint, state)
@@ -505,15 +670,16 @@ def main(argv=None):
         if args.database == "maple_py":
             site("restart", args.output)
             state["phase"] = "restart_requested"
+            state["site_state"] = "restart_requested"
         write(checkpoint, state)
         print(
             json.dumps(
                 dict(
                     database=args.database,
-                    rewards=1525,
-                    classes=622,
-                    imported_calls=33,
-                    total_tokens=124469,
+                    rewards=report["rewards_after"],
+                    classes=report["classes"],
+                    imported_calls=report["imported"]["new"],
+                    total_tokens=plan["artifacts"]["tokens"]["total_tokens"],
                 )
             )
         )
@@ -525,11 +691,7 @@ def main(argv=None):
             reason=str(error)
             if isinstance(error, RolloutError)
             else "Inspect phase logs; database exception details were not copied here.",
-            recovery=(
-                "Keep site offline; inspect state/backup and actual database. "
-                "Do not rerun blindly. Restore before.dump to a separate "
-                "maple_test database to inspect before restoring production."
-            ),
+            recovery=failure_recovery(state),
         )
         write(checkpoint, state)
         raise RuntimeError(
