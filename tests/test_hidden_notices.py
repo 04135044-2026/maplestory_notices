@@ -155,7 +155,7 @@ def test_live_scope_saved_and_queued_exclusions_with_fixed_selects(summary_db):
     assert (
         next(r for r in result if r["url"] == BASE + "101")["sources"][0]["id"] == live
     )
-    assert len(statements) == 9  # Includes terminology snapshot.
+    assert len(statements) == 12  # Terminology and classification snapshots.
 
 
 @pytest.mark.database

@@ -28,7 +28,19 @@
         "uncertain": 3,
         "uncertain_correct": 2,
         "passed": true,
-        "runs": 1
+        "runs": 1,
+        "principles_example_leakage": {
+          "test_ids": ["g005", "g009", "g015", "g040", "g049", "g053", "g060", "g099", "g100", "g101", "g121"],
+          "cause": "Reviewed annotation principles included test names as examples before prompt freeze.",
+          "excluded_count": 11,
+          "remaining_count": 68,
+          "remaining_big_correct": 67,
+          "remaining_fine_correct": 62,
+          "remaining_big_accuracy": 0.9852941176470589,
+          "remaining_fine_accuracy": 0.9117647058823529,
+          "passed": true,
+          "policy": "Future annotation principles and prompt examples must not use test names. Do not rerun this test split."
+        }
       }
     }
   ]

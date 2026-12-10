@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}獎勵分類進度 · 新楓之谷公告懶人包{% endblock %}
+{% block extra_head %}{% if job.status in ['queued','running'] %}<meta http-equiv="refresh" content="2"><script defer src="/rewards/classes/progress.js"></script>{% endif %}{% endblock %}
+{% block content %}
+<section><h1>獎勵分類進度</h1>
+{% if job.status in ['queued','running'] %}
+<div id="reward-class-progress" data-status-url="/rewards/classes/runs/{{ job.id }}/status">
+<p>已完成 <span data-processed>{{ job.processed }}</span>／{{ job.total }} 個名稱；請稍候，完成的分類會直接生效。</p>
+<ol class="qa-steps">{% for step,label in [('queued','等待分類'),('thinking','模型分類中…'),('applying','保存分類中…')] %}<li data-step="{{ step }}"{% if job.step == step %} aria-current="step"{% endif %}><span class="qa-spinner" aria-hidden="true"></span>{{ label }}</li>{% endfor %}</ol>
+<p role="status" aria-live="polite" data-progress-live>正在取得分類進度…</p></div>
+{% elif job.status == 'done' %}<p role="status">分類完成，{{ job.processed }} 個名稱的結果已生效。拿不準的名稱已標為待確認。</p>
+{% else %}<p role="alert">{{ job.error }}</p><p>已完成 {{ job.processed }}／{{ job.total }} 個名稱。</p>{% endif %}
+<p><a href="/rewards/classes">返回獎勵分類</a> · <a href="/rewards/classes?uncertain=1">查看待確認名稱</a></p></section>
+{% endblock %}

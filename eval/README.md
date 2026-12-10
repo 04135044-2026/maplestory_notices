@@ -19,6 +19,15 @@ split once, after freezing the prompt. Do not edit the frozen gold file; any
 correction requires a new file and SHA-256. All 119 rows have `not_item == false`:
 evaluate false exclusions of real items, but do not calculate not-item recall.
 
+Stage 3 review found that the reviewed annotation principles already included
+11 test names as examples: g005, g009, g015, g040, g049, g053, g060, g099,
+g100, g101 and g121. The original 79-row scores therefore include example
+leakage. Excluding these 11 rows from the existing results gives 67/68 correct
+big classes (98.53%) and 62/68 correct fine classes (91.18%); all six errors
+remain and the preregistered thresholds still pass. This is an offline
+recalculation, not another model run. Future annotation principles and prompt
+examples must not use test names. Do not rerun this frozen test split.
+
 ### Reward classification workflow
 
 The fixed taxonomy lives in `app/reward_classes.py`. Effective classes resolve
@@ -54,7 +63,9 @@ call records before continuing; it is not silently submitted a second time.
 Only documented 429/503/504 failures without received output may be retried
 with `--retry-service`; classification mistakes are never retried as service errors.
 Applying classifications requires `--apply` and database revision
-`0023_reward_classes`. Production application belongs to ticket 49 stage 5.
+`0023_reward_classes` or `0024_reward_class_jobs`. The private classification
+page and its durable background jobs require `0024_reward_class_jobs`.
+Production application belongs to ticket 49 stage 5.
 
 For evaluation, use `generate --split dev` and `score --split dev` in a dev
 output directory. Freeze with `freeze --output <evaluation-root>`, then use

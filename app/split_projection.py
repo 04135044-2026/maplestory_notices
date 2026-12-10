@@ -160,7 +160,7 @@ def _seal(rows, version):
             _put(rows, name, row)
 
 
-def preserve_method_data(connection, rows, old):
+def preserve_method_data(connection, rows, old, *, table_rewards=True):
     """Copy unchanged methods' facts with their original runs and evidence."""
     versions = {r["activity_id"]: r for r in rows["activity_versions"].values()}
     previous = {r["id"]: r for r in old if r["id"] in versions}
@@ -276,6 +276,17 @@ def preserve_method_data(connection, rows, old):
                 for w in prior["watch_context"] or []
                 if urlsplit(w["url"]).fragment in keep
             ]
+    if table_rewards:
+        from app.reward_table_rows import enrich_rows
+
+        # Seal the same normalized rewards that the common writer will persist.
+        # Otherwise the first split hashes heuristics and a replay hashes strict
+        # table rows, changing the version despite identical source and edits.
+        enriched, _ = enrich_rows(connection, rows)
+        rows.clear()
+        rows.update(enriched)
+        versions = {r["activity_id"]: r for r in rows["activity_versions"].values()}
+    for version in versions.values():
         _seal(rows, version)
     rows["activity_versions"] = {(r["id"],): r for r in versions.values()}
     return preserved

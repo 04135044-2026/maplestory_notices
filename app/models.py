@@ -4,6 +4,7 @@ import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB
 
+from app.reward_class_schema import job_table
 from app.reward_class_schema import tables as reward_class_tables
 from app.reward_classes import FINE_CLASSES
 
@@ -22,6 +23,7 @@ def identifier(name="id", **kwargs):
 
 
 reward_class_models, reward_class_corrections = reward_class_tables(metadata)
+reward_class_jobs = job_table(metadata)
 
 
 search_aliases = sa.Table(

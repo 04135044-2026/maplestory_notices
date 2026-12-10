@@ -30,6 +30,8 @@ from app.official_http import OfficialHTTP
 from app.overview import present_overview, reward_context
 from app.qa_routes import install_qa
 from app.qa_worker import QAWorker
+from app.reward_class_routes import install_reward_classes
+from app.reward_class_worker import ClassWorker
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
 from app.term_routes import install_terms
@@ -106,6 +108,7 @@ def create_app(
     qa_worker=None,
     notice_alerts=None,
     discord_http=None,
+    class_worker=None,
 ):
     settings = settings if settings is not None else Settings()
     if database is None:
@@ -121,12 +124,16 @@ def create_app(
         try:
             if app.state.qa_worker and not app.state.read_only:
                 app.state.qa_worker.start()
+            if app.state.class_worker and not app.state.read_only:
+                app.state.class_worker.start()
             app.state.notice_alerts.start()
             yield
         finally:
             app.state.notice_alerts.close()
             if app.state.qa_worker:
                 app.state.qa_worker.close()
+            if app.state.class_worker:
+                app.state.class_worker.close()
             database.close()
 
     app = FastAPI(title="Maple Python", lifespan=lifespan)
@@ -161,6 +168,14 @@ def create_app(
     install_model_stats(app, templates, clock, search_connection)
     install_qa(app, templates, clock, search_connection, settings)
     install_terms(app, templates, clock, search_connection)
+    app.state.class_worker = class_worker
+    if (
+        class_worker is None
+        and database.engine is not None
+        and not settings.maple_py_read_only
+    ):
+        app.state.class_worker = ClassWorker(database.engine, clock=clock)
+    install_reward_classes(app, templates, clock, search_connection)
 
     def error_response(request, status_code, detail, headers=None):
         if app.state.read_only and (
@@ -178,6 +193,7 @@ def create_app(
             or request.url.path.startswith("/stats/")
             or request.url.path.startswith("/qa")
             or request.url.path.startswith("/terms")
+            or request.url.path.startswith("/rewards/classes")
         ):
             return templates.TemplateResponse(
                 request=request,
@@ -188,6 +204,8 @@ def create_app(
                     "message": detail,
                     "error_title": "找不到這個頁面"
                     if hidden_watch
+                    or request.url.path.startswith("/rewards/classes")
+                    and status_code == 404
                     or request.url.path.startswith("/terms")
                     and status_code == 404
                     or request.url.path.startswith("/qa")

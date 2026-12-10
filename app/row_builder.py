@@ -157,6 +157,7 @@ def build_rows(
             "search_category_terms",
             "reward_class_models",
             "reward_class_corrections",
+            "reward_class_jobs",
         }
     }
     rejected = []

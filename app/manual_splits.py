@@ -352,7 +352,7 @@ def project_split(
     for row in rows["activity_versions"].values():
         if row["activity_id"] in retired or not row["payload"]["method_ids"]:
             row["watch_context"] = []
-    copied = preserve_method_data(connection, rows, old)
+    copied = preserve_method_data(connection, rows, old, table_rewards=table_rewards)
     current_versions = {a["version_id"] for a in old}
     report = {
         "affected": sorted(affected),

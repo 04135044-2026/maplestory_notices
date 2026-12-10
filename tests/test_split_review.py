@@ -506,13 +506,32 @@ def test_only_affected_activity_changes_and_unchanged_method_facts_survive_repla
     assert {key: after[aid]["facts"][key] for key in unchanged} == unchanged
     assert client.get("/activities/" + aid).status_code == 200
     saved_history = deepcopy(history(conn, nid))
+
+    def reward_rows():
+        vids = [row["version_id"] for row in current_rows(conn, nid)]
+        return sorted(
+            (r.id, r.activity_version_id, r.method_id, r.name)
+            for r in conn.execute(
+                sa.select(
+                    m.rewards.c.id,
+                    m.rewards.c.activity_version_id,
+                    m.rewards.c.method_id,
+                    m.rewards.c.name,
+                ).where(m.rewards.c.activity_version_id.in_(vids))
+            )
+        )
+
+    saved_rewards = reward_rows()
     # Idempotent reapply, full import, then the existing-backup fast path.
     reapply_splits(conn, FIXED_NOW, nid)
     assert state(conn, nid) == after
+    assert reward_rows() == saved_rewards
     import_backup(conn, changed_backup({"schedule.json": b'{"enabled":false}'}))
     assert state(conn, nid) == after
+    assert reward_rows() == saved_rewards
     import_backup(conn, backup)
     assert state(conn, nid) == after and history(conn, nid) == saved_history
+    assert reward_rows() == saved_rewards
     assert (
         save(client, nid, parent=aid, method="新增方法無摘要", own=own).status_code
         == 303

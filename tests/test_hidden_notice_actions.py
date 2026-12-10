@@ -335,7 +335,7 @@ def test_fixed_select_count_zero_one_many_candidates_and_readonly_template(hidde
         )
         assert bool(page.select(".hidden-notices")) == bool(count)
         counts_seen.append(len(statements))
-    assert counts_seen == [19, 19, 19]  # Three fixed terminology reads.
+    assert counts_seen == [22, 22, 22]  # Fixed terminology and classification reads.
     context = hidden_notice_view(conn, NOW)
     html = templates.get_template("discover.html").render(
         **discovery_view(conn), **context, read_only=True, window=discovery_window(NOW)

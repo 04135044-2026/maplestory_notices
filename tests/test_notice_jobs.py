@@ -479,7 +479,7 @@ def test_filter_pagination_fixed_queries_private_data_and_read_only(queue_web):
                     )
             statements.clear()
             result = client.get("/discover")
-            assert result.status_code == 200 and len(statements) == 19
+            assert result.status_code == 200 and len(statements) == 22
             assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
             soup = BeautifulSoup(result.text, "html.parser")
             assert (

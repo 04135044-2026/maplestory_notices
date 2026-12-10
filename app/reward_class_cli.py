@@ -109,7 +109,10 @@ def check_revision(connection, schema):
         sa.Column("version_num", sa.Text),
         schema=schema,
     )
-    if connection.scalar(sa.select(table.c.version_num)) != REVISION:
+    if connection.scalar(sa.select(table.c.version_num)) not in {
+        REVISION,
+        "0024_reward_class_jobs",
+    }:
         raise ValueError(
             "Apply migration 0023_reward_classes in the selected database first"
         )

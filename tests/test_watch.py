@@ -366,7 +366,7 @@ def test_select_counts_fixed_with_many_watches(client):
                 current.append(len(statements))
             counts.append(current)
         # Searches include three terminology reads; activity HTML is unchanged.
-        assert counts[0] == counts[1] == [9, 9, 13, 7, 8, 10]
+        assert counts[0] == counts[1] == [12, 12, 13, 10, 11, 13]
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)
 
@@ -553,8 +553,8 @@ def test_read_only_ignores_watch_filter_and_never_reads_private_watches(
     sa.event.listen(connection, "before_cursor_execute", capture)
     try:
         for path in ("/", "/?q=椅子", "/activities/" + reward["activity_id"]):
-            # Search adds three terminology reads; activity notes do not.
-            response = read(path, 9 if path.startswith("/activities/") else 7)
+            # Search includes terminology and class snapshots; notes do not.
+            response = read(path, 9 if path.startswith("/activities/") else 10)
             html = BeautifulSoup(response.text, "html.parser")
             assert not html.select(
                 'a[href="/watch"], form[method="post"], input[name="watched"]'
@@ -573,12 +573,12 @@ def test_read_only_ignores_watch_filter_and_never_reads_private_watches(
             {"q": "椅子"},
             {"q": "椅子", "status": reward["state"], "type": reward["reward"]["type"]},
         ):
-            plain_html = read("/", 7, params=params)
-            watched_html = read("/", 7, params={**params, "watched": "1"})
+            plain_html = read("/", 10, params=params)
+            watched_html = read("/", 10, params={**params, "watched": "1"})
             assert watched_html.text == plain_html.text
-            plain_api = read("/api/search", 7, params=params).json()
+            plain_api = read("/api/search", 10, params=params).json()
             watched_api = read(
-                "/api/search", 7, params={**params, "watched": "1"}
+                "/api/search", 10, params={**params, "watched": "1"}
             ).json()
             assert watched_api == plain_api
 

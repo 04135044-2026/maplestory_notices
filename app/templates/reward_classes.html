@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}獎勵分類 · 新楓之谷公告懶人包{% endblock %}
+{% block extra_head %}
+<style>
+.reward-classes { min-width:0; }
+.reward-class-banner { padding:1rem; border:1px solid #d3dfd6; background:white; border-radius:.5rem; margin-bottom:1rem; }
+.reward-class-banner form { margin:0; }
+.reward-class-filters { align-items:end; }
+.reward-class-filters .check-label { display:flex; align-items:center; gap:.3rem; }
+.reward-class-table-wrap { max-width:100%; overflow-x:auto; border:1px solid #d3dfd6; border-radius:.5rem; background:white; }
+.reward-class-table { width:100%; min-width:65rem; table-layout:fixed; border-collapse:collapse; }
+.reward-class-table th, .reward-class-table td { padding:.75rem; text-align:left; vertical-align:top; border-bottom:1px solid #d3dfd6; overflow-wrap:anywhere; }
+.reward-class-table th { background:#e8eee9; }
+.reward-class-table summary { cursor:pointer; }
+.reward-class-editor form { display:grid; gap:.4rem; margin:.75rem 0; }
+.reward-class-editor label { display:block; }
+.reward-class-editor .restore-class { display:inline; }
+.reward-class-editor ol { padding-left:1rem; }
+.reward-class-editor select { width:100%; }
+.reward-class-badge { display:inline-block; border-radius:.35rem; padding:.1rem .4rem; background:#e8eee9; }
+.reward-class-review { padding:.7rem 0; }
+.reward-class-pages { display:flex; flex-wrap:wrap; justify-content:space-between; gap:1rem; margin:1rem 0; }
+</style>
+{% endblock %}
+{% block content %}
+<section class="reward-classes">
+<h1>獎勵分類</h1>
+{% if class_error %}<p class="term-error" role="alert">{{ class_error }}</p>{% endif %}
+{% if not ready %}<p>獎勵分類尚未啟用，請先完成資料更新。</p>{% else %}
+{% if unclassified_count %}
+<section class="reward-class-banner" aria-label="新名稱分類">
+  <p>{{ unclassified_count }} 個新名稱尚未分類（目前以舊規則暫代）</p>
+  <p>預估約 {{ estimated_calls }} 次模型呼叫 · 使用網站 .env 的金鑰</p>
+  {% if active_job %}<p>已有分類進行中。<a href="/rewards/classes/runs/{{ active_job.id }}">查看進度</a></p>{% endif %}
+  <form action="/rewards/classes/classify" method="post"><button type="submit"{% if not key_ready or active_job %} disabled{% endif %}>用模型分類</button></form>
+  {% if not key_ready %}<p>尚未設定網站模型金鑰，無法分類新名稱。</p>{% endif %}
+</section>
+{% elif active_job %}<p>分類進行中，<a href="/rewards/classes/runs/{{ active_job.id }}">查看進度</a>。</p>{% endif %}
+<form method="get" action="/rewards/classes" class="reward-class-filters">
+  <label>大類<select name="big"><option value="">全部大類</option>{% for value in big_classes %}<option{% if filters.big == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+  <label>來源<select name="source"><option value="">全部來源</option>{% for key,label in sources.items() %}<option value="{{ key }}"{% if filters.source == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label class="check-label"><input type="checkbox" name="uncertain" value="1"{% if filters.uncertain %} checked{% endif %}>只看待確認</label>
+  <label class="check-label"><input type="checkbox" name="unclassified" value="1"{% if filters.unclassified %} checked{% endif %}>只看未分類</label>
+  <label class="search-field">搜尋<input type="search" name="q" value="{{ filters.q }}" maxlength="500"></label><button type="submit">篩選</button>
+</form>
+<div class="reward-class-review" aria-label="待確認名稱">
+  <a href="/rewards/classes?uncertain=1">待確認 {{ uncertain_count }} 個</a> · <a href="/rewards/classes?source=not-item">不是道具 {{ not_item_count }} 個</a>（待確認名稱優先列出）
+</div>
+<p>共 {{ total }} 個名稱 · 第 {{ page }}／{{ pages }} 頁，每頁最多 50 個</p>
+<div class="reward-class-table-wrap" role="region" aria-label="獎勵分類表，可左右捲動" tabindex="0">
+<table class="reward-class-table">
+<colgroup><col style="width:28%"><col style="width:15%"><col style="width:12%"><col style="width:14%"><col style="width:8%"><col style="width:23%"></colgroup>
+<thead><tr><th scope="col">獎勵名稱</th><th scope="col">細類</th><th scope="col">大類</th><th scope="col">來源</th><th scope="col">方法數</th><th scope="col">操作</th></tr></thead>
+<tbody>{% for row in rows %}<tr data-reward-key="{{ row.key }}">
+<td>{{ row.name }}</td><td>{{ row.fine or '尚未分類' }}</td><td>{{ row.big }}</td><td><span class="reward-class-badge">{{ row.badge }}</span>{% if row.not_item and row.uncertain %}<br><small>待確認</small>{% endif %}<br><small>判定來源：{{ row.source }}</small></td><td>{{ row.method_count }}</td>
+<td><details class="reward-class-editor"><summary>修改</summary>
+<form action="/rewards/classes/correct" method="post">
+<input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}">
+<label>細類<select name="fine">{% for value in fine_classes %}<option{% if row.fine == value or not row.fine and value == '其他' %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+<label><input type="checkbox" name="not_item" value="1"{% if row.not_item %} checked{% endif %}>不是道具</label><button name="action" value="save">儲存修正</button>
+</form>
+{% if row.has_correction %}<form action="/rewards/classes/correct" method="post"><input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}"><button name="action" value="clear">清除修正</button></form>{% endif %}
+{% if row.history %}<details><summary>修改紀錄（{{ row.history|length }} 版）</summary><ol>{% for old in row.history %}<li>第 {{ old.version }} 版：{{ '清除修正' if old.cleared else old.fine }}{% if old.not_item and not old.cleared %} · 不是道具{% endif %}<form class="restore-class" action="/rewards/classes/correct" method="post"><input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}"><input type="hidden" name="version" value="{{ old.version }}"><button name="action" value="restore">還原此版</button></form></li>{% endfor %}</ol></details>{% endif %}
+</details></td></tr>{% else %}<tr><td colspan="6">沒有符合條件的名稱。</td></tr>{% endfor %}</tbody>
+</table></div>
+<nav class="reward-class-pages" aria-label="分類清單分頁">{% if previous %}<a rel="prev" href="{{ previous }}">上一頁</a>{% endif %}<span>第 {{ page }}／{{ pages }} 頁</span>{% if next %}<a rel="next" href="{{ next }}">下一頁</a>{% endif %}</nav>
+{% endif %}</section>
+{% endblock %}

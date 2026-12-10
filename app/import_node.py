@@ -81,7 +81,9 @@ def import_backup(connection, backup):
     ).scalar_one_or_none()
     if previous is not None and previous.get("import_revision", 1) >= IMPORT_REVISION:
         import_reviews(connection, backup)
-        reapply_splits(connection, FIXED_NOW, table_rewards=False)
+        # Frozen Node rows stay unchanged, but current personal edits must use
+        # the same projection rules as their original website save.
+        reapply_splits(connection, FIXED_NOW)
         return {
             **previous,
             "watches": import_watches(connection, backup),
@@ -90,7 +92,7 @@ def import_backup(connection, backup):
     rows, report = prepare(backup)
     write_rows(connection, rows, table_rewards=False)
     import_reviews(connection, backup)
-    reapply_splits(connection, FIXED_NOW, table_rewards=False)
+    reapply_splits(connection, FIXED_NOW)
     report["corrections"] = import_corrections(connection, backup)
     report["watches"] = import_watches(connection, backup)
     connection.execute(
