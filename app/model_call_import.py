@@ -20,7 +20,7 @@ from app.db import create_database
 from app.error_redaction import redact_error_message
 from app.notice_jobs import write_lock
 
-PURPOSES = ("摘要產生", "摘要試跑", "評估")
+PURPOSES = ("摘要產生", "摘要試跑", "評估", "獎勵分類")
 KEYS = ("run_id", "target_key", "attempt_number")
 
 
@@ -91,6 +91,8 @@ def read_run(directory, purpose):
         {"directory": os.path.normcase(str(directory)), "identity": identity}
     )
     files = [directory / "methods.jsonl", directory / "quota-stops.jsonl"]
+    if purpose == "獎勵分類":
+        files = [directory / "attempts.jsonl"]
     if not files[0].exists() and purpose == "評估":
         # Organization keeps every attempt; QA keeps details and archived stops.
         files = sorted(directory.rglob("attempts.jsonl"))
@@ -115,6 +117,11 @@ def read_run(directory, purpose):
                 row = json.loads(line)
                 if not isinstance(row, dict):
                     raise ValueError("Expected an object")
+                if purpose == "獎勵分類":
+                    row = {
+                        "generated_at": row["started_at"],
+                        "trace": {"generation_attempts": [row]},
+                    }
                 if file.name == "quota-stops.jsonl" and not any(
                     key in row for key in ("row", "questions")
                 ):
