@@ -6,13 +6,14 @@ import json
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
+import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+import psutil
 import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
@@ -35,6 +36,7 @@ from app.reward_classify import (
 from app.reward_table_backfill import backfill
 from app.reward_table_backfill import plan as backfill_plan
 from app.search_terms import normalize_name
+from app.site_start import PORT, website_process
 from app.term_store import load_terms
 
 LABELS_SHA = "ac0e2c63a048864b668040a0579a75b9c3719a8024fb83d5b02aa2a5325aea38"
@@ -64,6 +66,14 @@ SOURCE_TABLES = (
 
 class RolloutError(ValueError):
     """An operator-readable precondition failure containing no database payload."""
+
+
+class SiteStopTimeout(RolloutError):
+    """Keep the last listener/process observation in the failed checkpoint."""
+
+    def __init__(self, diagnostics):
+        super().__init__("Website shutdown timed out; inspect stop_diagnostics")
+        self.diagnostics = diagnostics
 
 
 def require(condition, message):
@@ -467,7 +477,74 @@ def backup(url, schema, output):
     return result
 
 
+def site_listeners():
+    return [
+        c
+        for c in psutil.net_connections(kind="tcp")
+        if c.status == psutil.CONN_LISTEN and c.laddr.port == PORT
+    ]
+
+
+def original_site_processes():
+    processes = []
+    for pid in {c.pid for c in site_listeners()}:
+        require(pid is not None, "Cannot identify website listener PID")
+        try:
+            process = psutil.Process(pid)
+            require(
+                website_process(process, ROOT),
+                "Website port belongs to another process",
+            )
+            processes.append(process)
+        except psutil.NoSuchProcess:
+            continue
+    return processes
+
+
+def process_details(process):
+    try:
+        return dict(pid=process.pid, command_line=process.cmdline())
+    except psutil.Error as error:
+        return dict(
+            pid=process.pid, command_line=None, inspection_error=type(error).__name__
+        )
+
+
+def listener_details(listener):
+    if listener.pid is None:
+        return dict(pid=None, command_line=None, inspection_error="UnknownPid")
+    try:
+        return process_details(psutil.Process(listener.pid))
+    except psutil.Error as error:
+        return dict(
+            pid=listener.pid, command_line=None, inspection_error=type(error).__name__
+        )
+
+
+def wait_for_site_stop(originals, *, timeout=30, clock=None, sleep=None):
+    clock, sleep = clock or time.monotonic, sleep or time.sleep
+    deadline = clock() + timeout
+    while True:
+        listeners = site_listeners()
+        # Process.is_running also detects PID reuse using process creation time.
+        alive = [p for p in originals if p.is_running()]
+        if not listeners and not alive:
+            return
+        remaining = deadline - clock()
+        if remaining <= 0:
+            raise SiteStopTimeout(
+                dict(
+                    port=PORT,
+                    timeout_seconds=timeout,
+                    listeners=[listener_details(c) for c in listeners],
+                    original_processes=[process_details(p) for p in alive],
+                )
+            )
+        sleep(min(0.25, remaining))
+
+
 def site(action, output):
+    originals = original_site_processes() if action == "stop" else []
     library = str(ROOT / "scripts/site-task.ps1").replace("'", "''")
     if action == "stop":
         code = f"""$ErrorActionPreference='Stop'; . '{library}' -Library
@@ -478,11 +555,6 @@ Assert-SiteTaskOwner -Task $task -Sid $sid
 if(-not $task.Enabled){{throw 'Task already disabled; inspect before continuing'}}
 $task.Enabled=$false
 $task.Stop(0)
-$deadline=(Get-Date).AddSeconds(30)
-while($task.State -in 2,4){{
-if((Get-Date) -ge $deadline){{throw 'Website did not stop'}}
-Start-Sleep -Milliseconds 250
-}}
 """
     else:
         code = f"""$ErrorActionPreference='Stop'; . '{library}' -Library
@@ -508,11 +580,7 @@ throw
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     if action == "stop":
-        with socket.socket() as probe:
-            require(
-                probe.connect_ex(("127.0.0.1", 3221)) != 0,
-                "Port 3221 is still listening; no database writes allowed",
-            )
+        wait_for_site_stop(originals)
 
 
 def failure_recovery(state):
@@ -685,6 +753,8 @@ def main(argv=None):
         )
     except Exception as error:
         # Avoid recording credentials, original prompts or database error payloads.
+        if isinstance(error, SiteStopTimeout):
+            state["stop_diagnostics"] = error.diagnostics
         state.update(
             status="failed",
             error_type=type(error).__name__,
