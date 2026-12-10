@@ -22,6 +22,7 @@ from app.qa_models import ModelError
 from app.reward_class_page import inventory, view
 from app.reward_class_store import apply_models
 from app.reward_class_worker import ClassWorker
+from app.reward_classify import PROMPT, PROMPT_VERSION
 from app.search_terms import normalize_name
 from app.term_store import load_terms
 
@@ -231,6 +232,10 @@ def test_single_job_batches_waiting_and_immediate_results(classes):
     )
     assert classes.worker.run_once()
     assert job(classes)["status"] == "done" and len(classes.model.calls) == 2
+    assert classes.model.calls[0][0][0].content == PROMPT
+    assert set(
+        classes.conn.scalars(sa.select(m.reward_class_models.c.prompt_version))
+    ) == {PROMPT_VERSION}
     assert not classes.worker.run_once()
     done = classes.client.get(initial.headers["location"])
     assert "分類完成" in done.text and 'http-equiv="refresh"' not in done.text
@@ -342,9 +347,12 @@ def test_leakage_recalculation_is_documented_without_new_model_runs():
 
     from app.config import ROOT
 
-    result = json.loads(
+    versions = json.loads(
         (ROOT / "eval/reward-classes-prompts.json").read_text(encoding="utf-8")
-    )["versions"][-1]["test_result"]
+    )["versions"]
+    result = next(
+        r for r in versions if r["version"] == "reward-class-v2-b038aeb7adea"
+    )["test_result"]
     leakage = result["principles_example_leakage"]
     assert result["runs"] == 1 and len(leakage["test_ids"]) == 11
     assert (
@@ -352,3 +360,30 @@ def test_leakage_recalculation_is_documented_without_new_model_runs():
         leakage["remaining_big_correct"],
         leakage["remaining_fine_correct"],
     ) == (68, 67, 62)
+
+
+def test_maintenance_job_preserves_existing_v2_labels(classes):
+    insert_rewards(classes.conn, ["舊名稱", "新名稱"])
+    apply_models(
+        classes.conn,
+        [dict(name="舊名稱", fine="家具", uncertain=False)],
+        model="old-model",
+        prompt_version="reward-class-v2-b038aeb7adea",
+    )
+    before = dict(
+        classes.conn.execute(sa.select(m.reward_class_models)).mappings().one()
+    )
+    response = classes.client.post(
+        "/rewards/classes/classify", data={}, follow_redirects=False
+    )
+    assert response.status_code == 303
+    inputs = job(classes)["inputs"]
+    assert [r["name"] for r in inputs] == ["新名稱"]
+    classes.model.outputs.append(output(inputs))
+    assert classes.worker.run_once()
+    saved = {
+        r["normalized_name"]: dict(r)
+        for r in classes.conn.execute(sa.select(m.reward_class_models)).mappings()
+    }
+    assert saved[normalize_name("舊名稱")] == before
+    assert saved[normalize_name("新名稱")]["prompt_version"] == PROMPT_VERSION

@@ -1,5 +1,5 @@
 {
-  "principles_sha256": "1097eca309b035d499d9157a5ad652e6182a0fb63e3d1b7d87a6beef16a876d2",
+  "principles_sha256": "4b957b53e90c1ae902d69f29d8947503772adeda3bf522df2253c5038b8ce567",
   "versions": [
     {
       "version": "reward-class-v1-693d4105ea42",
@@ -42,6 +42,16 @@
           "policy": "Future annotation principles and prompt examples must not use test names. Do not rerun this test split."
         }
       }
+    },
+    {
+      "version": "reward-class-v3-27961282fc64",
+      "prompt_sha256": "27961282fc647ef0b5e4b461eb92da4280927395d4b5c7d08d0fec230cb05b5d",
+      "principles_sha256": "4b957b53e90c1ae902d69f29d8947503772adeda3bf522df2253c5038b8ce567",
+      "change": "Maintainer-approved principle 10 clarification: minigame-only skills and equipment that never affect the player character are not items; awarded upgrade points remain activity currency. No new test-name examples.",
+      "frozen_for_generation": true,
+      "frozen_for_test": false,
+      "evaluated": false,
+      "evaluation_policy": "Maintenance clarification outside the frozen gold set; no model calls or paid evaluation reruns. Existing v2 labels, call records and evaluation results retain their original version."
     }
   ]
 }

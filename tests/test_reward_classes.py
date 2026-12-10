@@ -28,6 +28,7 @@ from app.reward_classify import (
     PROMPT_SHA256,
     PROMPT_VERSION,
     Batch,
+    build_prompt,
     candidates,
     classify,
 )
@@ -41,7 +42,9 @@ def test_prompt_and_approved_principles_match_frozen_version_record():
         (ROOT / "eval/reward-classes-prompts.json").read_text(encoding="utf-8")
     )
     latest = versions["versions"][-1]
-    assert latest["version"] == PROMPT_VERSION and latest["frozen_for_test"]
+    assert latest["version"] == PROMPT_VERSION and latest["frozen_for_generation"]
+    assert not latest["frozen_for_test"] and not latest["evaluated"]
+    assert "test_result" not in latest
     assert latest["prompt_sha256"] == PROMPT_SHA256
     assert latest["principles_sha256"] == PRINCIPLES_SHA256
     assert (
@@ -50,6 +53,18 @@ def test_prompt_and_approved_principles_match_frozen_version_record():
         ).hexdigest()
         == PRINCIPLES_SHA256
     )
+    old = next(
+        r
+        for r in versions["versions"]
+        if r["version"] == "reward-class-v2-b038aeb7adea"
+    )
+    archived = (ROOT / "eval/reward-classes-principles-v2.md").read_bytes()
+    assert hashlib.sha256(archived).hexdigest() == old["principles_sha256"]
+    assert (
+        hashlib.sha256(build_prompt(archived.decode()).encode()).hexdigest()
+        == old["prompt_sha256"]
+    )
+    assert old["test_result"]["runs"] == 1
 
 
 def test_precedence_and_normalized_variants():

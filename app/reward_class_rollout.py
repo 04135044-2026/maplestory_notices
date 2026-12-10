@@ -27,12 +27,7 @@ from app.notice_rules import effective_rule
 from app.reward_class_cli import GOLD_SHA256, digest, read_batches, write
 from app.reward_class_store import apply_models, unclassified_candidates
 from app.reward_classes import FINE_CLASSES
-from app.reward_classify import (
-    PRINCIPLES_SHA256,
-    PROMPT_SHA256,
-    PROMPT_VERSION,
-    candidates,
-)
+from app.reward_classify import candidates
 from app.reward_table_backfill import backfill
 from app.reward_table_backfill import plan as backfill_plan
 from app.search_terms import normalize_name
@@ -40,6 +35,14 @@ from app.site_start import PORT, website_process
 from app.term_store import load_terms
 
 LABELS_SHA = "ac0e2c63a048864b668040a0579a75b9c3719a8024fb83d5b02aa2a5325aea38"
+# The completed rollout remains bound to its reviewed v2 artifacts.
+ROLLOUT_PRINCIPLES_SHA256 = (
+    "1097eca309b035d499d9157a5ad652e6182a0fb63e3d1b7d87a6beef16a876d2"
+)
+ROLLOUT_PROMPT_SHA256 = (
+    "b038aeb7adeaeceba06079b6283be31f8ee66732fe2b478fafb4edff1ed93f56"
+)
+ROLLOUT_PROMPT_VERSION = "reward-class-v2-b038aeb7adea"
 BASE = ROOT / ".scratch/python-rewrite"
 HEAD = "0024_reward_class_jobs"
 OLD = "0022_search_terms"
@@ -96,7 +99,7 @@ def rows_sha(rows):
 def load_artifacts(artifacts):
     for name, expected in (
         ("reward-classes-gold.jsonl", GOLD_SHA256),
-        ("reward-classes-principles.md", PRINCIPLES_SHA256),
+        ("reward-classes-principles-v2.md", ROLLOUT_PRINCIPLES_SHA256),
     ):
         require(
             sha((ROOT / "eval" / name).read_bytes()) == expected,
@@ -107,9 +110,9 @@ def load_artifacts(artifacts):
         json.loads((artifacts / "candidates.json").read_text(encoding="utf-8"))
     )
     require(
-        manifest["prompt_sha256"] == PROMPT_SHA256
-        and manifest["prompt_version"] == PROMPT_VERSION
-        and manifest["principles_sha256"] == PRINCIPLES_SHA256
+        manifest["prompt_sha256"] == ROLLOUT_PROMPT_SHA256
+        and manifest["prompt_version"] == ROLLOUT_PROMPT_VERSION
+        and manifest["principles_sha256"] == ROLLOUT_PRINCIPLES_SHA256
         and manifest["input_sha256"] == digest(inputs),
         "Classification identity differs",
     )
@@ -173,7 +176,7 @@ def artifact_identity(batches, calls):
     labels = [r for batch in batches.values() for r in batch["labels"]]
     return dict(
         labels_sha256=digest(labels),
-        prompt_sha256=PROMPT_SHA256,
+        prompt_sha256=ROLLOUT_PROMPT_SHA256,
         calls_sha256=rows_sha(calls),
         calls=len(calls),
         tokens={f: sum(r[f] or 0 for r in calls) for f in TOKEN_FIELDS},
@@ -363,7 +366,7 @@ def apply_data(connection, batches, runs, calls, plan):
             connection,
             batch["labels"],
             model=batch["trace"].get("actual_model") or "invalid",
-            prompt_version=PROMPT_VERSION,
+            prompt_version=ROLLOUT_PROMPT_VERSION,
         )
     imported = call_import.import_runs(connection, runs, apply=True)
     after_calls = totals(connection)

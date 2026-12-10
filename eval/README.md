@@ -9,10 +9,12 @@ byte-for-byte copy of the approved LF version of
 `9ff0a9685fde1ec6ff8588820ba9ff9532ed044b3100407d9b590de361cfef93`.
 `eval/.gitattributes` disables text conversion for this file to preserve its bytes.
 
-The 11 annotation principles in `eval/reward-classes-principles.md` are copied
-verbatim from the annotation-principles section of the reviewed
-`.scratch/python-rewrite/49-stage2/gold-v2.md`. Stage 3 must use this principles
-file for its classification prompt.
+The original 11 annotation principles are preserved verbatim in
+`eval/reward-classes-principles-v2.md` from the reviewed
+`.scratch/python-rewrite/49-stage2/gold-v2.md`. Its SHA-256 remains
+`1097eca309b035d499d9157a5ad652e6182a0fb63e3d1b7d87a6beef16a876d2`.
+`eval/reward-classes-principles.md` is the current maintenance version consumed
+by the classification prompt.
 
 Only rows with `split == "dev"` may be used to adjust the prompt. Run the `test`
 split once, after freezing the prompt. Do not edit the frozen gold file; any
@@ -38,6 +40,18 @@ adds another version. Source imports cannot write either classification table.
 `eval/reward-classes-prompts.json` records each prompt version, its SHA-256 and
 the approved principles SHA-256. Version 2 adds only five reviewed dev examples;
 the principles are unchanged. Do not tune the frozen prompt using test results.
+
+Version 3 (`reward-class-v3-27961282fc64`) adds the maintainer-approved principle
+10 clarification: minigame-only skills and equipment that do not affect the
+player character are not items, while awarded points remain activity currency
+under principle 4. No test-name examples were added. The current principles
+SHA-256 is `4b957b53e90c1ae902d69f29d8947503772adeda3bf522df2253c5038b8ce567`;
+the prompt SHA-256 is `27961282fc647ef0b5e4b461eb92da4280927395d4b5c7d08d0fec230cb05b5d`.
+It is frozen for future generation, not evaluated: no paid runs were repeated.
+The existing 622 labels and 33 historical calls retain v2; the completed rollout
+remains explicitly bound to its archived v2 principles and prompt identity.
+Use a new CLI output directory for v3. Old run manifests and test locks remain
+unchanged and cannot silently resume using a different prompt.
 
 Use an isolated, migrated `maple_test` schema for development. The maintenance
 CLI defaults to planning; without `--input`, it reads unclassified current names

@@ -12,6 +12,7 @@ from app import models as m
 from app import reward_class_cli as cli
 from app.player_qa import Generator, RateLimiter
 from app.qa_keys import KeySource
+from app.reward_classify import PROMPT, PROMPT_VERSION
 
 
 def test_batches_resume_without_duplicate_calls_or_prompt_storage(
@@ -41,6 +42,9 @@ def test_batches_resume_without_duplicate_calls_or_prompt_storage(
     cli.generate(rows, tmp_path, transactions)
     cli.generate(rows, tmp_path, transactions)
     assert len(model.calls) == 1
+    manifest = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["prompt_version"] == PROMPT_VERSION
+    assert model.calls[0][0][0].content == PROMPT
     batches = cli.read_batches(tmp_path / "batches.jsonl")
     assert batches[0]["labels"][0]["fine"] == "家具"
     call = conn.execute(sa.select(m.model_calls)).mappings().one()
@@ -100,3 +104,27 @@ def test_unfinished_batch_is_not_silently_reissued(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="Unfinished batch"):
         cli.generate([dict(id="x", name="壁爐")], tmp_path, None)
     assert model.calls == []
+
+
+def test_old_prompt_manifest_cannot_resume_with_maintenance_prompt(
+    tmp_path, monkeypatch
+):
+    rows = [dict(id="x", name="壁爐")]
+    cli.write(
+        tmp_path / "manifest.json",
+        dict(
+            input_sha256=cli.digest(rows),
+            prompt_version="reward-class-v2-b038aeb7adea",
+            prompt_sha256="b038aeb7adeaeceba06079b6283be31f8ee66732fe2b478fafb4edff1ed93f56",
+            principles_sha256="1097eca309b035d499d9157a5ad652e6182a0fb63e3d1b7d87a6beef16a876d2",
+            batch_size=25,
+            split=None,
+        ),
+    )
+    before = (tmp_path / "manifest.json").read_bytes()
+    monkeypatch.setattr(
+        cli, "site_key_source", lambda: pytest.fail("No model key may load")
+    )
+    with pytest.raises(ValueError, match="inputs or prompt changed"):
+        cli.generate(rows, tmp_path, None)
+    assert (tmp_path / "manifest.json").read_bytes() == before
