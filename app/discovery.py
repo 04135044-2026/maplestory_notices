@@ -307,19 +307,6 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
         if not error and kind == "related"
         else None
     )
-    if matches == []:
-        # An unmatched related notice keeps only its attempt and queue identity.
-        # Existing accepted snapshots and registry data remain untouched.
-        connection.execute(
-            m.notice_imports.insert().values(
-                notice_id=nid,
-                attempt=attempts,
-                checked_at=checked_at,
-                snapshot_id=None,
-                result={"outcome": "unmatched", "activities": [], "matches": []},
-            )
-        )
-        return None
     sid = None
     if detail:
         content = detail["html"].encode()
@@ -393,6 +380,8 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
             result["http_status"] = error["http_status"]
     else:
         result["rule_version"] = rule_version
+    if kind == "related" and old and old["result"] and "ignored" in old["result"]:
+        result["ignored"] = old["result"]["ignored"]
     if not error:
         rows, _ = prepared
         by_id = {a["id"]: a for a in activities}
@@ -532,7 +521,7 @@ def capture_failure(cause):
 
 
 def run_import(transactions, url, http, clock, candidate=None, *, on_record=None):
-    """Return the notice ID, or None for an unsaved unmatched related source."""
+    """Save the source and import attempt, returning the notice ID."""
     checked_at = clock()
     detail = prepared = error = None
     try:

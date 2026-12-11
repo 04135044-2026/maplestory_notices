@@ -217,40 +217,30 @@ def test_bulletin_outcomes(web, title, content, outcome):
     fake.responses = bulletin(title, content)
     url = "https://maplestory.beanfun.com/bulletin?bid=999999"
     response = post(client, url)
-    if title == "商城公告":
-        assert response.status_code == 200 and "location" not in response.headers
-        assert "這份公告未找到可對應已收錄活動的異動，未保存。" in response.text
-        nid = fingerprint(url)[:24]
-        for table in (m.source_snapshots, m.notice_registry):
-            assert not connection.scalar(
-                sa.select(sa.func.count())
-                .select_from(table)
-                .where(table.c.notice_id == nid)
-            )
-        return
     assert response.status_code == 303
     assert latest(connection, url)["result"]["outcome"] == outcome
     assert client.get(response.headers["location"]).status_code == 200
 
 
 @pytest.mark.database
-def test_unmatched_related_attempts_are_snapshot_free_and_hidden(web):
+def test_unmatched_related_attempts_save_sources_and_remain_visible(web):
     client, connection, _, fake, _ = web
     url = "https://maplestory.beanfun.com/bulletin?bid=999995"
     nid = fingerprint(url)[:24]
     for attempt in (1, 2):
         fake.responses = bulletin("皇家美容院", "<p>No matching activity</p>")
         response = post(client, url)
-        assert response.status_code == 200 and "location" not in response.headers
-        assert "這份公告未找到可對應已收錄活動的異動，未保存。" in response.text
+        assert response.status_code == 303
         history = records(
             connection, m.notice_imports, m.notice_imports.c.notice_id == nid
         )
         assert len(history) == attempt and history[-1]["attempt"] == attempt
-        assert all(h["snapshot_id"] is None for h in history)
-        assert all(h["result"]["outcome"] == "unmatched" for h in history)
+        assert all(h["snapshot_id"] is not None for h in history)
+        assert history[0]["result"]["outcome"] == "unmatched"
+        if attempt == 2:
+            assert history[-1]["result"]["outcome"] == "unchanged"
     for table in (m.source_snapshots, m.notice_registry):
-        assert not connection.scalar(
+        assert connection.scalar(
             sa.select(sa.func.count())
             .select_from(table)
             .where(table.c.notice_id == nid)
@@ -258,13 +248,13 @@ def test_unmatched_related_attempts_are_snapshot_free_and_hidden(web):
     from app.notice_jobs import discovery_view
 
     view = discovery_view(connection, "related")
-    assert not view["entries"] and view["counts"].get("related", 0) == 0
-    assert "皇家美容院" not in client.get("/discover?kind=related").text
-    assert client.get("/discover/" + nid).status_code == 404
+    assert view["entries"] and view["counts"].get("related", 0) == 1
+    assert "皇家美容院" in client.get("/discover?kind=related").text
+    assert client.get("/discover/" + nid).status_code == 200
 
 
 @pytest.mark.database
-def test_matching_related_keeps_accepted_data_after_a_later_unmatched_attempt(web):
+def test_matching_related_retains_history_after_a_later_unmatched_source(web):
     client, connection, _, fake, _ = web
     activity = connection.execute(sa.select(m.activities)).mappings().first()
     url = "https://maplestory.beanfun.com/bulletin?bid=999994"
@@ -281,15 +271,16 @@ def test_matching_related_keeps_accepted_data_after_a_later_unmatched_attempt(we
     )
     fake.responses = bulletin("皇家美容院", "<p>No matching activity</p>")
     response = post(client, url)
-    assert response.status_code == 200 and "未保存。" in response.text
-    assert dict(latest(connection, url)) == accepted
-    assert (
-        records(connection, m.source_snapshots, m.source_snapshots.c.notice_id == nid)
-        == sources
+    assert response.status_code == 303
+    assert latest(connection, url)["result"]["outcome"] == "unmatched"
+    current_sources = records(
+        connection, m.source_snapshots, m.source_snapshots.c.notice_id == nid
     )
+    assert len(current_sources) == len(sources) + 1
+    assert all(row in current_sources for row in sources)
     history = records(connection, m.notice_imports, m.notice_imports.c.notice_id == nid)
     assert [h["attempt"] for h in history] == [1, 2]
-    assert history[-1]["snapshot_id"] is None
+    assert history[-1]["snapshot_id"] is not None
     assert history[-1]["result"]["outcome"] == "unmatched"
     assert client.get(first.headers["location"]).status_code == 200
     fake.responses = bulletin("皇家美容院", content)

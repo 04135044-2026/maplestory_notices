@@ -37,6 +37,7 @@ from app.notice_jobs import (
 from app.notice_list import discovery_window
 from app.official_http import announcement_url
 from app.periods import TAIPEI
+from app.unmatched_notices import UnmatchedError, rematch, set_ignored
 from app.writes import require_private_page, require_write, safe_back, watch_form
 
 
@@ -69,6 +70,37 @@ def install_discovery(app, templates, clock, connection_dependency):
     templates.env.filters["taipei_time"] = lambda value: value.astimezone(
         TAIPEI
     ).strftime("%Y/%m/%d %H:%M")
+
+    @app.exception_handler(UnmatchedError)
+    async def unmatched_error(request: Request, error):
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse({"detail": str(error)}, status_code=error.status)
+
+    @app.post(
+        "/discover/{nid}/rematch", dependencies=[Depends(require_discovery_write)]
+    )
+    @app.post("/discover/{nid}/ignore", dependencies=[Depends(require_discovery_write)])
+    @app.post(
+        "/discover/{nid}/unignore", dependencies=[Depends(require_discovery_write)]
+    )
+    def unmatched_action(
+        request: Request,
+        nid: str,
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(discover_transactions)],
+        gate: Annotated[object, Depends(discover_gate)],
+    ):
+        action = request.url.path.rsplit("/", 1)[1]
+        if form.get("action") != [action]:
+            raise HTTPException(422, "不支援的公告動作。")
+        with gate():
+            with transactions() as connection:
+                if action == "rematch":
+                    rematch(connection, nid, clock())
+                else:
+                    set_ignored(connection, nid, action == "ignore")
+        return RedirectResponse("/discover/" + nid, status_code=303)
 
     @app.get("/discover.js", dependencies=[Depends(require_private_page)])
     def discovery_script():
@@ -220,13 +252,6 @@ def install_discovery(app, templates, clock, connection_dependency):
                 return listing(request, connection, str(error), value)
         with gate():
             nid = run_import(transactions, url, app.state.official_http, clock)
-        if nid is None:
-            with transactions() as connection:
-                return listing(
-                    request,
-                    connection,
-                    message="這份公告未找到可對應已收錄活動的異動，未保存。",
-                )
         return RedirectResponse(safe_back("/discover/" + nid), status_code=303)
 
     @app.post("/discover/{nid}/retry", dependencies=[Depends(require_discovery_write)])

@@ -271,7 +271,7 @@ def _process_batch(
                     and latest["result"].get("http_status") in {502, 503, 504}
                 )
                 retry.append(should_retry)
-                saved = latest["result"]["outcome"] not in {"failed", "unmatched"}
+                saved = latest["result"]["outcome"] != "failed"
                 changed = (
                     saved
                     and latest["result"]["outcome"] != "unchanged"
