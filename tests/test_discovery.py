@@ -126,7 +126,7 @@ def test_split_update_unchanged_history_and_private_data(web):
     assert post(client).status_code == 303
     second = latest(connection)
     assert second["snapshot_id"] == first["snapshot_id"] and second["attempts"] == 2
-    assert second["result"]["outcome"] == "unchanged"
+    assert second["result"] == first["result"]
     assert not watch_view(current_targets(connection)[aid], saved_watches(connection))[
         "changed"
     ]

@@ -367,7 +367,10 @@ def test_worker_lifecycle_respects_read_only_mode(settings, read_only):
 
 
 @pytest.mark.parametrize("has_run", [False, True])
-def test_legacy_template_context_still_works_before_worker_deployment(has_run):
+@pytest.mark.parametrize("selected_count", [0, 3])
+def test_legacy_template_context_still_works_before_worker_deployment(
+    has_run, selected_count
+):
     from app.discovery import OUTCOMES, category
     from app.main import templates
     from app.notice_list import discovery_window
@@ -380,7 +383,7 @@ def test_legacy_template_context_still_works_before_worker_deployment(has_run):
             candidate_count=3,
             changed_count=0,
             saved_count=0,
-            selected_count=3,
+            selected_count=selected_count,
         )
         if has_run
         else None
@@ -405,3 +408,11 @@ def test_legacy_template_context_still_works_before_worker_deployment(has_run):
     assert soup.select_one('form[action="/discover/continue"]')
     assert not soup.select_one("#discovery-progress")
     assert not soup.select_one('meta[http-equiv="refresh"]')
+    if has_run:
+        expected = (
+            "沒有需要處理的公告：沒有新公告，追蹤中的公告 6 小時內都檢查過。"
+            if selected_count == 0
+            else "排入 3 篇處理。"
+        )
+        assert expected in soup.get_text()
+        assert "6 小時內成功檢查過的已略過" not in soup.get_text()

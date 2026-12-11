@@ -275,7 +275,6 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
                 .values(
                     checked_at=checked_at,
                     attempts=attempts,
-                    result=result,
                     published_date=old["published_date"]
                     or published_date(detail.get("date"))
                     or published_date((candidate or {}).get("date")),

@@ -22,7 +22,7 @@
 </section>{% endif %}
 <section><h2>檢查官方公告</h2><p>最近 90 天（{{ window.start }} – {{ window.end }}，台北時間）</p>
 <form method="post" action="/discover/check"><input type="hidden" name="action" value="check"><button{% if progress.active %} disabled{% endif %}>檢查官方公告</button>{% if progress.active %}<span>背景處理中</span>{% endif %}</form>
-{% if run and background_enabled %}<p>新公告 {{ progress.new_count }} 篇、追蹤中 {{ progress.tracked_count }} 篇（{{ recheck_hours }} 小時內成功檢查過的已略過）</p>{% endif %}
+{% if run %}<p>{% if run.selected_count == 0 %}沒有需要處理的公告：沒有新公告，追蹤中的公告 {{ recheck_hours|default(6) }} 小時內都檢查過。{% else %}排入 {{ run.selected_count }} 篇處理。{% endif %}</p>{% endif %}
 {% if run %}<p>{% if run.pages == 0 and not run.error_type %}上次排入導覽列公告：{{ run.checked_at|taipei_time }} · 選擇 {{ run.selected_count }} 篇 · 保存 {{ run.saved_count }} 篇{% else %}上次檢查：{{ run.checked_at|taipei_time }} · 讀取 {{ run.pages }} 頁 · 範圍內 {{ run.candidate_count }} 篇 · 新增或更新 {{ run.changed_count }} 篇 · 保存 {{ run.saved_count }} 篇{% endif %}</p>
 {% if run.error_type %}<p role="alert">列表檢查未完成：{{ run.public_message }}</p><details><summary>技術細節</summary><p>{{ run.error_type }}</p><pre>{{ run.error_message }}</pre><pre>{{ run.traceback }}</pre></details>{% endif %}{% endif %}</section>
 {% if navigation_candidates or navigation_skipped %}<section class="hidden-notices"><h2>官網列表沒有的公告（{{ navigation_candidates|length }}）</h2><p>從已保存的活動頁導覽列找到</p>

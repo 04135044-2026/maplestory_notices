@@ -1,9 +1,11 @@
 """Successful-check cooldowns and source/rule equality without source rewrites."""
 
+from copy import deepcopy
 from datetime import timedelta
 
 import pytest
 import sqlalchemy as sa
+from bs4 import BeautifulSoup
 from pydantic import ValidationError
 from test_summary_apply import HTML
 from test_summary_apply import summary_db as summary_db
@@ -193,3 +195,55 @@ def test_same_html_with_different_rule_still_rebuilds(summary_db, monkeypatch):
         )["outcome"]
         != "unchanged"
     )
+
+
+@pytest.mark.parametrize("outcome", ["related", "unrecognized", "split"])
+def test_unchanged_preserves_accepted_result_and_detail_actions(
+    summary_db, outcome, settings
+):
+    from app.main import create_app, templates
+
+    create_app(settings)
+
+    conn, *_ = summary_db
+    nid = save(conn)
+    original = deepcopy(
+        conn.scalar(
+            sa.select(m.notice_registry.c.result).where(
+                m.notice_registry.c.notice_id == nid
+            )
+        )
+    )
+    original["outcome"] = outcome
+    if outcome == "related":
+        original["matches"] = [
+            {
+                "text": "保留異動比對內容",
+                "activities": [{"id": "matched-activity", "title": "保留比對活動"}],
+            }
+        ]
+    conn.execute(
+        m.notice_registry.update()
+        .where(m.notice_registry.c.notice_id == nid)
+        .values(result=original)
+    )
+    save(conn, FIXED_NOW + timedelta(hours=6))
+    detail = discovery.notice_detail(conn, nid)
+    assert detail["entry"]["result"] == original
+    assert len(detail["imports"]) == 2
+    assert detail["latest"]["result"]["outcome"] == "unchanged"
+    html = templates.get_template("discover_detail.html").render(
+        **detail,
+        read_only=False,
+        category=discovery.category,
+        changes=discovery.CHANGES,
+        outcomes=discovery.OUTCOMES,
+        error_message=discovery.error_message,
+    )
+    soup = BeautifulSoup(html, "html.parser")
+    assert "最近一次檢查：" in soup.get_text() and "未變更" in soup.get_text()
+    if outcome in {"unrecognized", "split"}:
+        assert soup.select_one(f'a[href="/discover/{nid}/split"]')
+    if outcome == "related":
+        assert "保留異動比對內容" in soup.get_text()
+        assert soup.select_one('a[href="/activities/matched-activity"]')
