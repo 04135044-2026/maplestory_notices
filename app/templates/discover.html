@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% from "list_cards.html" import group_heading, card_grid %}
+{% set background_enabled = progress is defined %}
+{% if not background_enabled %}{% set progress = {'active': false, 'total': 0} %}{% endif %}
 {% block title %}公告 · 新楓之谷公告懶人包{% endblock %}
+{% block extra_head %}
+{% if progress.active %}<meta http-equiv="refresh" content="2" id="discovery-refresh">{% endif %}
+<style>.discovery-status-line { display:flex;align-items:center;gap:.5rem; } .discovery-status-line[hidden] { display:none; } .discovery-progress progress { width:100%; } .discovery-progress { padding:1rem;border:1px solid #d3dfd6;border-radius:.5rem;background:white;margin:1rem 0; }</style>
+{% endblock %}
 {% block content %}
 <h1>公告</h1>
 {% if alert_view is defined and not read_only %}
@@ -15,7 +21,8 @@
 <div class="notice-alert-records">{% for row in alert_view.records %}<div class="notice-alert-row"><a class="notice-alert-title" href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{{ row.current_title }}</a><span class="state-badge status-{{ {'sent':'active', 'pending':'upcoming', 'failed':'ended', 'skipped':'unknown'}[row.state] }}">{{ alert_view.labels[row.state] }}</span><time datetime="{{ (row.last_sent_at or row.first_seen_at).isoformat() }}">{{ (row.last_sent_at or row.first_seen_at)|taipei_time }}</time>{% if row.last_error %}<p class="notice-alert-error">{{ row.last_error }}</p>{% endif %}</div>{% else %}<p>尚無通知紀錄。</p>{% endfor %}</div>
 </section>{% endif %}
 <section><h2>檢查官方公告</h2><p>最近 90 天（{{ window.start }} – {{ window.end }}，台北時間）</p>
-<form method="post" action="/discover/check"><input type="hidden" name="action" value="check"><button>檢查官方公告</button></form>
+<form method="post" action="/discover/check"><input type="hidden" name="action" value="check"><button{% if progress.active %} disabled{% endif %}>檢查官方公告</button>{% if progress.active %}<span>背景處理中</span>{% endif %}</form>
+{% if run and background_enabled %}<p>新公告 {{ progress.new_count }} 篇、追蹤中 {{ progress.tracked_count }} 篇（{{ recheck_hours }} 小時內成功檢查過的已略過）</p>{% endif %}
 {% if run %}<p>{% if run.pages == 0 and not run.error_type %}上次排入導覽列公告：{{ run.checked_at|taipei_time }} · 選擇 {{ run.selected_count }} 篇 · 保存 {{ run.saved_count }} 篇{% else %}上次檢查：{{ run.checked_at|taipei_time }} · 讀取 {{ run.pages }} 頁 · 範圍內 {{ run.candidate_count }} 篇 · 新增或更新 {{ run.changed_count }} 篇 · 保存 {{ run.saved_count }} 篇{% endif %}</p>
 {% if run.error_type %}<p role="alert">列表檢查未完成：{{ run.public_message }}</p><details><summary>技術細節</summary><p>{{ run.error_type }}</p><pre>{{ run.error_message }}</pre><pre>{{ run.traceback }}</pre></details>{% endif %}{% endif %}</section>
 {% if navigation_candidates or navigation_skipped %}<section class="hidden-notices"><h2>官網列表沒有的公告（{{ navigation_candidates|length }}）</h2><p>從已保存的活動頁導覽列找到</p>
@@ -29,8 +36,14 @@
 <form method="post" action="/discover"><label class="search-field">官方網址<input type="url" name="url" value="{{ value }}" required maxlength="4096"></label><button>匯入</button></form>
 <p>支援 HTTPS 官方公告（maplestory.beanfun.com/bulletin?bid=數字）、maplestory-event.beanfun.com 與 beanfun-event.beanfun.com 的 EventAD 活動專頁（eventAdId=數字），以及 maplestory-event.beanfun.com/Event/E########/Index。</p>
 </section>
-{% if pending_count or failures %}<section class="notice-work"><h2>待處理</h2>
-{% if pending_count %}<p>還有 {{ pending_count }} 篇待抓取</p><form method="post" action="/discover/continue"><input type="hidden" name="action" value="continue"><button>繼續處理下一批</button><button type="button" id="process-all" data-total="{{ pending_count }}" hidden>全部處理</button></form><div id="batch-progress" hidden><p role="status" id="batch-status"></p><button type="button" id="stop-processing">停止</button><ol id="batch-results"></ol></div>{% endif %}
+{% if not background_enabled and pending_count %}<section class="notice-work"><h2>待處理</h2><p>還有 {{ pending_count }} 篇待抓取</p><form method="post" action="/discover/continue"><input type="hidden" name="action" value="continue"><button>繼續處理下一批</button></form></section>{% endif %}
+{% if progress.total or progress.active %}<section class="notice-work discovery-progress" id="discovery-progress" data-active="{{ 'true' if progress.active else 'false' }}"><h2>待處理</h2>
+<div role="status" aria-live="polite"><p class="discovery-status-line" id="discovery-state"{% if progress.active %} aria-current="step"{% endif %}><span class="qa-spinner" aria-hidden="true"></span><span id="discovery-status-text">{{ '背景處理中' if progress.active else '全部處理完成' }}：{{ progress.processed }} / {{ progress.total }} 篇{% if progress.failed %}，失敗 {{ progress.failed }} 篇{% endif %}</span></p>
+<progress id="discovery-bar" value="{{ progress.processed }}" max="{{ progress.total or 1 }}" aria-label="公告處理進度"></progress><span id="discovery-percent">{{ progress.percent }}%</span>
+<p class="discovery-status-line" id="discovery-current"{% if progress.current_title %} aria-current="step"{% else %} hidden{% endif %}><span class="qa-spinner" aria-hidden="true"></span><span id="discovery-current-text">正在處理：{{ progress.current_title or '' }}</span></p></div>
+{% if progress.active %}<p>可以離開這頁，完成後清單會自動更新。</p>{% endif %}
+<ul id="discovery-results">{% for item in progress.recent %}<li>{{ item.title }}：{{ item.result }}</li>{% endfor %}</ul></section>{% endif %}
+{% if failures %}<section class="notice-failures"><h2>失敗（{{ failures|length }}）</h2>
 {% for job in failures %}<article class="notice-failure"><h3>{{ job.title }}</h3><p>{{ job.public_message }} · 嘗試 {{ job.attempts }} 次</p><p><a href="/discover/{{ job.notice_id }}">詳情頁</a></p>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/removed"><input type="hidden" name="action" value="removed"><button>標記已下架</button></form>

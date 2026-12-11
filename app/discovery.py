@@ -532,7 +532,7 @@ def capture_failure(cause):
     }
 
 
-def run_import(transactions, url, http, clock, candidate=None):
+def run_import(transactions, url, http, clock, candidate=None, *, on_record=None):
     """Return the notice ID, or None for an unsaved unmatched related source."""
     checked_at = clock()
     detail = prepared = error = None
@@ -553,18 +553,24 @@ def run_import(transactions, url, http, clock, candidate=None):
         error = capture_failure(cause)
     try:
         with transactions() as connection:
-            return record_import(
+            result = record_import(
                 connection, url, checked_at, detail, prepared, error, candidate
             )
+            if on_record:
+                on_record(connection)
+            return result
     except Exception as cause:
         logger.exception("Official notice persistence failed")
         if error:
             raise
         error = capture_failure(cause)
         with transactions() as connection:
-            return record_import(
+            result = record_import(
                 connection, url, checked_at, detail, None, error, candidate
             )
+            if on_record:
+                on_record(connection)
+            return result
 
 
 def recent_notices(connection):

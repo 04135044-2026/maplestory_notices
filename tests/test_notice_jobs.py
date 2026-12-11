@@ -19,7 +19,9 @@ from test_official_http import bulletin, reply
 
 from app import models as m
 from app.config import ROOT
+from app.discover_routes import discover_transactions
 from app.discovery import current_activities, related_matches
+from app.discovery_worker import DiscoveryWorker
 from app.node_backup.html import OFFICIAL, fingerprint
 from app.notice_jobs import DiscoveryBusy, batch_gate, select_candidates
 from app.periods import FIXED_NOW
@@ -80,13 +82,28 @@ def queue_web(web, monkeypatch):
     http = ListHTTP([])
     http.before_request = old_http.before_request
     app.state.official_http = http
+    app.state.discovery_worker = DiscoveryWorker(
+        connection.engine,
+        http,
+        clock=lambda: FIXED_NOW,
+        transactions=app.dependency_overrides[discover_transactions](),
+        gate=lambda: batch_gate(connection.engine),
+        autostart=False,
+        wait=lambda _: None,
+    )
     return client, connection, backup, http, app
 
 
 def action(client, path="check"):
-    return client.post(
+    response = client.post(
         "/discover/" + path, data={"action": path}, follow_redirects=False
     )
+    # Legacy batch assertions drive five background steps after the HTTP return.
+    if path == "check" and response.status_code == 303:
+        for _ in range(5):
+            if not client.app.state.discovery_worker.run_once():
+                break
+    return response
 
 
 def jobs(connection):
@@ -129,7 +146,7 @@ def test_batch_of_five_then_continue_and_summary(queue_web):
     assert states.count("done") == 5 and states.count("pending") == 2
     assert len(http.calls) == 7
     page_html = client.get("/discover").text
-    assert "還有 2 篇待抓取" in page_html and "繼續處理下一批" in page_html
+    assert "背景處理中：5 / 7 篇" in page_html and "繼續處理下一批" not in page_html
     assert action(client, "continue").status_code == 303
     assert all(j["state"] == "done" for j in jobs(connection))
     run = connection.execute(sa.select(m.discovery_runs)).mappings().one()
@@ -138,8 +155,8 @@ def test_batch_of_five_then_continue_and_summary(queue_web):
         and run["candidate_count"] == 7
         and run["saved_count"] == run["changed_count"] == 7
     )
-    assert not BeautifulSoup(client.get("/discover").text, "html.parser").select(
-        ".notice-work"
+    assert BeautifulSoup(client.get("/discover").text, "html.parser").select_one(
+        '#discovery-progress[data-active="false"]'
     )
 
 
@@ -204,7 +221,9 @@ def test_unmatched_related_job_completes_without_saving_or_requeuing(queue_web):
     assert (
         history["result"]["outcome"] == "unmatched" and history["snapshot_id"] is None
     )
-    assert "黃金蘋果" not in client.get("/discover?kind=related").text
+    assert not BeautifulSoup(
+        client.get("/discover?kind=related").text, "html.parser"
+    ).select(".notice-entry")
     before = [c for c in http.calls if urlsplit(c[1]).path != "/main"]
     assert action(client).status_code == 303
     assert [c for c in http.calls if urlsplit(c[1]).path != "/main"] == before
@@ -489,7 +508,7 @@ def test_filter_pagination_fixed_queries_private_data_and_read_only(queue_web):
                     )
             statements.clear()
             result = client.get("/discover")
-            assert result.status_code == 200 and len(statements) == 22
+            assert result.status_code == 200 and len(statements) == 26
             assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
             soup = BeautifulSoup(result.text, "html.parser")
             assert (
@@ -535,10 +554,10 @@ def test_filter_pagination_fixed_queries_private_data_and_read_only(queue_web):
         app.state.read_only = True
         statements.clear()
         assert client.get("/discover").status_code == 404 and statements == []
-        assert action(client).status_code == 403
-        assert action(client, "continue").status_code == 403
-        assert action(client, "jobs/" + "a" * 24 + "/retry").status_code == 403
-        assert action(client, "jobs/" + "a" * 24 + "/removed").status_code == 403
+        assert action(client).status_code == 404
+        assert action(client, "continue").status_code == 404
+        assert action(client, "jobs/" + "a" * 24 + "/retry").status_code == 404
+        assert action(client, "jobs/" + "a" * 24 + "/removed").status_code == 404
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)
 
@@ -593,7 +612,7 @@ def test_json_batches_return_only_current_results_and_remaining(queue_web):
         assert busy.status_code == 409 and "正在處理中" in busy.text
     assert len(http.calls) == calls
     app.state.read_only = True
-    assert action(client, "continue.json").status_code == 403
+    assert action(client, "continue.json").status_code == 404
 
 
 @pytest.mark.database
@@ -661,16 +680,15 @@ def test_progressive_all_button_and_local_script(queue_web):
     http.candidates = [event_row(i) for i in range(1, 7)]
     action(client)
     soup = BeautifulSoup(client.get("/discover").text, "html.parser")
-    button = soup.select_one("#process-all")
-    assert button.has_attr("hidden") and button["type"] == "button"
-    assert button["data-total"] == "1"
-    assert soup.select_one('form[action="/discover/continue"] button:not([hidden])')
-    assert soup.select_one("#batch-progress[hidden] #stop-processing")
+    assert not soup.select_one("#process-all")
+    assert soup.select_one('progress[max="6"][value="5"]')
+    assert not soup.select_one('form[action="/discover/continue"]')
+    assert soup.select_one('meta[http-equiv="refresh"]')
     assert [s["src"] for s in soup.select("script")] == ["/discover.js"]
     script = client.get("/discover.js")
     assert (
         script.status_code == 200
         and "text/javascript" in script.headers["content-type"]
     )
-    assert "start.hidden = false" in script.text
-    assert 'await fetch("/discover/continue.json"' in script.text
+    assert "fetch('/discover/status.json'" in script.text
+    assert "/discover/continue.json" not in script.text and "POST" not in script.text

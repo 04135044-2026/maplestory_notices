@@ -4,7 +4,7 @@ import time
 from contextlib import contextmanager
 from datetime import timedelta
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
@@ -190,15 +190,16 @@ def latest_import(connection, nid):
 
 
 def _process_batch(
-    transactions, http, clock, *, run_id=None, retry_id=None, wait=time.sleep
+    transactions,
+    http,
+    clock,
+    *,
+    retry_id=None,
+    wait=time.sleep,
+    limit=BATCH_SIZE,
+    on_current=None,
 ):
     with transactions() as connection:
-        if run_id is None:
-            run_id = connection.scalar(
-                select(m.discovery_runs.c.id)
-                .order_by(m.discovery_runs.c.id.desc())
-                .limit(1)
-            )
         query = (
             select(
                 m.notice_jobs,
@@ -226,7 +227,7 @@ def _process_batch(
                     m.notice_jobs.c.queued_at,
                     m.notice_jobs.c.notice_id,
                 )
-                .limit(BATCH_SIZE)
+                .limit(limit)
             )
         jobs = [dict(j) for j in connection.execute(query).mappings()]
         if retry_id and not jobs:
@@ -234,6 +235,8 @@ def _process_batch(
     results = []
     for job in jobs:
         nid = job["notice_id"]
+        if on_current:
+            on_current(dict(id=nid, title=job["title"]))
         with transactions() as connection:
             prior = connection.scalar(
                 select(m.notice_registry.c.snapshot_id).where(
@@ -247,45 +250,78 @@ def _process_batch(
             else None,
         }
         for attempt in (1, 2):
-            run_import(transactions, job["url"], http, clock, candidate=candidate)
-            with transactions() as connection:
-                latest = dict(latest_import(connection, nid))
-            if (
-                attempt == 1
-                and latest["result"]["outcome"] == "failed"
-                and latest["result"].get("http_status") in {502, 503, 504}
+            latest = {}
+            retry = []
+
+            def complete(
+                connection,
+                *,
+                job=job,
+                nid=nid,
+                prior=prior,
+                attempt=attempt,
+                latest=latest,
+                retry=retry,
             ):
+                latest.update(dict(latest_import(connection, nid)))
+                failed = latest["result"]["outcome"] == "failed"
+                should_retry = (
+                    attempt == 1
+                    and failed
+                    and latest["result"].get("http_status") in {502, 503, 504}
+                )
+                retry.append(should_retry)
+                saved = latest["result"]["outcome"] not in {"failed", "unmatched"}
+                changed = (
+                    saved
+                    and latest["result"]["outcome"] != "unchanged"
+                    and latest["snapshot_id"] != prior
+                )
+                write_lock(connection)
+                connection.execute(
+                    update(m.notice_jobs)
+                    .where(m.notice_jobs.c.notice_id == nid)
+                    .values(
+                        state="pending"
+                        if should_retry
+                        else "failed"
+                        if failed
+                        else "done",
+                        updated_at=clock(),
+                        attempts=job["attempts"] + attempt,
+                        saved=saved,
+                        error_type=latest["error_type"] if failed else None,
+                        error_message=latest["error_message"] if failed else None,
+                        traceback=latest["traceback"] if failed else None,
+                        public_message=latest["result"].get("message")
+                        if failed
+                        else None,
+                    )
+                )
+                if not should_retry and job["run_id"] is not None:
+                    connection.execute(
+                        update(m.discovery_runs)
+                        .where(m.discovery_runs.c.id == job["run_id"])
+                        .values(
+                            saved_count=m.discovery_runs.c.saved_count + int(saved),
+                            changed_count=m.discovery_runs.c.changed_count
+                            + int(changed),
+                        )
+                    )
+
+            run_import(
+                transactions,
+                job["url"],
+                http,
+                clock,
+                candidate=candidate,
+                on_record=complete,
+            )
+            if retry[-1]:
                 wait(0.3)
             else:
                 break
         failed = latest["result"]["outcome"] == "failed"
-        saved = latest["result"]["outcome"] not in {"failed", "unmatched"}
-        changed = saved and latest["snapshot_id"] != prior
-        with transactions() as connection:
-            write_lock(connection)
-            connection.execute(
-                update(m.notice_jobs)
-                .where(m.notice_jobs.c.notice_id == nid)
-                .values(
-                    state="failed" if failed else "done",
-                    updated_at=clock(),
-                    attempts=job["attempts"] + attempt,
-                    saved=saved,
-                    error_type=latest["error_type"] if failed else None,
-                    error_message=latest["error_message"] if failed else None,
-                    traceback=latest["traceback"] if failed else None,
-                    public_message=latest["result"].get("message") if failed else None,
-                )
-            )
-            if run_id is not None:
-                connection.execute(
-                    update(m.discovery_runs)
-                    .where(m.discovery_runs.c.id == run_id)
-                    .values(
-                        saved_count=m.discovery_runs.c.saved_count + int(saved),
-                        changed_count=m.discovery_runs.c.changed_count + int(changed),
-                    )
-                )
         outcome = latest["result"]["outcome"]
         summary = (
             latest["result"].get("message", "公告匯入失敗")
@@ -298,11 +334,27 @@ def _process_batch(
     return results
 
 
-def process_batch(transactions, http, clock, gate, *, retry_id=None, wait=time.sleep):
+def process_batch(
+    transactions,
+    http,
+    clock,
+    gate,
+    *,
+    retry_id=None,
+    wait=time.sleep,
+    limit=BATCH_SIZE,
+    on_current=None,
+):
     """Public scheduler-ready operation; each invocation handles at most five jobs."""
     with gate():
         results = _process_batch(
-            transactions, http, clock, retry_id=retry_id, wait=wait
+            transactions,
+            http,
+            clock,
+            retry_id=retry_id,
+            wait=wait,
+            limit=limit,
+            on_current=on_current,
         )
         with transactions() as connection:
             remaining = connection.scalar(
@@ -346,7 +398,6 @@ def check_notices(transactions, http, clock, gate, *, wait=time.sleep, recheck_h
                 .where(m.discovery_runs.c.id == run_id)
                 .values(selected_count=added)
             )
-        _process_batch(transactions, http, clock, run_id=run_id, wait=wait)
         return run_id
 
 
@@ -363,6 +414,95 @@ def remove_job(transactions, nid, clock, gate):
             ).rowcount
             if changed != 1:
                 raise MissingJob("找不到失敗的公告工作。")
+
+
+def discovery_progress(connection, current=None):
+    run = (
+        connection.execute(
+            select(m.discovery_runs).order_by(m.discovery_runs.c.id.desc()).limit(1)
+        )
+        .mappings()
+        .first()
+    )
+    scope = (
+        or_(
+            m.notice_jobs.c.run_id == run["id"],
+            m.notice_jobs.c.state == "pending",
+            m.notice_jobs.c.updated_at >= run["checked_at"],
+        )
+        if run
+        else True
+    )
+    rows = list(
+        connection.execute(
+            select(m.notice_jobs, m.notices.c.title)
+            .join(m.notices, m.notices.c.id == m.notice_jobs.c.notice_id)
+            .where(scope)
+        ).mappings()
+    )
+    pending = sum(r["state"] == "pending" for r in rows)
+    failed = sum(r["state"] == "failed" for r in rows)
+    recent = []
+    if rows:
+        attempts = m.notice_imports.alias("progress_attempts")
+        for r in connection.execute(
+            select(m.notice_imports.c.result, m.notices.c.title, m.notice_imports.c.id)
+            .join(m.notices, m.notices.c.id == m.notice_imports.c.notice_id)
+            .where(
+                m.notice_imports.c.notice_id.in_(
+                    [r["notice_id"] for r in rows if r["state"] != "pending"]
+                ),
+                m.notice_imports.c.attempt
+                == select(func.max(attempts.c.attempt))
+                .where(attempts.c.notice_id == m.notice_imports.c.notice_id)
+                .scalar_subquery(),
+                m.notice_imports.c.checked_at >= run["checked_at"] if run else True,
+            )
+            .order_by(
+                m.notice_imports.c.checked_at.desc(), m.notice_imports.c.id.desc()
+            )
+            .limit(10)
+        ).mappings():
+            value = r["result"]
+            recent.append(
+                dict(
+                    id=r["id"],
+                    title=r["title"],
+                    result=(
+                        f"有更新，重新拆出 {len(value['activities'])} 個活動"
+                        if value["outcome"] == "split"
+                        else OUTCOMES[value["outcome"]]
+                    ),
+                )
+            )
+    tracked = 0
+    if run:
+        tracked = connection.scalar(
+            select(func.count())
+            .select_from(m.notice_jobs)
+            .where(
+                m.notice_jobs.c.run_id == run["id"],
+                select(m.notice_imports.c.id)
+                .where(
+                    m.notice_imports.c.notice_id == m.notice_jobs.c.notice_id,
+                    m.notice_imports.c.checked_at < run["checked_at"],
+                )
+                .exists(),
+            )
+        )
+    total = len(rows)
+    processed = total - pending
+    return dict(
+        active=bool(pending or current),
+        processed=processed,
+        total=total,
+        percent=round(100 * processed / total) if total else 100,
+        failed=failed,
+        current_title=current["title"] if current else None,
+        recent=recent,
+        new_count=(run["selected_count"] - tracked) if run else 0,
+        tracked_count=tracked,
+    )
 
 
 def discovery_view(connection, kind="version", page=1):

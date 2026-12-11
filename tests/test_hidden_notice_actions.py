@@ -152,7 +152,7 @@ def test_selected_only_queue_v2_no_network_then_existing_failure_retry(hidden_we
         is None
     )
     html = client.get("/discover").text
-    assert "上次排入導覽列公告" in html and "還有 1 篇待抓取" in html
+    assert "上次排入導覽列公告" in html and "背景處理中：0 / 1 篇" in html
     assert (
         len(
             BeautifulSoup(html, "html.parser").select(
@@ -302,7 +302,7 @@ def test_posts_same_origin_read_only_and_body_policy(hidden_web):
             client.post("/discover/navigation/" + route, json=data).status_code == 415
         )
         app.state.read_only = True
-        assert action(client, route, data).status_code == 403
+        assert action(client, route, data).status_code == 404
         assert client.get("/discover").status_code == 404
         app.state.read_only = False
     assert counts(conn) == before and http.calls == []
@@ -335,10 +335,15 @@ def test_fixed_select_count_zero_one_many_candidates_and_readonly_template(hidde
         )
         assert bool(page.select(".hidden-notices")) == bool(count)
         counts_seen.append(len(statements))
-    assert counts_seen == [22, 22, 22]  # Fixed terminology and classification reads.
+    assert counts_seen == [24, 24, 24]  # Includes read-only background progress.
     context = hidden_notice_view(conn, NOW)
     html = templates.get_template("discover.html").render(
-        **discovery_view(conn), **context, read_only=True, window=discovery_window(NOW)
+        **discovery_view(conn),
+        **context,
+        read_only=True,
+        window=discovery_window(NOW),
+        progress=dict(active=False, total=0, new_count=0, tracked_count=0),
+        recheck_hours=6,
     )
     section = BeautifulSoup(html, "html.parser").select_one(".hidden-notices")
     assert not section.select("button,input,form")

@@ -29,6 +29,7 @@ from app.notice_jobs import (
     MissingJob,
     batch_gate,
     check_notices,
+    discovery_progress,
     discovery_view,
     process_batch,
     remove_job,
@@ -56,6 +57,11 @@ def discover_gate(request: Request):
     return gate
 
 
+def require_discovery_write(request: Request):
+    require_private_page(request)
+    require_write(request)
+
+
 def install_discovery(app, templates, clock, connection_dependency):
     from app.split_routes import install_splits
 
@@ -64,7 +70,7 @@ def install_discovery(app, templates, clock, connection_dependency):
         TAIPEI
     ).strftime("%Y/%m/%d %H:%M")
 
-    @app.get("/discover.js")
+    @app.get("/discover.js", dependencies=[Depends(require_private_page)])
     def discovery_script():
         return Response(
             (Path(__file__).parent / "static/discover.js").read_text(encoding="utf-8"),
@@ -114,6 +120,13 @@ def install_discovery(app, templates, clock, connection_dependency):
                 "outcomes": OUTCOMES,
                 "alert_view": request.app.state.notice_alerts.view(connection),
                 "alert_test_sent": request.query_params.get("alert_test") == "sent",
+                "progress": discovery_progress(
+                    connection,
+                    app.state.discovery_worker.current
+                    if app.state.discovery_worker
+                    else None,
+                ),
+                "recheck_hours": app.state.notice_recheck_hours,
             },
         )
 
@@ -128,9 +141,25 @@ def install_discovery(app, templates, clock, connection_dependency):
     ):
         return listing(request, connection)
 
+    @app.get("/discover/status.json", dependencies=[Depends(require_private_page)])
+    def discover_status(
+        connection: Annotated[Connection | None, Depends(connection_dependency)],
+    ):
+        from fastapi.responses import JSONResponse
+
+        data = discovery_progress(
+            need_connection(connection),
+            app.state.discovery_worker.current if app.state.discovery_worker else None,
+        )
+        # Only progress, current title and public result labels are exposed.
+        return JSONResponse(
+            {k: v for k, v in data.items() if k not in {"new_count", "tracked_count"}},
+            headers={"Cache-Control": "no-store"},
+        )
+
     @app.post(
         "/discover/alerts/test",
-        dependencies=[Depends(require_private_page), Depends(require_write)],
+        dependencies=[Depends(require_private_page), Depends(require_discovery_write)],
     )
     def test_notification(request: Request, form: Annotated[dict, Depends(watch_form)]):
         if form.get("action") != ["test"]:
@@ -138,7 +167,9 @@ def install_discovery(app, templates, clock, connection_dependency):
         request.app.state.notice_alerts.send_test()
         return RedirectResponse("/discover?alert_test=sent", status_code=303)
 
-    @app.post("/discover/navigation/queue", dependencies=[Depends(require_write)])
+    @app.post(
+        "/discover/navigation/queue", dependencies=[Depends(require_discovery_write)]
+    )
     def queue_navigation(
         form: Annotated[dict, Depends(watch_form)],
         transactions: Annotated[object, Depends(discover_transactions)],
@@ -147,10 +178,16 @@ def install_discovery(app, templates, clock, connection_dependency):
         with gate():
             with transactions() as connection:
                 queue_hidden_notices(connection, form.get("urls", []), clock())
+        if app.state.discovery_worker:
+            app.state.discovery_worker.enqueue()
         return RedirectResponse("/discover", status_code=303)
 
-    @app.post("/discover/navigation/skip", dependencies=[Depends(require_write)])
-    @app.post("/discover/navigation/unskip", dependencies=[Depends(require_write)])
+    @app.post(
+        "/discover/navigation/skip", dependencies=[Depends(require_discovery_write)]
+    )
+    @app.post(
+        "/discover/navigation/unskip", dependencies=[Depends(require_discovery_write)]
+    )
     def skip_navigation(
         request: Request,
         form: Annotated[dict, Depends(watch_form)],
@@ -167,8 +204,8 @@ def install_discovery(app, templates, clock, connection_dependency):
                 )
         return RedirectResponse("/discover", status_code=303)
 
-    @app.post("/discover", dependencies=[Depends(require_write)])
-    @app.post("/discover/import", dependencies=[Depends(require_write)])
+    @app.post("/discover", dependencies=[Depends(require_discovery_write)])
+    @app.post("/discover/import", dependencies=[Depends(require_discovery_write)])
     def discover_import(
         request: Request,
         form: Annotated[dict, Depends(watch_form)],
@@ -192,7 +229,7 @@ def install_discovery(app, templates, clock, connection_dependency):
                 )
         return RedirectResponse(safe_back("/discover/" + nid), status_code=303)
 
-    @app.post("/discover/{nid}/retry", dependencies=[Depends(require_write)])
+    @app.post("/discover/{nid}/retry", dependencies=[Depends(require_discovery_write)])
     def discover_retry(
         nid: str,
         form: Annotated[dict, Depends(watch_form)],
@@ -215,7 +252,7 @@ def install_discovery(app, templates, clock, connection_dependency):
             run_import(transactions, canonical, app.state.official_http, clock)
         return RedirectResponse(safe_back("/discover/" + nid), status_code=303)
 
-    @app.post("/discover/check", dependencies=[Depends(require_write)])
+    @app.post("/discover/check", dependencies=[Depends(require_discovery_write)])
     def discover_check(
         form: Annotated[dict, Depends(watch_form)],
         transactions: Annotated[object, Depends(discover_transactions)],
@@ -228,9 +265,11 @@ def install_discovery(app, templates, clock, connection_dependency):
             gate,
             recheck_hours=app.state.notice_recheck_hours,
         )
+        if app.state.discovery_worker:
+            app.state.discovery_worker.enqueue()
         return RedirectResponse(safe_back("/discover"), status_code=303)
 
-    @app.post("/discover/continue", dependencies=[Depends(require_write)])
+    @app.post("/discover/continue", dependencies=[Depends(require_discovery_write)])
     def discover_continue(
         form: Annotated[dict, Depends(watch_form)],
         transactions: Annotated[object, Depends(discover_transactions)],
@@ -239,7 +278,9 @@ def install_discovery(app, templates, clock, connection_dependency):
         process_batch(transactions, app.state.official_http, clock, gate)
         return RedirectResponse(safe_back("/discover"), status_code=303)
 
-    @app.post("/discover/continue.json", dependencies=[Depends(require_write)])
+    @app.post(
+        "/discover/continue.json", dependencies=[Depends(require_discovery_write)]
+    )
     def discover_continue_json(
         form: Annotated[dict, Depends(watch_form)],
         transactions: Annotated[object, Depends(discover_transactions)],
@@ -247,7 +288,9 @@ def install_discovery(app, templates, clock, connection_dependency):
     ):
         return process_batch(transactions, app.state.official_http, clock, gate)
 
-    @app.post("/discover/jobs/{nid}/retry", dependencies=[Depends(require_write)])
+    @app.post(
+        "/discover/jobs/{nid}/retry", dependencies=[Depends(require_discovery_write)]
+    )
     def discover_job_retry(
         nid: str,
         form: Annotated[dict, Depends(watch_form)],
@@ -257,7 +300,9 @@ def install_discovery(app, templates, clock, connection_dependency):
         process_batch(transactions, app.state.official_http, clock, gate, retry_id=nid)
         return RedirectResponse(safe_back("/discover"), status_code=303)
 
-    @app.post("/discover/jobs/{nid}/removed", dependencies=[Depends(require_write)])
+    @app.post(
+        "/discover/jobs/{nid}/removed", dependencies=[Depends(require_discovery_write)]
+    )
     def discover_removed(
         nid: str,
         form: Annotated[dict, Depends(watch_form)],

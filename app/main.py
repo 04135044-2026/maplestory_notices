@@ -20,6 +20,7 @@ from app.config import Settings, postgres_url
 from app.corrections import ACTIONS, ORIGINS
 from app.db import Database, create_database
 from app.discover_routes import install_discovery
+from app.discovery_worker import DiscoveryWorker
 from app.images import IMAGE_MIMES
 from app.list_cards import notice_groups, question_days
 from app.manage import apply_edit
@@ -109,6 +110,7 @@ def create_app(
     notice_alerts=None,
     discord_http=None,
     class_worker=None,
+    discovery_worker=None,
 ):
     settings = settings if settings is not None else Settings()
     if database is None:
@@ -126,6 +128,8 @@ def create_app(
                 app.state.qa_worker.start()
             if app.state.class_worker and not app.state.read_only:
                 app.state.class_worker.start()
+            if app.state.discovery_worker and not app.state.read_only:
+                app.state.discovery_worker.start()
             app.state.notice_alerts.start()
             yield
         finally:
@@ -134,6 +138,8 @@ def create_app(
                 app.state.qa_worker.close()
             if app.state.class_worker:
                 app.state.class_worker.close()
+            if app.state.discovery_worker:
+                app.state.discovery_worker.close()
             database.close()
 
     app = FastAPI(title="Maple Python", lifespan=lifespan)
@@ -145,6 +151,15 @@ def create_app(
     )
 
     clock = clock or (lambda: datetime.now(UTC))
+    app.state.discovery_worker = discovery_worker
+    if (
+        discovery_worker is None
+        and database.engine is not None
+        and not settings.maple_py_read_only
+    ):
+        app.state.discovery_worker = DiscoveryWorker(
+            database.engine, app.state.official_http, clock=clock
+        )
     app.state.notice_alerts = (
         notice_alerts
         if notice_alerts is not None

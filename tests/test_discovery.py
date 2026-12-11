@@ -544,12 +544,12 @@ def test_invalid_urls_private_pages_cross_site_and_escaped_content(web):
         result.headers["location"] + "/original",
     ):
         assert client.get(path).status_code == 404
-    assert client.post("/discover/import", data={"url": URL}).status_code == 403
+    assert client.post("/discover/import", data={"url": URL}).status_code == 404
     assert (
         client.post(
             result.headers["location"] + "/retry", data={"action": "retry"}
         ).status_code
-        == 403
+        == 404
     )
     assert not BeautifulSoup(client.get("/").text, "html.parser").select(
         'a[href="/discover"]'
@@ -611,7 +611,7 @@ def test_fixed_select_counts_and_recent_limit(web):
                         )
                     )
             for path, expected in (
-                ("/discover?kind=all", 22),  # Terminology and classification snapshots.
+                ("/discover?kind=all", 24),  # Includes read-only discovery progress.
                 (response.headers["location"], 3),
                 (response.headers["location"] + "/original", 1),
             ):
