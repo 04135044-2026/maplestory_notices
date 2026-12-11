@@ -225,6 +225,118 @@ def test_import_and_job_completion_rollback_together(background, monkeypatch):
     assert set(b.conn.scalars(sa.select(m.notice_jobs.c.state))) == {"pending"}
 
 
+@pytest.mark.parametrize("fetch_fails", [False, True])
+def test_persistent_import_errors_back_off_fail_job_and_continue(
+    background, monkeypatch, fetch_fails
+):
+    b = background
+    b.http.candidates = [event_row(1), event_row(2)]
+    submit(b)
+    from app import discovery
+
+    broken_url = event_row(1)["urlLink"]
+    if fetch_fails:
+        b.http.responses[broken_url] = [TimeoutError("private-fetch-error")] * 5
+    original = discovery.record_import
+
+    def record(connection, url, *args, **kwargs):
+        if url == broken_url:
+            raise RuntimeError("private-persistence-error")
+        return original(connection, url, *args, **kwargs)
+
+    monkeypatch.setattr(discovery, "record_import", record)
+    delays = []
+
+    def wait(seconds):
+        delays.append(seconds)
+        if len(delays) == 4:
+            b.worker._stop.set()
+
+    monkeypatch.setattr(b.worker._wake, "wait", wait)
+    b.worker._loop()
+    assert sum(url == broken_url for _, url, _ in b.http.calls) == 3
+    assert delays == [30, 60, 120, 5]
+    jobs = list(b.conn.execute(sa.select(m.notice_jobs)).mappings())
+    failed = next(j for j in jobs if j["state"] == "failed")
+    assert failed["attempts"] == 3
+    assert "private-" not in failed["public_message"]
+    assert any(j["state"] == "done" for j in jobs)
+    page = BeautifulSoup(b.client.get("/discover").text, "html.parser")
+    assert page.select_one(".notice-failure form[action$='/retry']")
+    assert page.select_one(".notice-failure form[action$='/removed']")
+    assert "。 · 嘗試" not in page.select_one(".notice-failure").get_text()
+
+
+def test_recovery_write_failure_does_not_fetch_the_source_again(
+    background, monkeypatch
+):
+    b = background
+    b.http.candidates = [event_row(1), event_row(2)]
+    submit(b)
+    from app import discovery
+
+    original = discovery.record_import
+    broken_url = event_row(1)["urlLink"]
+
+    def record(connection, url, *args, **kwargs):
+        if url == broken_url:
+            raise RuntimeError("broken import")
+        return original(connection, url, *args, **kwargs)
+
+    monkeypatch.setattr(discovery, "record_import", record)
+    mark_failed = b.worker._mark_failed
+    recovery_attempts = []
+
+    def recover():
+        recovery_attempts.append(True)
+        if len(recovery_attempts) <= 2:
+            raise RuntimeError("database unavailable during recovery")
+        mark_failed()
+
+    monkeypatch.setattr(b.worker, "_mark_failed", recover)
+    for _ in range(4):
+        with pytest.raises(RuntimeError):
+            b.worker.run_once()
+    assert b.worker.run_once()
+    assert len(recovery_attempts) == 3
+    assert sum(url == broken_url for _, url, _ in b.http.calls) == 3
+    assert b.worker.run_once()
+    assert sorted(b.conn.scalars(sa.select(m.notice_jobs.c.state))) == [
+        "done",
+        "failed",
+    ]
+
+
+def test_worker_backoff_is_capped_and_enqueue_wakes_it(monkeypatch):
+    worker = DiscoveryWorker(SimpleNamespace(begin=lambda: None), None, autostart=False)
+    delays = []
+
+    def broken():
+        raise RuntimeError("database unavailable before selecting a job")
+
+    def wait(seconds):
+        delays.append(seconds)
+        worker.enqueue()
+        assert worker._wake.is_set()
+        if len(delays) == 9:
+            worker._stop.set()
+        return worker._wake.is_set()
+
+    monkeypatch.setattr(worker, "run_once", broken)
+    monkeypatch.setattr(worker._wake, "wait", wait)
+    worker._loop()
+    assert delays == [30, 60, 120, 240, 480, 960, 1800, 1800, 1800]
+
+
+def test_gate_busy_does_not_count_as_an_import_failure(background):
+    b = background
+    submit(b)
+    with b.gate():
+        assert b.worker.run_once() is False
+    assert b.worker._failures == 0
+    assert b.worker.run_once()
+
+
 def test_pending_from_previous_run_remains_counted_after_it_completes(background):
     b = background
     submit(b)

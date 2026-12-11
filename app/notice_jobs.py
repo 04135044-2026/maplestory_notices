@@ -236,7 +236,7 @@ def _process_batch(
     for job in jobs:
         nid = job["notice_id"]
         if on_current:
-            on_current(dict(id=nid, title=job["title"]))
+            on_current(dict(id=nid, title=job["title"], queued_at=job["queued_at"]))
         with transactions() as connection:
             prior = connection.scalar(
                 select(m.notice_registry.c.snapshot_id).where(

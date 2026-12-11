@@ -5,7 +5,7 @@
 {% block title %}公告 · 新楓之谷公告懶人包{% endblock %}
 {% block extra_head %}
 {% if progress.active %}<meta http-equiv="refresh" content="2" id="discovery-refresh">{% endif %}
-<style>.discovery-status-line { display:flex;align-items:center;gap:.5rem; } .discovery-status-line[hidden] { display:none; } .discovery-progress progress { width:100%; } .discovery-progress { padding:1rem;border:1px solid #d3dfd6;border-radius:.5rem;background:white;margin:1rem 0; }</style>
+<style>.discovery-status-line { display:flex;align-items:center;gap:.5rem; } .discovery-status-line[hidden] { display:none; } .discovery-progress progress { width:100%;accent-color:#165d40; } .discovery-progress { padding:1rem;border:1px solid #d3dfd6;border-radius:.5rem;background:white;margin:1rem 0; }</style>
 {% endblock %}
 {% block content %}
 <h1>公告</h1>
@@ -44,7 +44,7 @@
 {% if progress.active %}<p>可以離開這頁，完成後清單會自動更新。</p>{% endif %}
 <ul id="discovery-results">{% for item in progress.recent %}<li>{{ item.title }}：{{ item.result }}</li>{% endfor %}</ul></section>{% endif %}
 {% if failures %}<section class="notice-failures"><h2>失敗（{{ failures|length }}）</h2>
-{% for job in failures %}<article class="notice-failure"><h3>{{ job.title }}</h3><p>{{ job.public_message }} · 嘗試 {{ job.attempts }} 次</p><p><a href="/discover/{{ job.notice_id }}">詳情頁</a></p>
+{% for job in failures %}<article class="notice-failure"><h3>{{ job.title }}</h3><p>{{ job.public_message.rstrip('。．. ') }} · 嘗試 {{ job.attempts }} 次</p><p><a href="/discover/{{ job.notice_id }}">詳情頁</a></p>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/removed"><input type="hidden" name="action" value="removed"><button>標記已下架</button></form>
 <details><summary>技術細節</summary><p>{{ job.error_type }}</p><pre>{{ job.error_message }}</pre><pre>{{ job.traceback }}</pre></details></article>{% endfor %}</section>{% endif %}
