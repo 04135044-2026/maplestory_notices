@@ -10,18 +10,30 @@ import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from sqlalchemy.engine import Engine
 
+try:
+    from .parallel_locks import WORKER_ENV
+    from .parallel_locks import install as install_parallel_locks
+except ImportError:
+    # sitecustomize imports this module from the guard directory itself.
+    from parallel_locks import WORKER_ENV
+    from parallel_locks import install as install_parallel_locks
+
 GUARD_PATH = str(Path(__file__).resolve().parent)
 PROTECTED_ENV = {
     "MAPLE_PY_DATABASE_URL": "",
     "MAPLE_NATIVE_DATABASE_URL": "",
     "MAPLE_DATABASE_URL": "",
     "PGDATABASE": "maple_test",
+    "PYTHONUTF8": "1",
 }
 
 
 def protected_environment(environment):
     result = dict(environment)
     result.update(PROTECTED_ENV)
+    for key in WORKER_ENV:
+        if key in os.environ:
+            result[key] = os.environ[key]
     result.pop("PGSERVICE", None)
     paths = result.get("PYTHONPATH", "").split(os.pathsep)
     result["PYTHONPATH"] = os.pathsep.join(
@@ -47,6 +59,7 @@ def check_conninfo(conninfo, kwargs):
 
 
 def install():
+    install_parallel_locks()
     os.environ.update(protected_environment(os.environ))
     os.environ.pop("PGSERVICE", None)
     if getattr(Engine.raw_connection, "pytest_database_guard", False):

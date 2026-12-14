@@ -29,7 +29,12 @@ qa = [
 ]
 
 [dependency-groups]
-dev = ["httpx2>=2.16,<3", "pytest>=8,<10", "ruff>=0.11,<1"]
+dev = [
+    "httpx2>=2.16,<3",
+    "pytest>=8,<10",
+    "pytest-xdist>=3.8,<4",
+    "ruff>=0.11,<1",
+]
 
 [tool.uv]
 package = false

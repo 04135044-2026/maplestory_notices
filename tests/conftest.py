@@ -15,6 +15,37 @@ from app.db import create_database
 install()
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--reverse", action="store_true", help="Reverse collected test order"
+    )
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_collection_modifyitems(config, items):
+    yield
+    if config.getoption("--reverse"):
+        items.reverse()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _initialized_templates():
+    # Direct template tests need the filters normally installed at app startup;
+    # another test creating an app must not be their hidden prerequisite.
+    from app.db import Database
+    from app.main import create_app
+
+    create_app(
+        Settings(
+            _env_file=None,
+            maple_py_database_url=None,
+            maple_test_database_url=None,
+            discord_webhook_url=None,
+        ),
+        database=Database(),
+    )
+
+
 @pytest.fixture(autouse=True)
 def block_real_network(monkeypatch):
     def blocked(*args, **kwargs):
