@@ -151,15 +151,25 @@ def test_ignore_is_reversible_and_survives_unchanged_and_changed_imports(web):
 
 
 @pytest.mark.parametrize(
-    "title",
+    ("title", "expected"),
     [
-        TITLE,
-        "1210(四)神諭者戒指活動追加說明公告",
-        "新楓之谷《１２１０（四）神諭者戒指活動更正公告》",
+        (TITLE, "神諭者戒指"),
+        ("1210(四)神諭者戒指活動追加說明公告", "神諭者戒指"),
+        ("新楓之谷《１２１０（四）神諭者戒指活動更正公告》", "神諭者戒指"),
+        (
+            "新楓之谷《0826(三)迷惑的呼喚活動違規制裁公告》(0902 12:38更新)",
+            "迷惑的呼喚活動違規制裁",
+        ),
+        ("《0909(三)V282改版後已知問題公告》(0911 15:47更新)", "V282改版後已知問題"),
+        (
+            "新楓之谷《1029(四) 全伺服器商城臨時維護公告》(10/29 16:20維護完畢)",
+            "全伺服器商城臨時維護",
+        ),
+        ("《新楓之谷》2026楓潮派對", "2026楓潮派對"),
     ],
 )
-def test_activity_name_rules(title):
-    assert activity_name(title) == "神諭者戒指"
+def test_activity_name_rules(title, expected):
+    assert activity_name(title) == expected
 
 
 def test_source_suggestions_use_current_version_and_routine_sources_latest_three(web):

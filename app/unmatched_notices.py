@@ -18,8 +18,16 @@ class UnmatchedError(ValueError):
 
 def activity_name(title):
     value = unicodedata.normalize("NFKC", title).strip()
-    value = re.sub(r"^新楓之谷\s*", "", value).strip("《》 ")
-    value = re.sub(r"^\d{4}\s*(?:\([一二三四五六日天]\))?\s*", "", value)
+    value = re.sub(r"^(?:新楓之谷|《\s*新楓之谷\s*》)\s*", "", value)
+    if value.startswith("《") and "》" in value:
+        value = value[1 : value.index("》")]
+    # Treat only MMDD as a date; preserve a leading year in activity names.
+    value = re.sub(
+        r"^(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])"
+        r"\s*(?:\([一二三四五六日天]\))?\s*",
+        "",
+        value,
+    )
     while True:
         shorter = re.sub(r"(?:活動|追加|說明|更正|異動|公告)\s*$", "", value)
         if shorter == value:
