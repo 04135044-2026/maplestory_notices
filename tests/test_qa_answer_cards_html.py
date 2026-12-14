@@ -81,6 +81,12 @@ def test_reward_rows_and_original_fallback_keep_snapshot_fields_and_notices(
     aid = web.context["activity_id"]
     rows = [
         {
+            "kind": "original",
+            "activity_id": aid,
+            "header": "排名 | 獎勵",
+            "text": "第 2 名 | 豪華椅子箱 | 1",
+        },
+        {
             "kind": "reward",
             "activity_id": aid,
             "name": "雪花椅子<img>",
@@ -93,12 +99,6 @@ def test_reward_rows_and_original_fallback_keep_snapshot_fields_and_notices(
             "name": "暖爐椅子",
             "quantity": None,
             "condition": None,
-        },
-        {
-            "kind": "original",
-            "activity_id": aid,
-            "header": "排名 | 獎勵",
-            "text": "第 2 名 | 豪華椅子箱 | 1",
         },
     ]
     data = {
@@ -126,10 +126,23 @@ def test_reward_rows_and_original_fallback_keep_snapshot_fields_and_notices(
     assert disclosure.select_one(".qa-reward-condition").get_text() == "階段 3<script>"
     assert len(disclosure.select(".qa-table-original-notice")) == 1
     assert "第 2 名 | 豪華椅子箱 | 1" in disclosure.get_text()
+    card = disclosure.select_one(".qa-answer-card")
+    ordered = card.select(
+        ".qa-reward-row, .qa-table-original-notice, .qa-table-header, "
+        ".qa-table-rows li:not(.qa-reward-row)"
+    )
+    assert [element.get("class", []) for element in ordered] == [
+        ["qa-reward-row"],
+        ["qa-reward-row"],
+        ["qa-table-original-notice"],
+        ["qa-table-header"],
+        [],
+    ]
+    assert ordered[-1].get_text() == "第 2 名 | 豪華椅子箱 | 1"
     # A saved legacy answer with rows but no kind/flag retains its original copy.
     legacy = {
         **data,
-        "table_rows": [{k: v for k, v in rows[-1].items() if k != "kind"}],
+        "table_rows": [{k: v for k, v in rows[0].items() if k != "kind"}],
     }
     legacy.pop("methods_truncated")
     web.conn.execute(

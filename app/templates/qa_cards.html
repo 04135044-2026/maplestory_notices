@@ -1,4 +1,7 @@
 {% from "components.html" import state_badge %}
+{% macro table_rows(rows) -%}
+<ul class="qa-table-rows">{% for row in rows %}<li{% if row.kind|default("original") == "reward" %} class="qa-reward-row"{% endif %}>{% if row.kind|default('original') == 'reward' %}<span class="qa-reward-name">{{ row.name }}</span>{% if row.quantity is not none %} <span class="qa-reward-quantity">×{{ row.quantity }}</span>{% endif %}{% if row.condition %} <span class="qa-reward-condition">{{ row.condition }}</span>{% endif %}{% else %}{{ row.text }}{% endif %}</li>{% endfor %}</ul>
+{%- endmacro %}
 {% macro cards(sections, table=false, reward_mode=false, category='') -%}
 {% for section in sections %}
 <section class="qa-card-section" aria-label="{{ section.title }}">
@@ -9,9 +12,19 @@
 <h3 class="qa-card-title">{% if card.activity_id %}<a href="/activities/{{ card.activity_id }}">{{ card.activity_title }}</a>{% else %}{{ card.activity_title }}{% endif %}</h3>
 <p class="qa-card-period source">{{ card.participation_text }}</p>
 {% if table %}
+{% if reward_mode %}
+{% set rewards = card.rows|selectattr('kind', 'equalto', 'reward')|list %}
+{% set originals = card.rows|selectattr('kind', 'equalto', 'original')|list %}
+{% if rewards %}{{ table_rows(rewards) }}{% endif %}
+{% if originals %}
+<p class="qa-table-original-notice">公告表格原文（未拆解，依關鍵字比對，可能包含非{{ category }}項目）：</p>
 {% for header in card.headers %}<p class="qa-table-header">{{ header }}</p>{% endfor %}
-{% if reward_mode and card.rows|selectattr('kind', 'equalto', 'original')|list %}<p class="qa-table-original-notice">公告表格原文（未拆解，依關鍵字比對，可能包含非{{ category }}項目）：</p>{% endif %}
-<ul class="qa-table-rows">{% for row in card.rows %}<li{% if row.kind|default("original") == "reward" %} class="qa-reward-row"{% endif %}>{% if row.kind|default('original') == 'reward' %}<span class="qa-reward-name">{{ row.name }}</span>{% if row.quantity is not none %} <span class="qa-reward-quantity">×{{ row.quantity }}</span>{% endif %}{% if row.condition %} <span class="qa-reward-condition">{{ row.condition }}</span>{% endif %}{% else %}{{ row.text }}{% endif %}</li>{% endfor %}</ul>
+{{ table_rows(originals) }}
+{% endif %}
+{% else %}
+{% for header in card.headers %}<p class="qa-table-header">{{ header }}</p>{% endfor %}
+{{ table_rows(card.rows) }}
+{% endif %}
 {% if card.remaining_rows %}<p class="qa-table-overflow">還有 {{ card.remaining_rows }} 列，請看<a href="/activities/{{ card.activity_id }}">活動頁原文</a>。</p>{% endif %}
 {% else %}
 <ul class="qa-facts">{% for fact in card.facts %}<li><p>{{ fact.text }}</p></li>{% endfor %}</ul>
