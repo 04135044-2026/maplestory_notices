@@ -10,7 +10,9 @@ from app.qa_answer_cards import official_table_rows
 
 PROMPT_SUFFIX = """
 「獎勵清單」（reward_list）與「表格列」（table_rows）是依規則從官方表格整理的資料，
-可以當作依據；引用時使用該項目附的 block_id。
+可以當作依據；兩者都依來源區塊合併，引用時使用所屬的 block_id。
+reward_list 的 items 每一列依序為名稱、數量、條件；尾端空值省略，
+中間的 null 表示該欄未提供。table_rows 的 header 是表頭，rows 是各列原文。
 清單沒有寫的條件、期間，只能從原文區塊回答；原文沒有提供時標為資料不足。
 """
 
@@ -20,6 +22,27 @@ def human_json(contexts, question, now):
         {"now": now.isoformat(), "question": question, "contexts": contexts},
         ensure_ascii=False,
     )
+
+
+def grouped_rewards(items):
+    groups = {}
+    for item in items:
+        values = [item[k] for k in ("name", "quantity", "condition")]
+        while values[-1] is None:
+            values.pop()
+        groups.setdefault(item["block_id"], []).append(values)
+    return [{"block_id": bid, "items": values} for bid, values in groups.items()]
+
+
+def grouped_tables(rows):
+    groups = {}
+    for row in rows:
+        group = groups.setdefault(
+            row["block_id"],
+            {"block_id": row["block_id"], "header": row["header"], "rows": []},
+        )
+        group["rows"].append(row["text"])
+    return list(groups.values())
 
 
 def category_material(connection, question, contexts, terms):
@@ -109,11 +132,8 @@ def category_material(connection, question, contexts, terms):
                 "context": {
                     **context,
                     "blocks": [],
-                    "reward_list": items,
-                    "table_rows": [
-                        {k: row[k] for k in ("block_id", "header", "text")}
-                        for row in original
-                    ],
+                    "reward_list": grouped_rewards(items),
+                    "table_rows": grouped_tables(original),
                 },
                 "rows": rows,
                 "references": references,
@@ -185,7 +205,9 @@ def assemble_contexts(contexts, material, question, now, *, unmapped_reward_coun
             "methods_truncated": methods_truncated,
             "context_truncated": context_truncated,
             "unmapped_reward_count": unmapped_reward_count,
-            "reward_list_count": sum(len(c["reward_list"]) for c in selected),
+            "reward_list_count": sum(
+                len(group["items"]) for c in selected for group in c["reward_list"]
+            ),
         },
     }
 

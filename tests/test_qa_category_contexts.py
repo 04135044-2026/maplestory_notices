@@ -20,6 +20,8 @@ from app.qa_category_contexts import (
     PROMPT_SUFFIX,
     assemble_contexts,
     category_contexts,
+    grouped_rewards,
+    grouped_tables,
     human_json,
 )
 from app.search_terms import SearchTerms, normalize_name
@@ -51,15 +53,17 @@ def material(values):
             "context": {
                 **c,
                 "blocks": [],
-                "reward_list": [
-                    {
-                        "name": "椅子",
-                        "quantity": "1",
-                        "condition": "第三階段",
-                        "group": "累積",
-                        "block_id": c["blocks"][0]["id"],
-                    }
-                ],
+                "reward_list": grouped_rewards(
+                    [
+                        {
+                            "name": "椅子",
+                            "quantity": "1",
+                            "condition": "第三階段",
+                            "group": "累積",
+                            "block_id": c["blocks"][0]["id"],
+                        }
+                    ]
+                ),
                 "table_rows": [],
             },
             "rows": [
@@ -137,6 +141,26 @@ def test_oversized_question_is_rejected_before_any_method():
         assemble_contexts([], [], "中" * 60_000, NOW)
 
 
+def test_grouped_reward_columns_preserve_missing_quantity_and_item_counts():
+    values = contexts(1, 60_000)
+    entries = material(values)
+    items = [
+        {"block_id": "b0", "name": "椅子甲", "quantity": None, "condition": "階段 3"},
+        {"block_id": "b0", "name": "椅子乙", "quantity": "2", "condition": None},
+        {"block_id": "b1", "name": "椅子丙", "quantity": None, "condition": None},
+    ]
+    grouped = grouped_rewards(items)
+    assert grouped == [
+        {"block_id": "b0", "items": [["椅子甲", None, "階段 3"], ["椅子乙", "2"]]},
+        {"block_id": "b1", "items": [["椅子丙"]]},
+    ]
+    entries[0]["context"]["reward_list"] = grouped
+    result = assemble_contexts(values, entries, "椅子", NOW)
+    assert result["trace"]["reward_list_count"] == 3
+    assert result["table_rows"] == entries[0]["rows"]
+    assert set(result["allowed"]) == {"b0"}
+
+
 def insert_reward(web, identity, name, source_id):
     context = web.context
     version = (
@@ -208,9 +232,9 @@ def test_current_rewards_have_priority_and_not_item_never_leaks_into_lists(web):
         sa.event.remove(web.conn, "before_cursor_execute", capture)
     assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
     items = result["contexts"][0]["reward_list"]
-    assert [i["name"] for i in items] == ["雪花椅子"]
+    assert items[0]["items"] == [["雪花椅子", "1", "階段 3"]]
     assert items[0]["block_id"] == bid["id"]
-    assert items[0]["group"] == "累積獎勵"
+    assert "group" not in items[0]
     assert result["contexts"][0]["table_rows"] == []
     assert result["trace"]["unmapped_reward_count"] == 1
     assert result["trace"]["reward_list_count"] == 1
@@ -225,7 +249,7 @@ def test_undisassembled_table_rows_keep_headers_and_canonical_block(web):
         {
             "block_id": web.block,
             "header": "階段 | 獎勵 | 數量",
-            "text": "3 | 雪花椅子 | 1",
+            "rows": ["3 | 雪花椅子 | 1"],
         }
     ]
     assert result["table_rows"][0]["kind"] == "original"
@@ -233,6 +257,22 @@ def test_undisassembled_table_rows_keep_headers_and_canonical_block(web):
     measured = measure_case(web.conn, values, "椅子", SearchTerms(), NOW)
     assert measured["metrics"]["original_row_count"] == 1
     assert measured["metrics"]["new_provided_methods"] == 1
+
+
+def test_multiple_original_rows_share_header_but_keep_row_count_and_citations(web):
+    values = table_context(web)
+    values[0]["blocks"][0]["text"] += "\n5 | 暖爐椅子 | 2"
+    result = category_contexts(web.conn, "椅子", values, SearchTerms(), NOW)
+    rows = result["table_rows"]
+    assert len(rows) == 2
+    assert result["contexts"][0]["table_rows"] == grouped_tables(rows)
+    assert result["contexts"][0]["table_rows"][0]["rows"] == [
+        "3 | 雪花椅子 | 1",
+        "5 | 暖爐椅子 | 2",
+    ]
+    assert set(result["allowed"]) == {web.block}
+    measured = measure_case(web.conn, values, "椅子", SearchTerms(), NOW)
+    assert measured["metrics"]["original_row_count"] == 2
 
 
 def test_reward_source_maps_to_current_activity_even_without_a_method_raw_link(web):

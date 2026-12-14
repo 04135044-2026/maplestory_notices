@@ -165,7 +165,9 @@ def measure_case(connection, contexts, question, terms, now):
         "new_chars": len(human_json(new["contexts"], question, now)),
         "new_provided_methods": len(new["contexts"]),
         **new["trace"],
-        "original_row_count": sum(len(c["table_rows"]) for c in new["contexts"]),
+        "original_row_count": sum(
+            len(group["rows"]) for c in new["contexts"] for group in c["table_rows"]
+        ),
     }
     return {"metrics": metrics, "old_contexts": old, "new": new}
 
