@@ -9,11 +9,17 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from app.images import official_image_url
 from app.manual_splits import apply_split, split_view
 from app.split_rules import SplitError
-from app.writes import correction_form, require_private_page, require_write
+from app.writes import correction_form, require_private_page
 
 
 def install_splits(
-    app, templates, clock, connection_dependency, transactions_dependency
+    app,
+    templates,
+    clock,
+    connection_dependency,
+    transactions_dependency,
+    gate_dependency,
+    write_dependency,
 ):
     def render(request, connection, nid, *, form=None, error=None, status=200):
         if connection is None:
@@ -64,27 +70,29 @@ def install_splits(
     ):
         return render(request, connection, nid)
 
-    @app.post("/discover/{nid}/split", dependencies=[Depends(require_write)])
+    @app.post("/discover/{nid}/split", dependencies=[Depends(write_dependency)])
     def split_write(
         request: Request,
         nid: str,
         form: Annotated[dict, Depends(correction_form)],
         transactions: Annotated[object, Depends(transactions_dependency)],
+        gate: Annotated[object, Depends(gate_dependency)],
     ):
-        with transactions() as connection:
-            if "clear" in form.get("action", []):
-                return render(
-                    request, connection, nid, form={**form, "own": [], "shared": []}
-                )
-            try:
-                apply_split(connection, nid, form, clock())
-            except SplitError as cause:
-                return render(
-                    request,
-                    connection,
-                    nid,
-                    form=form,
-                    error=str(cause),
-                    status=cause.status,
-                )
+        with gate():
+            with transactions() as connection:
+                if "clear" in form.get("action", []):
+                    return render(
+                        request, connection, nid, form={**form, "own": [], "shared": []}
+                    )
+                try:
+                    apply_split(connection, nid, form, clock())
+                except SplitError as cause:
+                    return render(
+                        request,
+                        connection,
+                        nid,
+                        form=form,
+                        error=str(cause),
+                        status=cause.status,
+                    )
         return RedirectResponse("/discover/" + nid + "/split", status_code=303)

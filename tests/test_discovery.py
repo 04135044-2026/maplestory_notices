@@ -602,7 +602,10 @@ def test_fixed_select_counts_and_recent_limit(web):
                         )
                     )
             for path, expected in (
-                ("/discover?kind=all", 24),  # Includes read-only discovery progress.
+                (
+                    "/discover?kind=all",
+                    26 if count else 25,
+                ),  # At most two unmatched/source reads.
                 (response.headers["location"], 3),
                 (response.headers["location"] + "/original", 1),
             ):

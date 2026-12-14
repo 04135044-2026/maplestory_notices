@@ -188,7 +188,7 @@ def test_no_js_prefill_validation_read_only_and_fixed_queries(split_web):
         )
         assert (
             client.post(f"/discover/{nid}/split", data={"action": "save"}).status_code
-            == 403
+            == 404
         )
         app.state.read_only = False
         assert (

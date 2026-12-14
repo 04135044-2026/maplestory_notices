@@ -37,7 +37,7 @@ from app.notice_jobs import (
 from app.notice_list import discovery_window
 from app.official_http import announcement_url
 from app.periods import TAIPEI
-from app.unmatched_notices import UnmatchedError, rematch, set_ignored
+from app.unmatched_notices import UnmatchedError, rematch, set_ignored, unmatched_view
 from app.writes import require_private_page, require_write, safe_back, watch_form
 
 
@@ -66,7 +66,15 @@ def require_discovery_write(request: Request):
 def install_discovery(app, templates, clock, connection_dependency):
     from app.split_routes import install_splits
 
-    install_splits(app, templates, clock, connection_dependency, discover_transactions)
+    install_splits(
+        app,
+        templates,
+        clock,
+        connection_dependency,
+        discover_transactions,
+        discover_gate,
+        require_discovery_write,
+    )
     templates.env.filters["taipei_time"] = lambda value: value.astimezone(
         TAIPEI
     ).strftime("%Y/%m/%d %H:%M")
@@ -159,6 +167,7 @@ def install_discovery(app, templates, clock, connection_dependency):
                     else None,
                 ),
                 "recheck_hours": app.state.notice_recheck_hours,
+                "unmatched_notices": unmatched_view(connection),
             },
         )
 
@@ -359,6 +368,8 @@ def install_discovery(app, templates, clock, connection_dependency):
                 "changes": CHANGES,
                 "outcomes": OUTCOMES,
                 "error_message": error_message,
+                "unmatched_actions_enabled": True,
+                "routine_split_enabled": True,
             },
         )
 

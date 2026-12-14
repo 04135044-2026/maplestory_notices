@@ -48,6 +48,15 @@
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/removed"><input type="hidden" name="action" value="removed"><button>標記已下架</button></form>
 <details><summary>技術細節</summary><p>{{ job.error_type }}</p><pre>{{ job.error_message }}</pre><pre>{{ job.traceback }}</pre></details></article>{% endfor %}</section>{% endif %}
+{% if unmatched_notices %}<section class="overview-group unmatched-notices" aria-labelledby="unmatched-title">
+{% call group_heading('未找到對應活動的異動公告（' ~ unmatched_notices|length ~ '）', 'unmatched-title') %}可先到來源公告人工拆分，再重新比對{% endcall %}
+{% call card_grid(3) %}{% for entry in unmatched_notices %}<li><article class="activity-row list-card-content unmatched-notice-card">
+<h3><a class="list-card-title" href="/discover/{{ entry.id }}" title="{{ entry.title }}">{{ entry.title }}</a></h3>
+<p><span class="badge">未找到對應活動</span></p>
+{% for source in entry.sources %}<p>可能的來源：<a href="/discover/{{ source.id }}">{{ source.title }}</a></p>{% if not read_only %}<p><a href="/discover/{{ source.id }}/split">到來源公告人工拆分</a></p>{% endif %}{% else %}<p>找不到可能的來源，可以先匯入原始公告</p>{% endfor %}
+{% if not read_only %}<form method="post" action="/discover/{{ entry.id }}/rematch"><input type="hidden" name="action" value="rematch"><button>重新比對</button></form>
+<form method="post" action="/discover/{{ entry.id }}/ignore"><input type="hidden" name="action" value="ignore"><button>忽略</button></form>{% endif %}
+</article></li>{% endfor %}{% endcall %}</section>{% endif %}
 <section><h2>已保存的公告</h2>
 <nav class="notice-filters" aria-label="公告分類">{% for key, label in [('version', '版本公告'), ('related', '相關異動'), ('routine', '例行維護'), ('all', '全部')] %}<a href="/discover?kind={{ key }}"{% if kind == key %} aria-current="page"{% endif %}>{{ label }}{% if key != 'all' %} {{ counts.get(key, 0) }}{% endif %}</a> {% endfor %}</nav>
 {% for group in entries|notice_groups %}<section class="overview-group saved-notice-group" aria-labelledby="saved-{{ group.kind }}">
