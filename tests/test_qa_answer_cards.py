@@ -7,12 +7,14 @@ from datetime import UTC, datetime
 import pytest
 import sqlalchemy as sa
 from test_player_qa import answer
+from test_qa_category_contexts import insert_reward
 from test_site_qa import post
 from test_site_qa import web as web
 from test_summary_apply import summary_db as summary_db
 
 from app import models as m
 from app import qa_answer_cards as cards
+from app.qa_category_contexts import PROMPT_SUFFIX
 from app.qa_evidence import evidence
 from app.qa_store import answer_view
 from app.search import search_catalog
@@ -24,7 +26,7 @@ def contexts(web, text, *, whole=False):
     web.conn.execute(
         m.original_blocks.update()
         .where(m.original_blocks.c.id == web.block)
-        .values(text=text)
+        .values(text=text, kind="table")
     )
     return evidence(
         web.conn,
@@ -186,7 +188,9 @@ def test_worker_saves_rows_without_changing_model_input_or_resnapshot_on_get(
     assert set(payload) == {"now", "question", "contexts"}
     provided_ids = {block["id"] for c in payload["contexts"] for block in c["blocks"]}
     assert all(r["block_id"] in provided_ids for r in rows)
-    assert not any("table_rows" in c for c in payload["contexts"])
+    assert any("table_rows" in c for c in payload["contexts"]) is (not scoped)
+    assert ("methods_truncated" in saved["answer"]) is (not scoped)
+    assert web.model.calls[0][0][0].content.endswith(PROMPT_SUFFIX) is (not scoped)
     web.conn.execute(
         m.original_blocks.update()
         .where(m.original_blocks.c.id == web.block)
@@ -200,3 +204,39 @@ def test_worker_saves_rows_without_changing_model_input_or_resnapshot_on_get(
                 r["text"] for r in rows if r["activity_id"] == card["activity_id"]
             ]
     assert len(web.model.calls) == 1
+
+
+def test_site_worker_saves_reward_snapshot_and_reuses_thirty_row_card_limit(web):
+    source_id = web.context["blocks"][0]["source_id"]
+    for index in range(35):
+        insert_reward(web, f"site-chair-{index:02}", f"雪花椅子{index}", source_id)
+    web.conn.execute(
+        m.rewards.update()
+        .where(m.rewards.c.id.like("site-chair-%"))
+        .values(search_context={"order": 0, "type": "外觀", "possible": False})
+    )
+    web.model.outputs.append(answer([web.block]))
+    response = post(web, "椅子")
+    assert web.worker.run_once()
+    saved = (
+        web.conn.execute(
+            sa.select(m.qa_questions).where(
+                m.qa_questions.c.id == response.headers["location"].rsplit("/", 1)[-1]
+            )
+        )
+        .mappings()
+        .one()
+    )
+    assert saved["status"] == "done", saved["error_message"]
+    rows = saved["answer"]["table_rows"]
+    assert len(rows) == 35
+    assert all(r["kind"] == "reward" and r["quantity"] == "1" for r in rows)
+    assert all(r["condition"] == "階段 3" for r in rows)
+    assert saved["answer"]["methods_truncated"] is False
+    assert "reward_list" in json.loads(web.model.calls[0][0][1].content)["contexts"][0]
+    # Rendering uses the saved reward snapshot even when live rewards change.
+    web.conn.execute(m.rewards.update().values(name="已修改"))
+    view = answer_view(web.conn, saved)
+    card = next(c for s in view["table_sections"] for c in s["cards"])
+    assert len(card["rows"]) == 30 and card["remaining_rows"] == 5
+    assert all(r["name"].startswith("雪花椅子") for r in card["rows"])

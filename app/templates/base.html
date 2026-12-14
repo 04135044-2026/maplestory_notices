@@ -32,6 +32,10 @@
       .qa-card-title a { color: #165d40; }
       .qa-card-grid .qa-facts, .qa-table-rows { padding-left: 1.25rem; }
       .qa-table-rows li { margin: .5rem 0; }
+      .qa-table-rows .qa-reward-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .5rem; overflow-wrap: anywhere; }
+      .qa-reward-name { grid-column: 1; }
+      .qa-reward-quantity { grid-column: 2; }
+      .qa-reward-condition { grid-column: 3; }
       .qa-table-header { color: #526759; font-weight: 600; }
       .qa-table-results { margin: 1.25rem 0; min-width: 0; }
       .qa-table-results > summary { cursor: pointer; padding: .5rem 0; font-weight: 600; }

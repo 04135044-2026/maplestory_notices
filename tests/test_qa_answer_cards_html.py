@@ -40,8 +40,9 @@ def test_category_list_is_collapsed_capped_escaped_and_old_answer_omits_list(
         m.original_blocks.update()
         .where(m.original_blocks.c.id == web.block)
         .values(
+            kind="table",
             text="條件 | 外觀獎勵\n"
-            + "\n".join(f"任務{i} | 椅子<img>{i}" for i in range(35))
+            + "\n".join(f"任務{i} | 椅子<img>{i}" for i in range(35)),
         )
     )
     url, row = completed(web, f"{category}獎勵？")
@@ -50,7 +51,8 @@ def test_category_list_is_collapsed_capped_escaped_and_old_answer_omits_list(
     disclosure = soup.select_one("details.qa-table-results")
     assert disclosure and not disclosure.has_attr("open")
     assert "不經模型，共" in disclosure.summary.get_text()
-    assert f"可能包含非{category}項目；圖片中的獎勵不會列出" in disclosure.get_text()
+    assert "依獎勵分類整理；圖片中的獎勵不會列出" in disclosure.get_text()
+    assert f"未拆解，依關鍵字比對，可能包含非{category}項目" in disclosure.get_text()
     if category == "椅子":
         assert "非外觀項目" not in disclosure.get_text()
     assert not disclosure.select("img")
@@ -69,6 +71,76 @@ def test_category_list_is_collapsed_capped_escaped_and_old_answer_omits_list(
     old = BeautifulSoup(web.client.get(url).text, "html.parser")
     assert old.select(".qa-fact-sections .qa-answer-card")
     assert not old.select(".qa-table-results")
+
+
+@pytest.mark.parametrize("methods_truncated", [False, True])
+def test_reward_rows_and_original_fallback_keep_snapshot_fields_and_notices(
+    web, methods_truncated
+):
+    url, row = completed(web, "椅子")
+    aid = web.context["activity_id"]
+    rows = [
+        {
+            "kind": "reward",
+            "activity_id": aid,
+            "name": "雪花椅子<img>",
+            "quantity": 1,
+            "condition": "階段 3<script>",
+        },
+        {
+            "kind": "reward",
+            "activity_id": aid,
+            "name": "暖爐椅子",
+            "quantity": None,
+            "condition": None,
+        },
+        {
+            "kind": "original",
+            "activity_id": aid,
+            "header": "排名 | 獎勵",
+            "text": "第 2 名 | 豪華椅子箱 | 1",
+        },
+    ]
+    data = {
+        **row["answer"],
+        "table_rows": rows,
+        "methods_truncated": methods_truncated,
+        "context_truncated": True,
+    }
+    web.conn.execute(
+        m.qa_questions.update()
+        .where(m.qa_questions.c.id == row["id"])
+        .values(answer=data)
+    )
+    soup = BeautifulSoup(web.client.get(url).text, "html.parser")
+    assert "部分原文因長度未提供" in soup.get_text()
+    assert ("部分活動因長度未提供" in soup.get_text()) is methods_truncated
+    assert "部分活動原文因長度未提供" not in soup.get_text()
+    disclosure = soup.select_one(".qa-table-results")
+    assert not disclosure.select("img, script")
+    assert [e.get_text() for e in disclosure.select(".qa-reward-name")] == [
+        "雪花椅子<img>",
+        "暖爐椅子",
+    ]
+    assert [e.get_text() for e in disclosure.select(".qa-reward-quantity")] == ["×1"]
+    assert disclosure.select_one(".qa-reward-condition").get_text() == "階段 3<script>"
+    assert len(disclosure.select(".qa-table-original-notice")) == 1
+    assert "第 2 名 | 豪華椅子箱 | 1" in disclosure.get_text()
+    # A saved legacy answer with rows but no kind/flag retains its original copy.
+    legacy = {
+        **data,
+        "table_rows": [{k: v for k, v in rows[-1].items() if k != "kind"}],
+    }
+    legacy.pop("methods_truncated")
+    web.conn.execute(
+        m.qa_questions.update()
+        .where(m.qa_questions.c.id == row["id"])
+        .values(answer=legacy)
+    )
+    old = BeautifulSoup(web.client.get(url).text, "html.parser")
+    assert "部分活動原文因長度未提供" in old.get_text()
+    assert "以下直接取自公告表格" in old.get_text()
+    assert not old.select(".qa-table-original-notice, .qa-reward-name")
 
 
 def test_notices_precede_cards_and_originals_are_per_card(web):

@@ -232,6 +232,7 @@ def answer_view(connection, row):
             answer.get("table_rows", []) if is_category else [],
             row["now"],
         ),
+        "table_reward_mode": "methods_truncated" in answer,
         "table_rows_available": is_category and "table_rows" in answer,
         "table_category": "外觀"
         if any(term in normalize_search(row["question"]) for term in ("外觀", "點裝"))

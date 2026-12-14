@@ -193,6 +193,7 @@ class QAWorker:
                         generator,
                         row["now"],
                         on_step=report_step,
+                        category_lists=True,
                     )
                 result = protect_payload(
                     service.answer(row["question"], row["activity_id"]), source
@@ -225,6 +226,11 @@ class QAWorker:
                                 ),
                                 "context_truncated": trace.get(
                                     "context_truncated", False
+                                ),
+                                **(
+                                    {"methods_truncated": trace["methods_truncated"]}
+                                    if "methods_truncated" in trace
+                                    else {}
                                 ),
                                 "citations": result["citations"],
                                 "invalid_fact_count": trace.get(
