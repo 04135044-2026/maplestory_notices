@@ -4,7 +4,6 @@ import json
 from contextlib import contextmanager
 from copy import deepcopy
 from types import SimpleNamespace
-from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
@@ -17,8 +16,6 @@ from app import summary_apply as apply
 from app.config import ROOT
 from app.corrections import append_version
 from app.discovery import prepare_notice
-from app.node_backup.html import fingerprint
-from app.notice_rules import pin_rules
 from app.periods import FIXED_NOW
 from app.row_writer import write_rows
 from app.summary_content import PROMPT, summarize_method
@@ -48,26 +45,15 @@ def reimport(conn, html):
 
 
 @pytest.fixture
-def summary_db(test_database):
-    with test_database.engine.connect() as conn:
-        transaction = conn.begin()
+def summary_db(_summary_template):
+    conn, nid, schema = _summary_template
+    config = Config(str(ROOT / "alembic.ini"))
+    config.attributes.update(connection=conn, version_table_schema=schema)
+    with conn.begin_nested() as savepoint:
         try:
-            schema = "py_test_" + uuid4().hex
-            conn.execute(sa.schema.CreateSchema(schema))
-            config = Config(str(ROOT / "alembic.ini"))
-            config.attributes.update(connection=conn, version_table_schema=schema)
-            command.upgrade(config, "head")
-            nid = fingerprint(URL)[:24]
-            conn.execute(
-                m.notices.insert().values(
-                    id=nid, url=URL, title="Summary", kind="version"
-                )
-            )
-            pin_rules(conn, [nid], "v2")
-            reimport(conn, HTML)
             yield conn, nid, config, schema
         finally:
-            transaction.rollback()
+            savepoint.rollback()
 
 
 def records(conn, nid):

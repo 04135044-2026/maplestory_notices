@@ -3,6 +3,7 @@ import hashlib
 import json
 import sys
 from collections import Counter
+from copy import deepcopy
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
@@ -11,13 +12,11 @@ import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.schema import CreateSchema
 
 from app import import_node as importer
 from app import models as m
-from app.config import ROOT, Settings, postgres_url
+from app.config import ROOT
 from app.corrections import append_version, node_edits
-from app.db import create_database
 from app.import_node import answer_evidence, import_backup
 from app.node_backup.backup import Backup
 from app.node_backup.catalog import load_catalog
@@ -388,42 +387,13 @@ def test_manual_node_record_is_imported_as_a_separate_unchanged_overlay(frozen_b
 
 
 @pytest.fixture(scope="module")
-def imported_store(frozen_backup):
-    settings = Settings(maple_py_database_url=None)
-    if settings.maple_test_database_url is None:
-        pytest.skip("MAPLE_TEST_DATABASE_URL is not configured")
-    database = create_database(
-        postgres_url(settings.maple_test_database_url, "maple_test")
-    )
-    schema = "py_test_" + uuid4().hex
-    try:
-        with database.engine.connect() as connection:
-            transaction = connection.begin()
-            try:
-                assert (
-                    connection.execute(
-                        sa.text("SELECT current_database()")
-                    ).scalar_one()
-                    == "maple_test"
-                )
-                connection.execute(CreateSchema(schema))
-                config = Config(str(ROOT / "alembic.ini"))
-                config.attributes.update(
-                    connection=connection, version_table_schema=schema
-                )
-                command.upgrade(config, "head")
-                report = import_backup(connection, frozen_backup)
-                yield connection, frozen_backup, report
-            finally:
-                transaction.rollback()
-            assert (
-                connection.execute(
-                    sa.text("SELECT to_regnamespace(:schema)"), {"schema": schema}
-                ).scalar_one()
-                is None
-            )
-    finally:
-        database.close()
+def imported_store(frozen_backup, _node_import_template):
+    connection, report = _node_import_template
+    with connection.begin_nested() as savepoint:
+        try:
+            yield connection, frozen_backup, deepcopy(report)
+        finally:
+            savepoint.rollback()
 
 
 @pytest.fixture

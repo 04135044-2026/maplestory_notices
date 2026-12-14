@@ -1,10 +1,15 @@
 import socket
+from contextlib import contextmanager
+from uuid import uuid4
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import text
+from sqlalchemy.schema import CreateSchema, DropSchema
 from subprocess_guard.database_guard import install
 
-from app.config import Settings, postgres_url
+from app.config import ROOT, Settings, postgres_url
 from app.db import create_database
 
 install()
@@ -30,7 +35,7 @@ def settings():
     )
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def test_database():
     # Never fall back to the development or Node database connection.
     settings = Settings(maple_py_database_url=None)
@@ -48,3 +53,78 @@ def test_database():
         yield database
     finally:
         database.close()
+
+
+@contextmanager
+def seeded_schema(database, seed):
+    """Seed once, release transaction locks, then roll back all test changes."""
+    schema = "py_test_" + uuid4().hex
+    with database.engine.connect() as connection:
+        try:
+            with connection.begin():
+                assert (
+                    connection.scalar(text("SELECT current_database()")) == "maple_test"
+                )
+                connection.execute(CreateSchema(schema))
+                config = Config(str(ROOT / "alembic.ini"))
+                config.attributes.update(
+                    connection=connection, version_table_schema=schema
+                )
+                command.upgrade(config, "head")
+                seeded = seed(connection)
+            # A committed seed must not retain the Node import advisory lock.
+            with connection.begin() as transaction:
+                try:
+                    yield connection, config, schema, seeded
+                finally:
+                    transaction.rollback()
+        finally:
+            connection.rollback()
+            with connection.begin():
+                connection.execute(DropSchema(schema, cascade=True, if_exists=True))
+            assert (
+                connection.scalar(
+                    text("SELECT to_regnamespace(:schema)"), {"schema": schema}
+                )
+                is None
+            )
+
+
+@pytest.fixture(scope="session")
+def _node_import_template(test_database):
+    # Keep session fixtures in conftest: imported fixture aliases in test modules
+    # have separate FixtureDefs even when their scope is changed to session.
+    from test_node_import import SNAPSHOT, SNAPSHOT_SHA
+
+    from app.import_node import import_backup
+    from app.node_backup.backup import Backup
+
+    if not SNAPSHOT.exists():
+        pytest.skip("The private frozen snapshot is unavailable")
+    backup = Backup.read(SNAPSHOT)
+    assert backup.sha256 == SNAPSHOT_SHA
+    with seeded_schema(test_database, lambda conn: import_backup(conn, backup)) as seed:
+        connection, _, _, report = seed
+        yield connection, report
+
+
+@pytest.fixture(scope="session")
+def _summary_template(test_database):
+    from test_summary_apply import HTML, URL, reimport
+
+    from app import models as m
+    from app.node_backup.html import fingerprint
+    from app.notice_rules import pin_rules
+
+    nid = fingerprint(URL)[:24]
+
+    def seed(connection):
+        connection.execute(
+            m.notices.insert().values(id=nid, url=URL, title="Summary", kind="version")
+        )
+        pin_rules(connection, [nid], "v2")
+        reimport(connection, HTML)
+
+    with seeded_schema(test_database, seed) as template:
+        connection, _, schema, _ = template
+        yield connection, nid, schema

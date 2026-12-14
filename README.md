@@ -155,7 +155,7 @@ uv run python -m app.period_recalculate --activity-id ACTIVITY_ID --output .scra
 ### 工程重點
 
 - AI 評估使用 SHA-256 鎖定的 **63 題**凍結集（**38 題檢索、25 題回答**，含陷阱題），固定時間的 Node 既有混合檢索基準為方法 **Recall@5 18.287%、MRR 0.25**，問答來源 ID 正確率（micro）為 **50%**、不可回答陷阱題正確拒答 **4／4**（檢索與回答各 **2／2**）。後續診斷發現固定距離門檻 **0.45** 下 vector-all 有 **27／38 題**回傳零筆；第 2 階段已完成門檻實測，結果見下節。
-- 最近一次有紀錄的完整 Python 回歸為 **1126 passed**（工單 46 階段 2）；工單 47 僅另跑相關測試，沒有更新的完整回歸紀錄。本次文件更新未跑 pytest。回歸涵蓋模型嘗試紀錄、離線匯入、統計頁、防護與既有功能；既有功能以固定快照、Node 對照與資料庫整合測試驗收，名稱搜尋的 **44 組**原始對照保留，顯示層的整篇期間補判另有測試，基準檔不變。
+- 最近一次完整 Python 回歸為 **1350 passed**（工單 54 階段 1，反向執行全部測試，750.80 秒）；共用測試初始化後，setup 從 543.39 秒降至 37.08 秒，完整測試尚未達到 10 分鐘目標。回歸涵蓋模型嘗試紀錄、離線匯入、統計頁、防護與既有功能；既有功能以固定快照、Node 對照與資料庫整合測試驗收，名稱搜尋的 **44 組**原始對照保留，顯示層的整篇期間補判另有測試，基準檔不變。
 - 檢索與問答評估採用 pgvector 自有向量表、sentence-transformers、Ollama，以及 LangChain 的 Embeddings、結構化輸出（Pydantic）、Retriever 與 `with_fallbacks`。Gemini 透過 `langchain-google-genai` 呼叫，Codex 則作為開發用對照組。
 - 個人修正、人工拆分與規則選擇以新增版本保留歷史，拆分及規則版本另有資料庫 trigger 拒絕更新與刪除，來源匯入不覆寫使用者版本。
 - 規則版本遷移核對既有 **75 個活動、207 個方法、841 條整理事實**的筆數與內容雜湊不變，僅為 **114 篇**既有公告回填原規則選擇，後續唯讀量測亦核對全部 **28 張表**前後一致。
@@ -324,12 +324,14 @@ uv run alembic downgrade base
 目前遷移包含活動資料模型及搜尋、活動筆記所需的展示資訊。Alembic 另外管理自己的 `alembic_version` 版本紀錄表。依維護者決定，downgrade 保留共用的 `vector` 擴充，避免破壞既有依賴。建立擴充需要資料庫已具備 pgvector 系統元件及對應權限。
 
 ```powershell
-uv run pytest
+uv run pytest -q --tb=short -rf --durations=25
 uv run ruff check .
 uv run ruff format --check .
 ```
 
 資料庫測試只允許 `maple_test`，不會借用 `maple_py` 或 `maple_native`；遷移測試使用隨機 `py_test_…` schema 保存 Alembic 版本紀錄，交易結束時回滾清除，保留共用擴充與既有資料表。環境變數與 `.env` 都未設定 `MAPLE_TEST_DATABASE_URL` 時，資料庫測試會略過；未配置測試資料庫時，將 `.env` 的對應欄位留空即可。FastAPI、Uvicorn 與 Alembic 使用同一日誌格式，未處理的請求例外保留原始堆疊，HTTP 回應只提供通用訊息。
+
+完整測試維持單一程序執行，不同資料庫測試程序仍會競爭共用 advisory lock。Node 凍結備份與摘要測試資料各在 session 中初始化一次，保存於 `maple_test` 的隨機私有 schema；初始化交易先提交以釋放鎖，再以 savepoint 回滾測試的資料與結構變更，正常結束時刪除本次共用 schema。需要多連線、提交或獨立驗證 migration 的測試保留原本的私有 schema。若強制終止程序，已提交的範本可能殘留，應先核對來源再清理，不能刪除不明 schema。
 
 pytest 在收集測試前覆寫正式與 Node 資料庫環境變數，並在 SQLAlchemy 連線池及 psycopg 同步／非同步入口拒絕非 `maple_test` 連線。Python 子程序透過 `sitecustomize` 繼承相同防護；即使提供自訂環境也會保留防護，禁止停用啟動防護的旗標。測試 CLI 時須一併替換後處理的持久化路徑，例如摘要產生後的 `auto_import`，不能只替換讀取來源或模型。
 
