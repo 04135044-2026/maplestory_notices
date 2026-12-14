@@ -1,12 +1,9 @@
 """Saved unmatched notices, offline rematching and rule-based source suggestions."""
 
-import re
-import unicodedata
-
 import sqlalchemy as sa
 
 from app import models as m
-from app.discovery import current_activities, related_matches
+from app.discovery import activity_name, current_activities, related_matches
 from app.notice_jobs import write_lock
 
 
@@ -14,26 +11,6 @@ class UnmatchedError(ValueError):
     def __init__(self, message, status=404):
         super().__init__(message)
         self.status = status
-
-
-def activity_name(title):
-    value = unicodedata.normalize("NFKC", title).strip()
-    value = re.sub(r"^(?:新楓之谷|《\s*新楓之谷\s*》)\s*", "", value)
-    if value.startswith("《") and "》" in value:
-        value = value[1 : value.index("》")]
-    # Treat only MMDD as a date; preserve a leading year in activity names.
-    value = re.sub(
-        r"^(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])"
-        r"\s*(?:\([一二三四五六日天]\))?\s*",
-        "",
-        value,
-    )
-    while True:
-        shorter = re.sub(r"(?:活動|追加|說明|更正|異動|公告)\s*$", "", value)
-        if shorter == value:
-            break
-        value = shorter
-    return re.sub(r"\s+", "", value)
 
 
 def unmatched_view(connection):
@@ -99,7 +76,7 @@ def unmatched_view(connection):
 def related_entry(connection, nid):
     row = (
         connection.execute(
-            sa.select(m.notice_registry, m.source_snapshots.c.html)
+            sa.select(m.notice_registry, m.source_snapshots.c.html, m.notices.c.title)
             .join(m.notices, m.notices.c.id == m.notice_registry.c.notice_id)
             .outerjoin(
                 m.source_snapshots,
@@ -121,7 +98,9 @@ def rematch(connection, nid, now):
     if entry["html"] is None:
         raise UnmatchedError("尚無已保存原文，請先重試匯入公告。", 422)
     matches = related_matches(
-        bytes(entry["html"]).decode("utf-8"), current_activities(connection)
+        bytes(entry["html"]).decode("utf-8"),
+        current_activities(connection),
+        title=entry["title"],
     )
     result = {
         **entry["result"],

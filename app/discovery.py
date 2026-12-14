@@ -4,6 +4,7 @@ import hashlib
 import logging
 import re
 import traceback
+import unicodedata
 from datetime import date
 from urllib.parse import urlsplit
 
@@ -102,7 +103,27 @@ def prepare_notice(url, detail, checked_at, snapshot_name=None, *, rule_version=
     return rows, {"outcome": outcome, "activities": [], "matches": []}
 
 
-def related_matches(html, activities):
+def activity_name(title):
+    value = unicodedata.normalize("NFKC", title).strip()
+    value = re.sub(r"^(?:新楓之谷|《\s*新楓之谷\s*》)\s*", "", value)
+    if value.startswith("《") and "》" in value:
+        value = value[1 : value.index("》")]
+    # Treat only MMDD as a date; preserve a leading year in activity names.
+    value = re.sub(
+        r"^(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])"
+        r"\s*(?:\([一二三四五六日天]\))?\s*",
+        "",
+        value,
+    )
+    while True:
+        shorter = re.sub(r"(?:活動|追加|說明|更正|異動|公告)\s*$", "", value)
+        if shorter == value:
+            break
+        value = shorter
+    return re.sub(r"\s+", "", value)
+
+
+def related_matches(html, activities, *, title=None):
     blocks = [block for _, block in review_blocks(html)[1]]
 
     def clean(value):
@@ -141,6 +162,32 @@ def related_matches(html, activities):
                     "id": block["id"],
                     "text": value,
                     "activities": [{"id": a["id"], "title": a["title"]} for a in found],
+                }
+            )
+    if title is not None:
+
+        def normalized(value):
+            return re.sub(r"\s+", "", unicodedata.normalize("NFKC", value)).lower()
+
+        name = normalized(activity_name(title))
+        matched_ids = {a["id"] for match in matches for a in match["activities"]}
+        found = [
+            {"id": a["id"], "title": a["title"]}
+            for a in activities
+            if a["id"] not in matched_ids
+            and name
+            and any(
+                name == normalized(value)
+                for value in (a["title"], a["payload"].get("page_title"))
+                if value
+            )
+        ]
+        if found:
+            matches.append(
+                {
+                    "id": "title",
+                    "text": "\n".join(block["text"] for block in blocks),
+                    "activities": found,
                 }
             )
     return matches
@@ -303,7 +350,7 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
         prepared = prepare_notice(url, detail, checked_at, rule_version=rule_version)
     activities = current_activities(connection) if not error else None
     matches = (
-        related_matches(detail["html"], activities)
+        related_matches(detail["html"], activities, title=title)
         if not error and kind == "related"
         else None
     )
