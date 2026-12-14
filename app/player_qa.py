@@ -273,10 +273,13 @@ class MethodRetriever(BaseRetriever):
 
 
 class PlayerQA:
-    def __init__(self, engine, retriever, generator, now, *, on_step=None):
+    def __init__(
+        self, engine, retriever, generator, now, *, on_step=None, category_lists=False
+    ):
         self.engine, self.retriever = engine, retriever
         self.generator, self.now = generator, now
         self.on_step = on_step
+        self.category_lists = category_lists
 
     def answer(self, question, activity_id=None):
         retrieval = {}
@@ -301,13 +304,33 @@ class PlayerQA:
                     retrieval["activities"] = [row["activity_id"] for row in targets]
                 else:
                     contexts = evidence(connection, activity_id=activity_id)
+        category_pack = None
+        if (
+            self.category_lists
+            and activity_id is None
+            and getattr(self.retriever, "site_options", None) is not None
+        ):
+            from app.qa_category_contexts import category_contexts
+            from app.site_retrieval import category_question
+
+            with self.engine.connect() as connection:
+                terms = load_terms(connection)
+                if category_question(question, terms):
+                    category_pack = category_contexts(
+                        connection, question, contexts, terms, self.now
+                    )
+                    contexts = category_pack["contexts"]
         truncated = False
-        if getattr(self.retriever, "site_options", None) is not None:
+        if category_pack is not None:
+            truncated = category_pack["trace"]["context_truncated"]
+        elif getattr(self.retriever, "site_options", None) is not None:
             from app.site_retrieval import limit_contexts
 
             contexts, truncated = limit_contexts(contexts, question, self.now)
         saved_rows = None
-        if getattr(self.retriever, "site_options", None) is not None:
+        if category_pack is not None:
+            saved_rows = category_pack["table_rows"]
+        elif getattr(self.retriever, "site_options", None) is not None:
             from app.qa_answer_cards import official_table_rows
             from app.site_retrieval import category_question
 
@@ -328,8 +351,14 @@ class PlayerQA:
                         "block_id": block["id"],
                     }
                 )
+        prompt, prompt_version = PROMPT, "qa-v1"
+        if category_pack is not None:
+            from app.qa_category_contexts import PROMPT_SUFFIX
+
+            allowed = category_pack["allowed"]
+            prompt, prompt_version = PROMPT + PROMPT_SUFFIX, "qa-v2"
         messages = [
-            SystemMessage(PROMPT),
+            SystemMessage(prompt),
             HumanMessage(
                 json.dumps(
                     {
@@ -372,7 +401,7 @@ class PlayerQA:
             "incomplete": answer.incomplete or refused or bool(invalid),
             "refused": refused,
             "reason": answer.reason,
-            "metadata": {"prompt_version": "qa-v1"},
+            "metadata": {"prompt_version": prompt_version},
             "trace": {
                 **trace,
                 **retrieval,
@@ -380,12 +409,13 @@ class PlayerQA:
                 "invalid_block_ids": invalid,
                 "invalid_fact_count": invalid_fact_count,
                 "context_truncated": truncated,
+                **(category_pack["trace"] if category_pack is not None else {}),
                 "provided_methods": [
                     {"activity_id": c["activity_id"], "method_id": c["method_id"]}
                     for c in contexts
-                    if c["blocks"]
+                    if c["blocks"] or category_pack is not None
                 ],
                 "provided_block_ids": list(allowed),
-                "prompt_version": "qa-v1",
+                "prompt_version": prompt_version,
             },
         }

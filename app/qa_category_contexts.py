@@ -1,0 +1,197 @@
+"""Opt-in category evidence: complete reward lists before optional raw blocks."""
+
+import json
+
+import sqlalchemy as sa
+
+from app import models as m
+from app import site_retrieval
+from app.qa_answer_cards import official_table_rows
+
+PROMPT_SUFFIX = """
+「獎勵清單」（reward_list）與「表格列」（table_rows）是依規則從官方表格整理的資料，
+可以當作依據；引用時使用該項目附的 block_id。
+清單沒有寫的條件、期間，只能從原文區塊回答；原文沒有提供時標為資料不足。
+"""
+
+
+def human_json(contexts, question, now):
+    return json.dumps(
+        {"now": now.isoformat(), "question": question, "contexts": contexts},
+        ensure_ascii=False,
+    )
+
+
+def category_material(connection, question, contexts, terms):
+    """Read current rewards and linked tables without changing retrieval or data."""
+    keys = {(c["activity_id"], c["method_id"]) for c in contexts}
+    rewards = {}
+    if keys:
+        query = (
+            sa.select(m.rewards, m.activity_blocks.c.block_id.label("reward_block_id"))
+            .join(m.activities, m.rewards.c.activity_id == m.activities.c.id)
+            .join(
+                m.activity_versions,
+                sa.and_(
+                    m.rewards.c.activity_version_id == m.activity_versions.c.id,
+                    m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id,
+                    m.activities.c.source_fingerprint
+                    == m.activity_versions.c.source_fingerprint,
+                    m.activities.c.result_fingerprint
+                    == m.activity_versions.c.result_fingerprint,
+                ),
+            )
+            .outerjoin(
+                m.activity_blocks,
+                sa.and_(
+                    m.rewards.c.activity_id == m.activity_blocks.c.activity_id,
+                    m.rewards.c.activity_version_id
+                    == m.activity_blocks.c.activity_version_id,
+                    m.rewards.c.snapshot_id == m.activity_blocks.c.snapshot_id,
+                    m.rewards.c.source_id == m.activity_blocks.c.source_id,
+                ),
+            )
+            .where(sa.tuple_(m.rewards.c.activity_id, m.rewards.c.method_id).in_(keys))
+            .order_by(m.rewards.c.id)
+        )
+        for row in connection.execute(query).mappings():
+            rewards.setdefault((row["activity_id"], row["method_id"]), []).append(row)
+    table_ids = set(
+        connection.scalars(
+            sa.select(m.original_blocks.c.id).where(m.original_blocks.c.kind == "table")
+        )
+    )
+    material, unmapped = [], 0
+    for context in contexts:
+        aid, mid = context["activity_id"], context["method_id"]
+        current = rewards.get((aid, mid), [])
+        sources = {r["source_id"] for r in current}
+        items, rows, references = [], [], []
+        for reward in current:
+            if terms.classify(reward["name"], reward["category"])["not_item"]:
+                continue
+            if not terms.matches_category(reward["name"], question):
+                continue
+            block_id = reward["reward_block_id"]
+            if block_id is None:
+                unmapped += 1
+                continue
+            item = {
+                "name": reward["name"],
+                "quantity": reward["quantity"],
+                "condition": reward["condition"],
+                "group": reward["group_name"],
+                "block_id": block_id,
+            }
+            items.append(item)
+            references.append({"id": block_id, "source_id": reward["source_id"]})
+            rows.append(
+                {
+                    "kind": "reward",
+                    "activity_id": aid,
+                    "method_id": mid,
+                    "reward_id": reward["id"],
+                    **{k: v for k, v in item.items() if k != "group"},
+                }
+            )
+        fallback = {
+            **context,
+            "blocks": [
+                b
+                for b in context["blocks"]
+                if b["id"] in table_ids and b["source_id"] not in sources
+            ],
+        }
+        original = official_table_rows(connection, question, [fallback], terms)
+        rows.extend({"kind": "original", **row} for row in original)
+        material.append(
+            {
+                "context": {
+                    **context,
+                    "blocks": [],
+                    "reward_list": items,
+                    "table_rows": [
+                        {k: row[k] for k in ("block_id", "header", "text")}
+                        for row in original
+                    ],
+                },
+                "rows": rows,
+                "references": references,
+            }
+        )
+    return material, unmapped
+
+
+def assemble_contexts(contexts, material, question, now, *, unmapped_reward_count=0):
+    """Two passes over an unchanged method order, counting the exact human JSON."""
+
+    def fits(values):
+        return (
+            len(human_json(values, question, now))
+            <= site_retrieval.MAX_CONTEXT_JSON_CHARS
+        )
+
+    if not fits([]):
+        raise ValueError("Question exceeds the context JSON limit")
+    selected, rows, seen_rows = [], [], set()
+    methods_truncated = context_truncated = False
+    for entry in material:
+        candidate = {**entry["context"], "blocks": []}
+        if not fits([*selected, candidate]):
+            methods_truncated = True
+            break
+        selected.append(candidate)
+        for row in entry["rows"]:
+            key = (
+                (row["activity_id"], "reward", row["reward_id"])
+                if row["kind"] == "reward"
+                else (row["activity_id"], row["block_id"], row["row_index"])
+            )
+            if key not in seen_rows:
+                seen_rows.add(key)
+                rows.append(row)
+    seen_blocks = set()
+    for source, target in zip(contexts, selected, strict=False):
+        for block in source["blocks"]:
+            if block["id"] in seen_blocks:
+                continue
+            target["blocks"].append(block)
+            if not fits(selected):
+                target["blocks"].pop()
+                context_truncated = True
+                break
+            seen_blocks.add(block["id"])
+        if context_truncated:
+            break
+    allowed = {}
+    for source, target, entry in zip(contexts, selected, material, strict=False):
+        listed = {i["block_id"] for i in target["reward_list"] + target["table_rows"]}
+        mapped = {b["id"]: b for b in source["blocks"] + entry.get("references", [])}
+        for block in mapped.values():
+            if block["id"] in listed or block["id"] in seen_blocks:
+                allowed.setdefault(block["id"], []).append(
+                    {
+                        "activity_id": source["activity_id"],
+                        "method_id": source["method_id"],
+                        "source_id": block["source_id"],
+                        "block_id": block["id"],
+                    }
+                )
+    return {
+        "contexts": selected,
+        "allowed": allowed,
+        "table_rows": rows,
+        "trace": {
+            "methods_truncated": methods_truncated,
+            "context_truncated": context_truncated,
+            "unmapped_reward_count": unmapped_reward_count,
+            "reward_list_count": sum(len(c["reward_list"]) for c in selected),
+        },
+    }
+
+
+def category_contexts(connection, question, contexts, terms, now):
+    material, unmapped = category_material(connection, question, contexts, terms)
+    return assemble_contexts(
+        contexts, material, question, now, unmapped_reward_count=unmapped
+    )
