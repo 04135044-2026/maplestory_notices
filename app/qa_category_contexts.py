@@ -27,7 +27,13 @@ category_scope 指出問題用詞比細類窄時，只列名稱或原文能確�
 
 def category_scope(terms, question):
     from app.reward_classes import CLASSES, FINE_CLASSES
-    from app.search_terms import CATEGORY_SYNONYMS, normalize_name
+    from app.search_terms import (
+        CATEGORY_SYNONYMS,
+        FULL_FINE_SYNONYMS,
+        QUESTION_CATEGORY_SYNONYMS,
+        SCOPE_LABELS,
+        normalize_name,
+    )
 
     targets = terms.category_targets(question)
     if terms.category_labels(question) == ["外觀"]:
@@ -42,16 +48,36 @@ def category_scope(terms, question):
             )
     descriptions.extend(sorted(targets - {*CLASSES, *FINE_CLASSES}))
     needle = normalize_name(question)
-    for label in terms.category_labels(question):
-        fine = CATEGORY_SYNONYMS.get(label)
-        if fine in FINE_CLASSES:
-            if normalize_name(fine) in needle or any(
-                part != label and normalize_name(part) in needle
-                for part in fine.split("與")
+    if terms.classes is not None:
+        for original, display in SCOPE_LABELS.items():
+            needle = needle.replace(normalize_name(original), normalize_name(display))
+    labels = terms.category_labels(question)
+    full_fines = {
+        fine
+        for label in labels
+        if terms.classes is not None and label in FULL_FINE_SYNONYMS
+        for fine in terms.label_targets(label, question)
+    }
+    for label in labels:
+        if terms.classes is not None and label in FULL_FINE_SYNONYMS:
+            continue
+        if label not in CATEGORY_SYNONYMS and label not in QUESTION_CATEGORY_SYNONYMS:
+            continue
+        for fine in terms.label_targets(label, question):
+            if fine not in FINE_CLASSES:
+                continue
+            display = SCOPE_LABELS.get(label, label)
+            if (
+                fine in full_fines
+                or normalize_name(fine) in needle
+                or any(
+                    part != display and normalize_name(part) in needle
+                    for part in fine.split("與")
+                )
             ):
                 continue
             descriptions.append(
-                f"{label}（清單為整個{fine}細類，需再依名稱或原文確認是{label}）"
+                f"{display}（清單為整個{fine}細類，需再依名稱或原文確認是{display}）"
             )
     return "已依問題類別篩選：" + "；".join(descriptions)
 

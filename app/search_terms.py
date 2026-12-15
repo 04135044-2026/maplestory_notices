@@ -28,6 +28,43 @@ CATEGORY_SYNONYMS = {
     "聊天戒指": "名牌與聊天戒指",
     "角色選擇畫面": "背景與主題",
 }
+# Question-only vocabulary. Never use this mapping to classify reward names.
+QUESTION_CATEGORY_SYNONYMS = {
+    **dict.fromkeys(
+        (
+            "衣服",
+            "時裝",
+            "套服",
+            "套裝",
+            "披風",
+            "手套",
+            "鞋子",
+            "耳環",
+            "眼飾",
+            "臉飾",
+            "上衣",
+            "褲子",
+        ),
+        ("點裝",),
+    ),
+    "武器": ("點裝", "裝備與飾品"),
+    "輔助武器": ("點裝", "裝備與飾品"),
+    "座椅": ("椅子",),
+    "傢俱": ("家具",),
+    "坐騎": ("騎寵",),
+    "稱號": ("稱號與勳章",),
+    "勛章": ("稱號與勳章",),
+    "字型": ("傷害字型",),
+    "名片戒指": ("名牌與聊天戒指",),
+    "對話框": ("名牌與聊天戒指",),
+    "ㄐㄐ人": ("機器人",),
+    "登入畫面": ("背景與主題",),
+    **dict.fromkeys(("膚色", "美髮", "整形"), ("其他外觀",)),
+}
+FULL_FINE_SYNONYMS = frozenset(
+    ("服裝", "衣服", "時裝", "座椅", "傢俱", "坐騎", "字型", "ㄐㄐ人", "名片戒指")
+)
+SCOPE_LABELS = {"勛章": "勳章"}
 
 
 def normalize_search(value):
@@ -96,6 +133,8 @@ class SearchTerms:
 
         labels = self.category_labels(question)
         keywords = {*FINE_CLASSES, *REWARD_TYPES, *APPEARANCE.pattern.split("|")}
+        if self.classes is not None:
+            keywords.update(QUESTION_CATEGORY_SYNONYMS)
         resolved = self.classify(name)
         if (
             resolved["fine"] is not None
@@ -117,9 +156,19 @@ class SearchTerms:
 
     def category_targets(self, question):
         labels = self.category_labels(question)
-        targets = {CATEGORY_SYNONYMS.get(label, label) for label in labels}
+        targets = {
+            fine for label in labels for fine in self.label_targets(label, question)
+        }
         targets.update(r["category"] for r in self.categories if r["term"] in labels)
         return targets
+
+    def label_targets(self, label, question):
+        if self.classes is not None and label in QUESTION_CATEGORY_SYNONYMS:
+            targets = QUESTION_CATEGORY_SYNONYMS[label]
+            if label in ("武器", "輔助武器") and "點裝" in normalize_name(question):
+                return ("點裝",)
+            return targets
+        return (CATEGORY_SYNONYMS.get(label, label),)
 
     def matched_aliases(self, question):
         needle = normalize_name(question)
@@ -146,9 +195,18 @@ class SearchTerms:
                     *APPEARANCE.pattern.split("|"),
                     *REWARD_TYPES[:-1],
                     *(FINE_CLASSES if self.classes is not None else ()),
+                    *(QUESTION_CATEGORY_SYNONYMS if self.classes is not None else ()),
                     *(r["term"] for r in self.categories),
                 )
                 if normalize_name(term) in needle
+                and not (
+                    self.classes is not None
+                    and term in QUESTION_CATEGORY_SYNONYMS
+                    and any(
+                        normalize_name(fine) in needle
+                        for fine in QUESTION_CATEGORY_SYNONYMS[term]
+                    )
+                )
             )
         )
 
@@ -170,6 +228,13 @@ class SearchTerms:
             dict.fromkeys(
                 [
                     *labels,
+                    *(
+                        fine
+                        for label in labels
+                        if self.classes is not None
+                        and label in QUESTION_CATEGORY_SYNONYMS
+                        for fine in self.label_targets(label, question)
+                    ),
                     *(r["term"] for r in self.categories if r["category"] in labels),
                 ]
             )
@@ -185,6 +250,8 @@ def reward_matches(reward, query, *, terms=None):
             return False
         if needle == "點裝":
             return resolved["fine"] == "點裝"
+        if needle in QUESTION_CATEGORY_SYNONYMS:
+            return resolved["fine"] in terms.label_targets(needle, query)
         if needle and needle in {
             normalize_name(resolved["fine"] or ""),
             normalize_name(resolved["big"]),

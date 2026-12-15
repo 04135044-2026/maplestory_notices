@@ -15,6 +15,7 @@ from test_summary_apply import summary_db as summary_db
 from app import models as m
 from app import site_retrieval as site
 from app.qa_store import used_today
+from app.search_terms import SearchTerms
 
 NOW = datetime(2026, 12, 6, tzinfo=UTC)
 
@@ -215,7 +216,10 @@ def test_keyword_names_alias_category_single_character_and_constant_queries(web)
         r["method_id"] for r in site.keyword_methods(conn, "紀念椅子怎麼拿？", methods)
     }
     assert mid in {
-        r["method_id"] for r in site.keyword_methods(conn, "套服哪裡拿？", methods)
+        # Issue 56 gives 套服 a fine-category meaning on the loaded path;
+        # keep this historical alias assertion on the unloaded path.
+        r["method_id"]
+        for r in site.keyword_methods(conn, "套服哪裡拿？", methods, SearchTerms())
     }
     assert not site.keyword_methods(conn, "椅", methods)
     other = next(mid for mid in methods if mid != reward["method_id"])

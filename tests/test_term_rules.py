@@ -9,7 +9,12 @@ from test_summary_apply import summary_db as summary_db
 from app import models as m
 from app.periods import FIXED_NOW
 from app.search import search_catalog
-from app.search_terms import contains_terms, normalize_name, normalize_search
+from app.search_terms import (
+    SearchTerms,
+    contains_terms,
+    normalize_name,
+    normalize_search,
+)
 from app.term_defaults import BUILTIN_TERMS
 
 # Historical oracle only; production matching must never execute these patterns.
@@ -97,7 +102,14 @@ def test_all_fourteen_builtin_terms_against_fixed_names_in_maple_test(summary_db
         old = {name for name in NAMES if re.search(pattern, normalize_search(name))}
         new = {
             r["reward"]["name"]
-            for r in search_catalog(conn, term, now=FIXED_NOW)
+            # Issue 56 makes 套服 a fine-category query when classes are loaded.
+            # This historical alias oracle exercises the unloaded path for it.
+            for r in search_catalog(
+                conn,
+                term,
+                now=FIXED_NOW,
+                terms=SearchTerms() if term == "套服" else None,
+            )
             if r["reward"]
         }
         assert new == old | expected_additions.get(term, set()), term

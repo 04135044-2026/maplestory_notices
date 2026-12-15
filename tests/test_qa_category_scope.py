@@ -82,7 +82,6 @@ def test_scope_descriptions_follow_taxonomy_constants():
             (f"有哪些{label}可以拿", label, fine)
             for label, fine in (
                 ("帽子", "點裝"),
-                ("服裝", "點裝"),
                 ("皮膚", "其他外觀"),
                 ("髮型", "其他外觀"),
                 ("臉型", "其他外觀"),
