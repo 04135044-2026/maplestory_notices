@@ -263,10 +263,14 @@ def test_raw_appearance_fallback_matches_the_whole_category(web, word):
         .where(m.original_blocks.c.id == web.block)
         .values(text="任務獎勵：" + word)
     )
-    for question in ["外觀可以拿什麼？", "點裝可以拿什麼？"]:
+    for question in ["外觀可以拿什麼？", "外觀點裝可以拿什麼？"]:
         assert web.context["method_id"] in {
             r["method_id"] for r in site.keyword_methods(web.conn, question, methods)
         }
+    assert web.context["method_id"] not in {
+        r["method_id"]
+        for r in site.keyword_methods(web.conn, "點裝可以拿什麼？", methods)
+    }
 
 
 @pytest.mark.parametrize("name", ["一般槍交換券", "普通交換券"])

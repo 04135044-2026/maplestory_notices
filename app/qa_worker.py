@@ -220,6 +220,11 @@ class QAWorker:
                             answer={
                                 "facts": result["facts"],
                                 **(
+                                    {"table_category": result["table_category"]}
+                                    if "table_category" in result
+                                    else {}
+                                ),
+                                **(
                                     {"table_rows": result["table_rows"]}
                                     if "table_rows" in result
                                     else {}

@@ -83,6 +83,9 @@ class SearchTerms:
         from app.reward_classes import FINE_CLASSES
 
         labels = self.category_labels(question)
+        if self.classes is not None and labels == ["點裝"]:
+            resolved = self.classify(name)
+            return resolved["fine"] == "點裝" and not resolved["not_item"]
         keywords = {*FINE_CLASSES, *REWARD_TYPES, *APPEARANCE.pattern.split("|")}
         resolved = self.classify(name)
         if (
@@ -98,6 +101,13 @@ class SearchTerms:
             return contains_terms(name, self.category_words(question))
         if labels == ["外觀"]:
             return resolved["big"] == REWARD_TYPES[0]
+        targets = self.category_targets(question)
+        if not targets.intersection({*FINE_CLASSES, *REWARD_TYPES}):
+            return contains_terms(name, self.category_words(question))
+        return resolved["fine"] in targets or resolved["big"] in targets
+
+    def category_targets(self, question):
+        labels = self.category_labels(question)
         synonyms = {
             "服裝": "點裝",
             "帽子": "點裝",
@@ -112,9 +122,7 @@ class SearchTerms:
         }
         targets = {synonyms.get(label, label) for label in labels}
         targets.update(r["category"] for r in self.categories if r["term"] in labels)
-        if not targets.intersection({*FINE_CLASSES, *REWARD_TYPES}):
-            return contains_terms(name, self.category_words(question))
-        return resolved["fine"] in targets or resolved["big"] in targets
+        return targets
 
     def matched_aliases(self, question):
         needle = normalize_name(question)
@@ -132,8 +140,10 @@ class SearchTerms:
         from app.reward_classes import FINE_CLASSES
 
         needle = normalize_name(question)
-        if "外觀" in needle or "點裝" in needle:
+        if "外觀" in needle or self.classes is None and "點裝" in needle:
             return ["外觀"]
+        if "點裝" in needle:
+            return ["點裝"]
         return list(
             dict.fromkeys(
                 term
@@ -178,6 +188,8 @@ def reward_matches(reward, query, *, terms=None):
         resolved = terms.classify(reward.get("name") or "", reward.get("category"))
         if resolved["not_item"]:
             return False
+        if terms.category_labels(query) == ["點裝"]:
+            return resolved["fine"] == "點裝"
         if needle and needle in {
             normalize_name(resolved["fine"] or ""),
             normalize_name(resolved["big"]),

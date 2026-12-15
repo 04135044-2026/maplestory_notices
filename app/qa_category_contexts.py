@@ -16,10 +16,42 @@ reward_list 的 items 每一列依序為名稱、數量、條件；尾端空值�
 清單沒有寫的條件、期間，只能從原文區塊回答；原文沒有提供時標為資料不足。
 """
 
+PARTIAL_ANSWER_SUFFIX = """
+reward_list 與 table_rows 已由網站依 category_scope 篩選，可以直接視為問題所問的類別，
+不需要原文另外寫出類別名稱；未拆解的表格列仍須依原文確認項目。
+問題附帶的條件（例如是否免費、某段期間）原文沒有寫明時，仍列出能確認的項目，
+在說明中寫出哪個條件無法確認，並標為資料不足；只有完全沒有符合類別的項目時才拒答。
+"""
 
-def human_json(contexts, question, now):
+
+def category_scope(terms, question):
+    from app.reward_classes import CLASSES, FINE_CLASSES
+
+    targets = terms.category_targets(question)
+    if terms.category_labels(question) == ["外觀"]:
+        targets = {"外觀與收藏"}
+    descriptions = []
+    for big, fine_classes in CLASSES.items():
+        if big in targets:
+            descriptions.append(f"{big}（大類：{'、'.join(fine_classes)}）")
+        else:
+            descriptions.extend(
+                f"{fine}（細類）" for fine in fine_classes if fine in targets
+            )
+    descriptions.extend(sorted(targets - {*CLASSES, *FINE_CLASSES}))
+    return "已依問題類別篩選：" + "；".join(descriptions)
+
+
+def human_json(contexts, question, now, *, category_scope=None):
     return json.dumps(
-        {"now": now.isoformat(), "question": question, "contexts": contexts},
+        {
+            "now": now.isoformat(),
+            "question": question,
+            "contexts": contexts,
+            **(
+                {"category_scope": category_scope} if category_scope is not None else {}
+            ),
+        },
         ensure_ascii=False,
     )
 
@@ -142,12 +174,14 @@ def category_material(connection, question, contexts, terms):
     return material, unmapped
 
 
-def assemble_contexts(contexts, material, question, now, *, unmapped_reward_count=0):
+def assemble_contexts(
+    contexts, material, question, now, *, unmapped_reward_count=0, category_scope=None
+):
     """Two passes over an unchanged method order, counting the exact human JSON."""
 
     def fits(values):
         return (
-            len(human_json(values, question, now))
+            len(human_json(values, question, now, category_scope=category_scope))
             <= site_retrieval.MAX_CONTEXT_JSON_CHARS
         )
 
@@ -212,8 +246,17 @@ def assemble_contexts(contexts, material, question, now, *, unmapped_reward_coun
     }
 
 
-def category_contexts(connection, question, contexts, terms, now):
+def category_contexts(connection, question, contexts, terms, now, *, qa_v3=False):
     material, unmapped = category_material(connection, question, contexts, terms)
-    return assemble_contexts(
-        contexts, material, question, now, unmapped_reward_count=unmapped
+    scope = category_scope(terms, question) if qa_v3 else None
+    result = assemble_contexts(
+        contexts,
+        material,
+        question,
+        now,
+        unmapped_reward_count=unmapped,
+        category_scope=scope,
     )
+    if scope is not None:
+        result["category_scope"] = scope
+    return result

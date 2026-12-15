@@ -173,9 +173,12 @@ def test_appearance_alias_and_type_filters_are_disjoint(imported):
     assert all(groups)
     assert sum(map(len, groups)) == len(set.union(*groups))
     appearance = groups[0]
-    for query in ("點裝", "外觀"):
+    for query in ("外觀",):
         found = search_catalog(connection, query, **options)
         assert {tuple(identity(r)) for r in found if r["reward"]} == appearance
+    # The frozen Node comparison deliberately runs without loaded classes.
+    legacy = search_catalog(connection, "點裝", terms=SearchTerms(), **options)
+    assert {tuple(identity(r)) for r in legacy if r["reward"]} == appearance
 
 
 @pytest.mark.database

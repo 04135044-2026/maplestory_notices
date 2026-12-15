@@ -318,18 +318,23 @@ def test_opt_in_does_not_change_ineligible_human_json_or_qa_v1(
 
     monkeypatch.setattr(qa_answer_cards, "official_table_rows", lambda *a: [])
     outputs, sent = [], []
-    for enabled in (False, True):
+    for enabled, qa_v3 in ((False, False), (True, False), (True, True)):
         model = FakeChat(outputs=[answer(["b0"])], calls=[])
         outputs.append(
             player_qa.PlayerQA(
-                engine, retriever, generator(model), NOW, category_lists=enabled
+                engine,
+                retriever,
+                generator(model),
+                NOW,
+                category_lists=enabled,
+                qa_v3=qa_v3,
             ).answer(question, activity_id)
         )
         sent.append([m.content for m in model.calls[0][0]])
     for output in outputs:
         output["trace"].pop("generation_attempts")
-    assert outputs[0] == outputs[1]
-    assert sent[0] == sent[1]
+    assert outputs[0] == outputs[1] == outputs[2]
+    assert sent[0] == sent[1] == sent[2]
     assert sent[0][0] == player_qa.PROMPT
     assert sent[0][1] == human_json(values, question, NOW)
     assert outputs[1]["metadata"]["prompt_version"] == "qa-v1"

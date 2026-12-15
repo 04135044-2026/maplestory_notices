@@ -221,8 +221,19 @@ def answer_view(connection, row):
                 }
             )
         facts.append({**fact, "sources": sources})
-    terms = load_terms(connection)
-    is_category = category_question(row["question"], terms)
+    # New answers carry the label used at generation time. Old answers retain
+    # their original broad appearance label, even after terminology changes.
+    if "table_category" in answer:
+        table_category = answer["table_category"]
+        is_category = bool(table_category)
+    else:
+        terms = load_terms(connection)
+        is_category = category_question(row["question"], terms)
+        table_category = (
+            "外觀"
+            if any(t in normalize_search(row["question"]) for t in ("外觀", "點裝"))
+            else "、".join(terms.category_labels(row["question"]))
+        )
     return {
         "facts": facts,
         "invalid_fact_count": answer.get("invalid_fact_count", 0),
@@ -234,7 +245,5 @@ def answer_view(connection, row):
         ),
         "table_reward_mode": "methods_truncated" in answer,
         "table_rows_available": is_category and "table_rows" in answer,
-        "table_category": "外觀"
-        if any(term in normalize_search(row["question"]) for term in ("外觀", "點裝"))
-        else "、".join(terms.category_labels(row["question"])),
+        "table_category": table_category,
     }

@@ -274,12 +274,21 @@ class MethodRetriever(BaseRetriever):
 
 class PlayerQA:
     def __init__(
-        self, engine, retriever, generator, now, *, on_step=None, category_lists=False
+        self,
+        engine,
+        retriever,
+        generator,
+        now,
+        *,
+        on_step=None,
+        category_lists=False,
+        qa_v3=False,
     ):
         self.engine, self.retriever = engine, retriever
         self.generator, self.now = generator, now
         self.on_step = on_step
         self.category_lists = category_lists
+        self.qa_v3 = qa_v3
 
     def answer(self, question, activity_id=None):
         retrieval = {}
@@ -316,8 +325,12 @@ class PlayerQA:
             with self.engine.connect() as connection:
                 terms = load_terms(connection)
                 if category_question(question, terms):
+                    options = {"qa_v3": True} if self.qa_v3 else {}
                     category_pack = category_contexts(
-                        connection, question, contexts, terms, self.now
+                        connection, question, contexts, terms, self.now, **options
+                    )
+                    category_pack["table_category"] = "、".join(
+                        terms.category_labels(question)
                     )
                     contexts = category_pack["contexts"]
         truncated = False
@@ -357,6 +370,11 @@ class PlayerQA:
 
             allowed = category_pack["allowed"]
             prompt, prompt_version = PROMPT + PROMPT_SUFFIX, "qa-v2"
+            if self.qa_v3:
+                from app.qa_category_contexts import PARTIAL_ANSWER_SUFFIX
+
+                prompt += PARTIAL_ANSWER_SUFFIX
+                prompt_version = "qa-v3"
         messages = [
             SystemMessage(prompt),
             HumanMessage(
@@ -365,6 +383,11 @@ class PlayerQA:
                         "now": self.now.isoformat(),
                         "question": question,
                         "contexts": contexts,
+                        **(
+                            {"category_scope": category_pack["category_scope"]}
+                            if category_pack is not None and self.qa_v3
+                            else {}
+                        ),
                     },
                     ensure_ascii=False,
                 )
@@ -397,6 +420,11 @@ class PlayerQA:
         return {
             "facts": [] if refused else facts,
             **({"table_rows": saved_rows} if saved_rows is not None else {}),
+            **(
+                {"table_category": category_pack["table_category"]}
+                if category_pack is not None
+                else {}
+            ),
             "citations": [c for c in citations if c["block_id"] in provided],
             "incomplete": answer.incomplete or refused or bool(invalid),
             "refused": refused,
