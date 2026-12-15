@@ -14,7 +14,8 @@ from test_summary_apply import summary_db as summary_db
 
 from app import models as m
 from app import qa_answer_cards as cards
-from app.qa_category_contexts import PROMPT_SUFFIX
+from app.player_qa import PROMPT
+from app.qa_category_contexts import PARTIAL_ANSWER_SUFFIX, PROMPT_SUFFIX
 from app.qa_evidence import evidence
 from app.qa_store import answer_view
 from app.search import search_catalog
@@ -185,12 +186,19 @@ def test_worker_saves_rows_without_changing_model_input_or_resnapshot_on_get(
     activities = {r["activity_id"] for r in rows}
     assert len(rows) == 2 * len(activities) and activities
     payload = json.loads(web.model.calls[0][0][1].content)
-    assert set(payload) == {"now", "question", "contexts"}
+    expected_keys = {"now", "question", "contexts"}
+    if not scoped:
+        expected_keys.add("category_scope")
+        assert "外觀與收藏" in payload["category_scope"]
+    assert set(payload) == expected_keys
     provided_ids = {block["id"] for c in payload["contexts"] for block in c["blocks"]}
     assert all(r["block_id"] in provided_ids for r in rows)
     assert any("table_rows" in c for c in payload["contexts"]) is (not scoped)
     assert ("methods_truncated" in saved["answer"]) is (not scoped)
-    assert web.model.calls[0][0][0].content.endswith(PROMPT_SUFFIX) is (not scoped)
+    expected_prompt = (
+        PROMPT if scoped else PROMPT + PROMPT_SUFFIX + PARTIAL_ANSWER_SUFFIX
+    )
+    assert web.model.calls[0][0][0].content == expected_prompt
     web.conn.execute(
         m.original_blocks.update()
         .where(m.original_blocks.c.id == web.block)

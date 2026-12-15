@@ -271,6 +271,10 @@ def test_worker_saves_category_and_get_never_reclassifies_snapshot(web, monkeypa
         .one()
     )
     assert saved["status"] == "done", saved["error_message"]
+    assert web.model.calls[0][0][0].content == (
+        player_qa.PROMPT + lists.PROMPT_SUFFIX + lists.PARTIAL_ANSWER_SUFFIX
+    )
+    assert "點裝" in json.loads(web.model.calls[0][0][1].content)["category_scope"]
     assert saved["answer"]["table_category"] == "點裝"
 
     def unexpected(*args):

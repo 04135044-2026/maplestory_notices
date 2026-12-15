@@ -194,6 +194,7 @@ class QAWorker:
                         row["now"],
                         on_step=report_step,
                         category_lists=True,
+                        qa_v3=True,
                     )
                 result = protect_payload(
                     service.answer(row["question"], row["activity_id"]), source

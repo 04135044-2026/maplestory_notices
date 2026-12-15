@@ -2,8 +2,33 @@
 
 from copy import deepcopy
 
+import pytest
+
 from app.reward_class_cli import write
 from maintenance import qa_category_scope_compare as compare
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_offline_fingerprint_allows_only_worker_rollout(tmp_path, monkeypatch, newline):
+    monkeypatch.setattr(compare, "ROOT", tmp_path)
+    worker = tmp_path / "app/qa_worker.py"
+    worker.parent.mkdir()
+    original = f"                        category_lists=True,{newline}".encode()
+    worker.write_bytes(original)
+    implementation = {"app/qa_worker.py": compare.sha(worker)}
+    compare.validate_offline_implementation(implementation)
+    rollout = original + f"                        qa_v3=True,{newline}".encode()
+    worker.write_bytes(rollout)
+    compare.validate_offline_implementation(implementation)
+    worker.write_bytes(rollout + b"# unrelated change\n")
+    with pytest.raises(ValueError, match="Offline implementation changed"):
+        compare.validate_offline_implementation(implementation)
+    other = tmp_path / "app/player_qa.py"
+    other.write_bytes(original)
+    implementation = {"app/player_qa.py": compare.sha(other)}
+    other.write_bytes(rollout)
+    with pytest.raises(ValueError, match="Offline implementation changed"):
+        compare.validate_offline_implementation(implementation)
 
 
 def result(identity, mode, **metrics):

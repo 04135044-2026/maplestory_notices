@@ -1,6 +1,7 @@
 """Issue 55 paid comparison with frozen inputs and resumable service recovery."""
 
 import argparse
+import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
@@ -21,15 +22,36 @@ from maintenance.qa_category_measure import read
 from maintenance.qa_category_scope_measure import frozen_questions, require_replica
 
 
+def validate_offline_implementation(implementation):
+    """Allow only the website rollout flag to differ from frozen offline code."""
+    for name, expected in implementation.items():
+        path = ROOT / name
+        if sha(path) == expected:
+            continue
+        if path == ROOT / "app/qa_worker.py":
+            source = path.read_bytes()
+            flags = (
+                b"                        qa_v3=True,\n",
+                b"                        qa_v3=True,\r\n",
+            )
+            for flag in flags:
+                if source.count(flag) == 1:
+                    legacy = source.replace(flag, b"", 1)
+                    if hashlib.sha256(legacy).hexdigest() == expected:
+                        break
+            else:
+                raise ValueError(f"Offline implementation changed: {name}")
+            continue
+        raise ValueError(f"Offline implementation changed: {name}")
+
+
 def prepare(baseline, offline, previous, output, questions=None):
     if (output / "preflight.json").exists():
         raise ValueError("Already prepared; use run to resume")
     summary = read(offline / "summary.json")
     if not summary["passed"] or len(summary["cases"]) != 30:
         raise ValueError("Offline measurement has not passed all 30 cases")
-    for name, expected in summary["implementation"].items():
-        if sha(ROOT / name) != expected:
-            raise ValueError(f"Offline implementation changed: {name}")
+    validate_offline_implementation(summary["implementation"])
     state = read(baseline / "state.json")
     if state != summary["state"]:
         raise ValueError("Offline state differs from issue 50")
