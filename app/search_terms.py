@@ -204,7 +204,14 @@ class SearchTerms:
                     and term in QUESTION_CATEGORY_SYNONYMS
                     and any(
                         normalize_name(fine) in needle
-                        for fine in QUESTION_CATEGORY_SYNONYMS[term]
+                        for fine in (
+                            *QUESTION_CATEGORY_SYNONYMS[term],
+                            *(
+                                longer
+                                for longer in QUESTION_CATEGORY_SYNONYMS
+                                if term != longer and term in longer
+                            ),
+                        )
                     )
                 )
             )
@@ -223,6 +230,26 @@ class SearchTerms:
                     for r in self.categories
                     if self.classes is None or r["category"] in CLASSES[REWARD_TYPES[0]]
                 ),
+            ]
+        if self.classes is not None:
+            existing = [
+                label for label in labels if label not in QUESTION_CATEGORY_SYNONYMS
+            ]
+            covered = {
+                fine
+                for label in existing
+                for fine in self.label_targets(label, question)
+            }
+            covered.update(
+                row["category"] for row in self.categories if row["term"] in existing
+            )
+            # Keep legacy literal table matching when its scope already covers
+            # a new synonym. Labels and classified reward targets still include it.
+            labels = [
+                label
+                for label in labels
+                if label not in QUESTION_CATEGORY_SYNONYMS
+                or not set(self.label_targets(label, question)) <= covered
             ]
         return list(
             dict.fromkeys(
@@ -250,8 +277,10 @@ def reward_matches(reward, query, *, terms=None):
             return False
         if needle == "點裝":
             return resolved["fine"] == "點裝"
-        if needle in QUESTION_CATEGORY_SYNONYMS:
-            return resolved["fine"] in terms.label_targets(needle, query)
+        if needle in QUESTION_CATEGORY_SYNONYMS and resolved[
+            "fine"
+        ] in terms.label_targets(needle, query):
+            return True
         if needle and needle in {
             normalize_name(resolved["fine"] or ""),
             normalize_name(resolved["big"]),

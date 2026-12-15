@@ -54,6 +54,48 @@ def classified():
     return SearchTerms(classes=BASELINE["classes"], categories=BASELINE["categories"])
 
 
+@pytest.mark.parametrize(
+    "word,name",
+    [
+        ("套裝", "神祕冥界防具套裝箱"),
+        ("披風", "披風"),
+        ("手套", "手套"),
+        ("鞋子", "永恆鞋子"),
+    ],
+)
+def test_home_synonym_keeps_literal_equipment_matches(word, name):
+    terms = classified()
+    terms.classes = {**terms.classes, normalize_name(name): {"fine": "裝備與飾品"}}
+    assert terms.classify(name)["fine"] == "裝備與飾品"
+    assert reward_matches({"name": name}, word, terms=terms)
+
+
+def test_support_weapon_uses_only_longest_synonym_and_scope():
+    terms = classified()
+    question = "有哪些輔助武器可以拿"
+    assert terms.category_labels(question) == ["輔助武器"]
+    assert terms.category_targets(question) == {"點裝", "裝備與飾品"}
+    scope = category_scope(terms, question)
+    assert scope.count("需再依名稱或原文確認是輔助武器") == 2
+    assert "確認是武器" not in scope
+
+
+@pytest.mark.parametrize(
+    "word,existing,name",
+    [("稱號", "勳章", "神之冒險家稱號交換券"), ("披風", "服裝", "未分類披風")],
+)
+def test_existing_scope_does_not_expand_unclassified_table_matches(
+    word, existing, name
+):
+    terms = classified()
+    assert terms.classify(name)["fine"] is None
+    assert terms.matches_category(name, word)
+    question = f"{word}或{existing}"
+    assert word in terms.category_labels(question)
+    assert terms.category_words(question) == terms.category_words(existing)
+    assert not terms.matches_category(name, question)
+
+
 def result(terms, question):
     return {
         "labels": terms.category_labels(question),
