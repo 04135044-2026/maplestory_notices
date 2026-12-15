@@ -311,6 +311,8 @@ Get-ScheduledTask -TaskName $siteTaskName | Get-ScheduledTaskInfo
 
 **往後工單套用新版本，一律使用 `scripts/site-task.ps1 -Action Restart`（排程停止再啟動），不再為每張工單另寫臨時啟動腳本或另開手動網站程序。** Restart 只對排程啟動的網站有效，無法重啟原本手動啟動的程序。移除排程不會停止正在執行的網站；若也要停止，請在 Remove 前先停止工作。
 
+工單 56 已於 2026-12-15 經正式審查及維護者核准，以固定排程重啟套用 `ebe6f85`。首頁、提問紀錄及健康檢查均回傳 200；搜尋「上衣／時裝」各 129 筆、「武器／輔助武器」各 224 筆、「ㄐㄐ人」20 筆。正式庫 42 表中 41 表筆數與雜湊不變，僅既有公告通知背景服務的 `notice_alert_state` 狀態表有變化；沒有遷移或生成模型呼叫。武器回答未必標出每項細類的已知限制留待工單 57；部署證據在本機 `.scratch/python-rewrite/56-restart/`。
+
 暫停維護時，請先 `Disable-ScheduledTask -TaskName $siteTaskName`，再 `Stop-ScheduledTask -TaskName $siteTaskName`，避免定時觸發在 5 分鐘內重新啟動。恢復時先 `Enable-ScheduledTask -TaskName $siteTaskName`，再使用 Restart。若要一併移除，可在停用及停止後執行 Remove。實際意外結束恢復與維護者重開機登入驗收均已通過；後續套用沿用本節的固定排程指令。
 
 開發資料庫遷移只接受 `maple_py`，不會在網站啟動時自動執行：
