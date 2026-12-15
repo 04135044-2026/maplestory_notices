@@ -19,6 +19,7 @@ reward_list 的 items 每一列依序為名稱、數量、條件；尾端空值�
 PARTIAL_ANSWER_SUFFIX = """
 reward_list 與 table_rows 已由網站依 category_scope 篩選，可以直接視為問題所問的類別，
 不需要原文另外寫出類別名稱；未拆解的表格列仍須依原文確認項目。
+category_scope 指出問題用詞比細類窄時，只列名稱或原文能確認屬於該用詞的項目。
 問題附帶的條件（例如是否免費、某段期間）原文沒有寫明時，仍列出能確認的項目，
 在說明中寫出哪個條件無法確認，並標為資料不足；只有完全沒有符合類別的項目時才拒答。
 """
@@ -26,6 +27,7 @@ reward_list 與 table_rows 已由網站依 category_scope 篩選，可以直接�
 
 def category_scope(terms, question):
     from app.reward_classes import CLASSES, FINE_CLASSES
+    from app.search_terms import CATEGORY_SYNONYMS
 
     targets = terms.category_targets(question)
     if terms.category_labels(question) == ["外觀"]:
@@ -39,6 +41,12 @@ def category_scope(terms, question):
                 f"{fine}（細類）" for fine in fine_classes if fine in targets
             )
     descriptions.extend(sorted(targets - {*CLASSES, *FINE_CLASSES}))
+    for label in terms.category_labels(question):
+        fine = CATEGORY_SYNONYMS.get(label)
+        if fine in FINE_CLASSES:
+            descriptions.append(
+                f"{label}（清單為整個{fine}細類，需再依名稱或原文確認是{label}）"
+            )
     return "已依問題類別篩選：" + "；".join(descriptions)
 
 

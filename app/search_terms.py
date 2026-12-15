@@ -16,6 +16,18 @@ SEARCH_REPLACEMENTS = (("露西妲", "露希妲"), ("祕", "秘"))
 APPEARANCE = re.compile(
     "椅子|外觀|點裝|服裝|家具|帽子|勳章|背景|皮膚|髮型|臉型|海報|旗幟|名牌|聊天戒指|機器人|特效|角色選擇畫面"
 )
+CATEGORY_SYNONYMS = {
+    "服裝": "點裝",
+    "帽子": "點裝",
+    "勳章": "稱號與勳章",
+    "背景": "背景與主題",
+    "皮膚": "其他外觀",
+    "髮型": "其他外觀",
+    "臉型": "其他外觀",
+    "名牌": "名牌與聊天戒指",
+    "聊天戒指": "名牌與聊天戒指",
+    "角色選擇畫面": "背景與主題",
+}
 
 
 def normalize_search(value):
@@ -83,9 +95,6 @@ class SearchTerms:
         from app.reward_classes import FINE_CLASSES
 
         labels = self.category_labels(question)
-        if self.classes is not None and labels == ["點裝"]:
-            resolved = self.classify(name)
-            return resolved["fine"] == "點裝" and not resolved["not_item"]
         keywords = {*FINE_CLASSES, *REWARD_TYPES, *APPEARANCE.pattern.split("|")}
         resolved = self.classify(name)
         if (
@@ -108,19 +117,7 @@ class SearchTerms:
 
     def category_targets(self, question):
         labels = self.category_labels(question)
-        synonyms = {
-            "服裝": "點裝",
-            "帽子": "點裝",
-            "勳章": "稱號與勳章",
-            "背景": "背景與主題",
-            "皮膚": "其他外觀",
-            "髮型": "其他外觀",
-            "臉型": "其他外觀",
-            "名牌": "名牌與聊天戒指",
-            "聊天戒指": "名牌與聊天戒指",
-            "角色選擇畫面": "背景與主題",
-        }
-        targets = {synonyms.get(label, label) for label in labels}
+        targets = {CATEGORY_SYNONYMS.get(label, label) for label in labels}
         targets.update(r["category"] for r in self.categories if r["term"] in labels)
         return targets
 
@@ -142,8 +139,6 @@ class SearchTerms:
         needle = normalize_name(question)
         if "外觀" in needle or self.classes is None and "點裝" in needle:
             return ["外觀"]
-        if "點裝" in needle:
-            return ["點裝"]
         return list(
             dict.fromkeys(
                 term
@@ -188,7 +183,7 @@ def reward_matches(reward, query, *, terms=None):
         resolved = terms.classify(reward.get("name") or "", reward.get("category"))
         if resolved["not_item"]:
             return False
-        if terms.category_labels(query) == ["點裝"]:
+        if needle == "點裝":
             return resolved["fine"] == "點裝"
         if needle and needle in {
             normalize_name(resolved["fine"] or ""),

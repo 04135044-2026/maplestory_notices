@@ -73,6 +73,58 @@ def test_scope_descriptions_follow_taxonomy_constants():
     assert lists.category_scope(terms, "點裝") == "已依問題類別篩選：點裝（細類）"
 
 
+@pytest.mark.parametrize(
+    ("question", "label", "fine"),
+    [
+        ("等級還不到200可以拿哪些勳章", "勳章", "稱號與勳章"),
+        *[
+            (f"有哪些{label}可以拿", label, fine)
+            for label, fine in (
+                ("帽子", "點裝"),
+                ("服裝", "點裝"),
+                ("皮膚", "其他外觀"),
+                ("髮型", "其他外觀"),
+                ("臉型", "其他外觀"),
+                ("名牌", "名牌與聊天戒指"),
+                ("聊天戒指", "名牌與聊天戒指"),
+                ("背景", "背景與主題"),
+                ("角色選擇畫面", "背景與主題"),
+            )
+        ],
+    ],
+)
+def test_narrow_terms_explain_full_fine_scope(question, label, fine):
+    scope = lists.category_scope(classified(), question)
+    assert f"{label}（清單為整個{fine}細類，需再依名稱或原文確認是{label}）" in scope
+    assert "只列名稱或原文能確認屬於該用詞的項目" in lists.PARTIAL_ANSWER_SUFFIX
+
+
+@pytest.mark.parametrize("question", ["椅子", "騎寵"])
+def test_direct_fine_scope_description_is_unchanged(question):
+    assert (
+        lists.category_scope(classified(), question)
+        == f"已依問題類別篩選：{question}（細類）"
+    )
+
+
+@pytest.mark.parametrize("other", ["椅子", "騎寵", "家具"])
+def test_point_combinations_keep_other_category_labels_and_matches(other):
+    terms = classified()
+    terms.classes[normalize_name("乙物品")] = {"fine": other}
+    question = f"點裝和{other}有哪些"
+    assert set(terms.category_labels(question)) == {"點裝", other}
+    assert terms.matches_category("甲服裝", question)
+    assert terms.matches_category("乙物品", question)
+    scope = lists.category_scope(terms, question)
+    assert "點裝（細類）" in scope and f"{other}（細類）" in scope
+
+
+def test_point_category_search_requires_the_complete_query():
+    terms = classified()
+    assert not reward_matches({"name": "甲服裝"}, "點裝帽子", terms=terms)
+    assert reward_matches({"name": "點裝帽子甲"}, "點裝帽子", terms=terms)
+
+
 @pytest.mark.parametrize("question", ["椅子", "家具", "騎寵", "外觀點裝"])
 def test_scope_is_the_only_human_payload_change_when_evidence_fits(web, question):
     values = table_context(web)
@@ -172,6 +224,15 @@ def test_search_and_lists_share_point_scope_without_database_writes(web):
         "甲服裝"
     ]
     assert {r["reward"]["name"] for r in found if r.get("reward")} == {"甲服裝"}
+    combined = lists.category_contexts(
+        web.conn, "點裝和椅子有哪些", values, terms, NOW, qa_v3=True
+    )
+    assert {r["name"] for r in combined["table_rows"] if r["kind"] == "reward"} == {
+        "甲服裝",
+        "乙椅子",
+    }
+    assert "點裝（細類）" in combined["category_scope"]
+    assert "椅子（細類）" in combined["category_scope"]
 
 
 @pytest.mark.parametrize("version", ["qa-v1", "qa-v2"])
