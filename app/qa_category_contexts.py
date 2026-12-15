@@ -27,7 +27,7 @@ category_scope 指出問題用詞比細類窄時，只列名稱或原文能確�
 
 def category_scope(terms, question):
     from app.reward_classes import CLASSES, FINE_CLASSES
-    from app.search_terms import CATEGORY_SYNONYMS
+    from app.search_terms import CATEGORY_SYNONYMS, normalize_name
 
     targets = terms.category_targets(question)
     if terms.category_labels(question) == ["外觀"]:
@@ -41,9 +41,15 @@ def category_scope(terms, question):
                 f"{fine}（細類）" for fine in fine_classes if fine in targets
             )
     descriptions.extend(sorted(targets - {*CLASSES, *FINE_CLASSES}))
+    needle = normalize_name(question)
     for label in terms.category_labels(question):
         fine = CATEGORY_SYNONYMS.get(label)
         if fine in FINE_CLASSES:
+            if normalize_name(fine) in needle or any(
+                part != label and normalize_name(part) in needle
+                for part in fine.split("與")
+            ):
+                continue
             descriptions.append(
                 f"{label}（清單為整個{fine}細類，需再依名稱或原文確認是{label}）"
             )

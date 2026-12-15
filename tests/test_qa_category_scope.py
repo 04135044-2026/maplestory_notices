@@ -77,6 +77,7 @@ def test_scope_descriptions_follow_taxonomy_constants():
     ("question", "label", "fine"),
     [
         ("等級還不到200可以拿哪些勳章", "勳章", "稱號與勳章"),
+        ("背景交換券有哪些", "背景", "背景與主題"),
         *[
             (f"有哪些{label}可以拿", label, fine)
             for label, fine in (
@@ -105,6 +106,16 @@ def test_direct_fine_scope_description_is_unchanged(question):
         lists.category_scope(classified(), question)
         == f"已依問題類別篩選：{question}（細類）"
     )
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["可以拿到哪些稱號或勳章", "點裝跟帽子", "背景與主題有哪些", "背景或主題有哪些"],
+)
+def test_combined_fine_parts_do_not_narrow_the_scope(question):
+    scope = lists.category_scope(classified(), question)
+    assert "需再依名稱或原文確認" not in scope
+    assert "已依問題類別篩選：" in scope
 
 
 @pytest.mark.parametrize("other", ["椅子", "騎寵", "家具"])
