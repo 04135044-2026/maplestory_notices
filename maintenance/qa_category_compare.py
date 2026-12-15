@@ -222,7 +222,13 @@ def run_one(db, output, case, mode, round_number, manifest, source, *, quota_epo
     now = datetime.fromisoformat(manifest["state"]["now"])
     expected = case["old_contexts"] if mode == "old" else case["new"]["contexts"]
     generator = CheckedGenerator(
-        question_generator(source, record), human_json(expected, case["question"], now)
+        question_generator(source, record),
+        human_json(
+            expected,
+            case["question"],
+            now,
+            category_scope=case["new"].get("category_scope") if mode == "v3" else None,
+        ),
     )
     retriever = SimpleNamespace(
         site_options={"include_all": case["include_all"]},
@@ -233,7 +239,14 @@ def run_one(db, output, case, mode, round_number, manifest, source, *, quota_epo
             )
         ],
     )
-    qa = PlayerQA(db.engine, retriever, generator, now, category_lists=mode == "new")
+    qa = PlayerQA(
+        db.engine,
+        retriever,
+        generator,
+        now,
+        category_lists=mode in {"new", "v2", "v3"},
+        qa_v3=mode == "v3",
+    )
     write(intent, {"request": key, "run_id": run_id})
     error = None
     try:

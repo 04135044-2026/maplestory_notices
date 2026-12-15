@@ -160,8 +160,9 @@ def test_summary_gates_keep_scope_separate_and_human_review_pending(tmp_path):
     )
 
 
+@pytest.mark.parametrize("mode", ["old", "new", "v2", "v3"])
 def test_run_one_records_success_tokens_from_database_and_replays_exact_payload(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, mode
 ):
     attempts = []
 
@@ -189,12 +190,21 @@ def test_run_one_records_success_tokens_from_database_and_replays_exact_payload(
     class FakeQA:
         def __init__(self, engine, retriever, generator, now, **kwargs):
             self.generator = generator
+            assert kwargs["category_lists"] == (mode != "old")
+            assert kwargs["qa_v3"] == (mode == "v3")
 
         def answer(self, question):
             self.generator.generate(
                 [
                     SystemMessage("prompt"),
-                    HumanMessage(compare.human_json([], question, now)),
+                    HumanMessage(
+                        compare.human_json(
+                            [] if mode == "old" else value["new"]["contexts"],
+                            question,
+                            now,
+                            category_scope="範圍" if mode == "v3" else None,
+                        )
+                    ),
                 ]
             )
             return {
@@ -204,6 +214,7 @@ def test_run_one_records_success_tokens_from_database_and_replays_exact_payload(
 
     now = compare.datetime.fromisoformat("2026-12-14T08:26:26+00:00")
     value = {**case(), "old_contexts": [], "retrieval": {}}
+    value["new"]["category_scope"] = "範圍"
     monkeypatch.setattr(compare, "QuestionCalls", Calls)
     monkeypatch.setattr(
         compare, "question_generator", lambda source, callback: FakeGenerator(callback)
@@ -220,7 +231,7 @@ def test_run_one_records_success_tokens_from_database_and_replays_exact_payload(
         db,
         tmp_path,
         value,
-        "old",
+        mode,
         0,
         {"run_id": "test", "state": {"now": now.isoformat()}},
         source,
@@ -231,7 +242,7 @@ def test_run_one_records_success_tokens_from_database_and_replays_exact_payload(
     assert result["metrics"]["omitted_methods"] == 1
     assert result["review"][0]["accepted"]
     assert compare.read(stopped) == {"stopped": True}
-    assert (tmp_path / "requests/category-01-all-old-0-quota-1.json").exists()
+    assert (tmp_path / f"requests/category-01-all-{mode}-0-quota-1.json").exists()
 
 
 def test_three_quota_failures_restore_originals_without_consuming_rounds(tmp_path):
