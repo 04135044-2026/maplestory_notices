@@ -313,6 +313,8 @@ Get-ScheduledTask -TaskName $siteTaskName | Get-ScheduledTaskInfo
 
 工單 56 已於 2026-12-15 經正式審查及維護者核准，以固定排程重啟套用 `ebe6f85`。首頁、提問紀錄及健康檢查均回傳 200；搜尋「上衣／時裝」各 129 筆、「武器／輔助武器」各 224 筆、「ㄐㄐ人」20 筆。正式庫 42 表中 41 表筆數與雜湊不變，僅既有公告通知背景服務的 `notice_alert_state` 狀態表有變化；沒有遷移或生成模型呼叫。武器回答未必標出每項細類的已知限制留待工單 57；部署證據在本機 `.scratch/python-rewrite/56-restart/`。
 
+工單 57 已於 2026-12-16 經正式審查及維護者核准部署 `ef89e83`：完整備份並驗證可讀後，正式庫升級至 `0026_cash_slot_corrections`，首次匯入 26,604 筆拆檔名稱。105 個點裝名稱比對為完整 55、去後綴 23、套組 16、歧義 0、未知 11；42 張既有資料表（遷移版本表除外）的筆數及雜湊不變。網站已由固定排程重啟，首頁、問答、健康檢查及獎勵分類頁均回傳 200；實際搜尋「點裝武器」包含喵喵毛線團兌換券、「披風」包含墮落城市搖滾節旗幟交換券。手動部位表保持空白，「啾啾漢堡服裝 → 套服」留維護者在獎勵分類頁操作；重啟後僅既有通知服務的狀態表變動，未呼叫模型或推送遠端。備份、逐表核對及 HTTP 證據在本機 `.scratch/python-rewrite/57-deploy/`。
+
 暫停維護時，請先 `Disable-ScheduledTask -TaskName $siteTaskName`，再 `Stop-ScheduledTask -TaskName $siteTaskName`，避免定時觸發在 5 分鐘內重新啟動。恢復時先 `Enable-ScheduledTask -TaskName $siteTaskName`，再使用 Restart。若要一併移除，可在停用及停止後執行 Remove。實際意外結束恢復與維護者重開機登入驗收均已通過；後續套用沿用本節的固定排程指令。
 
 開發資料庫遷移只接受 `maple_py`，不會在網站啟動時自動執行：
