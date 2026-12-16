@@ -246,6 +246,30 @@ def test_private_page_slot_edit_filter_clear_restore_and_validation(classes, tmp
     assert not classes.model.calls
 
 
+def test_unknown_slot_defaults_to_placeholder_and_rejects_empty_save(classes):
+    conn, client = classes.conn, classes.client
+    insert_rewards(conn, ["未知名稱"])
+    apply_models(
+        conn,
+        [dict(name="未知名稱", fine="點裝")],
+        model="fixture",
+        prompt_version="fixture",
+    )
+    page = client.get("/rewards/classes")
+    soup = BeautifulSoup(page.text, "html.parser")
+    select = soup.select_one('form[action="/rewards/classes/slot"] select[name="slot"]')
+    selected = select.select("option[selected]")
+    assert len(selected) == 1
+    assert selected[0].get("value") == "" and selected[0].text == "請選擇部位"
+    response = client.post("/rewards/classes/slot", data=dict(key="未知名稱", slot=""))
+    assert response.status_code == 422 and "請選擇有效的部位。" in response.text
+    assert (
+        conn.scalar(sa.select(sa.func.count()).select_from(m.cash_slot_corrections))
+        == 0
+    )
+    assert not classes.model.calls
+
+
 def test_category_evidence_unknown_count_and_set_annotation(web, tmp_path):
     values = table_context(web)
     bid = values[0]["blocks"][0]
