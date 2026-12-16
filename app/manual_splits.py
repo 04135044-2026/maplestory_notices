@@ -35,12 +35,29 @@ def combine(notice, html, entries, *, has_agents=False):
         or notice.get("rule_version") in {"v1", "v2"}
     ):
         result = merge_manual(items, deepcopy(entries))
-        if notice.get("rule_version") == "v2" and not has_agents:
+        if notice.get("rule_version") == "v2":
             from app.period_reference import reference_date
 
             reference = reference_date(html, notice.get("published_date"))
+            # The model tree stays excluded from manual projection. Recover
+            # only the official global date context used by the v2 rule tree;
+            # checkbox source roles must not change the period parser's input.
+            rule_items = items or automatic_items(notice, html)
+            version_period = next(
+                (
+                    source
+                    for item in rule_items
+                    for source in item["sources"]
+                    if source.get("scope", "").startswith("版本共用期間")
+                ),
+                None,
+            )
             for item in result:
-                item.update(period_rule="v2", period_reference=reference)
+                item.update(
+                    period_rule="v2",
+                    period_reference=reference,
+                    period_version=version_period,
+                )
         return result
     result = reconcile(items, deepcopy(entries))
     # Preserve inferred periods; manual assignments override every other owner.

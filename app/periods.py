@@ -90,6 +90,14 @@ def timeline(item, method=None, *, strict_scope=True):
     version = next(
         (s for s in sources if s.get("scope", "").startswith("版本共用期間")), manual
     )
+    # Manual projection supplies the original rule tree's date context without
+    # changing selected source roles. Parsing rules remain the same.
+    if (
+        version is None
+        and item.get("period_rule") == "v2"
+        and not item.get("id", "").startswith("agent-")
+    ):
+        version = item.get("period_version")
     years = list(
         dict.fromkeys(re.findall(r"(\d{4})/", (version or {}).get("text", "")))
     )
