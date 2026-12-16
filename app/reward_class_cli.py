@@ -112,6 +112,7 @@ def check_revision(connection, schema):
     if connection.scalar(sa.select(table.c.version_num)) not in {
         REVISION,
         "0024_reward_class_jobs",
+        "0025_cash_slot_names",
     }:
         raise ValueError(
             "Apply migration 0023_reward_classes in the selected database first"
