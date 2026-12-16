@@ -76,6 +76,8 @@ def present_calendar(data, *, day="", watched=False, notice="", expanded=""):
                 }
             )
         bars = []
+        week_start = dates[0].toordinal() - dates[0].weekday()
+        week_end = week_start + 6
         for bar in data["bars"]:
             start, end = (
                 date.fromisoformat(bar["start"]),
@@ -99,6 +101,19 @@ def present_calendar(data, *, day="", watched=False, notice="", expanded=""):
                     ),
                 }
             )
+
+        def priority(bar, week_start=week_start, week_end=week_end):
+            start = date.fromisoformat(bar["start"]).toordinal()
+            end = date.fromisoformat(bar["end"]).toordinal()
+            duration = end - start + 1
+            if week_start <= start <= week_end:
+                return (0, start, duration)
+            if end <= week_end and duration > 45:
+                return (2, end, 0)
+            return (1, duration, 0)
+
+        # Stable sorting preserves catalogue order when priorities tie.
+        bars.sort(key=priority)
         is_open = week_id in opened
         rows.append(
             {

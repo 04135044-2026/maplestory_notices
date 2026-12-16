@@ -172,6 +172,7 @@ def test_empty_month_empty_watches_no_selection_and_read_only(web):
         client.get("/calendar?month=2030-06&watched=1").text, "html.parser"
     )
     assert "還沒有關注的活動" in soup.text
+    assert "這個月份沒有活動日期" not in soup.text
     assert soup.select_one("aside")
     assert not soup.select(".calendar-count, .calendar-bar, .calendar-sunday")
 
@@ -209,6 +210,48 @@ def test_year_edges_and_url_values_are_safe():
         "2030-06",
         "2030-06-01",
     )
+
+
+def test_weekly_bars_prioritize_new_and_short_notices_before_long_endings():
+    data = build_month([], "2030-06", now=NOW)
+    # Catalogue order deliberately differs from the weekly priority.
+    periods = [
+        ("long-ending-later", "2030-04-01", "2030-06-16"),
+        ("continuing", "2030-05-01", "2030-08-01"),
+        ("new-long", "2030-06-04", "2030-08-01"),
+        ("new-short", "2030-06-04", "2030-06-07"),
+        ("new-earlier", "2030-06-03", "2030-08-01"),
+        ("short-ending", "2030-04-26", "2030-06-09"),
+        ("46-day-ending", "2030-04-25", "2030-06-09"),
+        ("long-ending-earlier", "2030-04-01", "2030-06-11"),
+        ("tie-first", "2030-05-20", "2030-06-20"),
+        ("tie-second", "2030-05-20", "2030-06-20"),
+    ]
+    data["bars"] = [
+        dict(notice_id=n, title=n, start=s, end=e, description="")
+        for n, s, e in periods
+    ]
+    collapsed = present_calendar(data)["weeks"][1]
+    expanded = present_calendar(data, expanded="2030-06-03")["weeks"][1]
+    assert [b["notice_id"] for b in expanded["bars"]] == [
+        "new-earlier",
+        "new-short",
+        "new-long",
+        "tie-first",
+        "tie-second",
+        "short-ending",
+        "long-ending-earlier",
+        "long-ending-later",
+        "continuing",
+        "46-day-ending",
+    ]
+    assert [b["notice_id"] for b in collapsed["bars"]] == [
+        b["notice_id"] for b in expanded["bars"][:3]
+    ]
+    # In the following week, long notices ending now fall behind continuing ones.
+    following = present_calendar(data, expanded="2030-06-10")["weeks"][2]
+    names = [b["notice_id"] for b in following["bars"]]
+    assert names[-2:] == ["long-ending-earlier", "long-ending-later"]
 
 
 def test_calendar_request_is_select_only_and_existing_outputs_stay_unchanged(

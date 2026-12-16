@@ -58,7 +58,7 @@
 </div>{% endfor %}
 </div></div>
 <aside class="calendar-details" aria-label="活動日期清單">
-{% if not calendar.has_events %}<p>這個月份沒有活動日期。</p>{% endif %}
+{% if not calendar.has_events and not calendar.empty_watches %}<p>這個月份沒有活動日期。</p>{% endif %}
 {% if not calendar.day %}<p>點選日期或數量標籤，查看當天的活動</p>
 {% else %}<h2>{{ calendar.day_label }} 活動清單</h2>
 {% for group in calendar.groups %}<section class="overview-group" data-kind="{{ group.kind }}">
