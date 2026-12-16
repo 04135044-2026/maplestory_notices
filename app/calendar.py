@@ -48,6 +48,9 @@ def _boundaries(timeline):
         parts = period.get("phases") or [period]
         for part in parts:
             source = part.get("source") or period.get("source") or {}
+            if source and not (source.get("source_id") or source.get("id")):
+                parent = period.get("source") or {}
+                source = {**source, "id": parent.get("source_id") or parent.get("id")}
             day = _day(part.get(side))
             if day:
                 yield kind, day, source, False
@@ -63,12 +66,15 @@ def build_month(records, month, *, now, watched=False, notice=""):
     Notice choices are computed before applying the notice filter.
     """
     first = month_start(month, now=now)
+    last = date(
+        first.year, first.month, calendar.monthrange(first.year, first.month)[1]
+    )
     days = {
         date(first.year, first.month, n).isoformat(): []
         for n in range(1, calendar.monthrange(first.year, first.month)[1] + 1)
     }
     events, unknown, spans, choices = [], [], {}, {}
-    seen, uncertain_seen = set(), set()
+    seen, uncertain_seen, providers = {}, set(), {}
     for record in records:
         if watched and not record.get("watched"):
             continue
@@ -87,6 +93,20 @@ def build_month(records, month, *, now, watched=False, notice=""):
             )
             for method in record.get("methods", [])
         ]
+        related = [
+            day
+            for _, _, timeline, _ in scopes
+            for _, day, _, _ in _boundaries(timeline)
+            if day
+        ]
+        related.extend(
+            day
+            for side in ("start", "end")
+            if (day := _day((record.get("announcement_period") or {}).get(side)))
+        )
+        unknown_in_month = (
+            bool(related) and min(related) <= last and max(related) >= first
+        )
 
         def add(
             kind,
@@ -99,15 +119,32 @@ def build_month(records, month, *, now, watched=False, notice=""):
             aid=aid,
             nid=nid,
             record=record,
+            unknown_in_month=unknown_in_month,
         ):
-            if day and day.isoformat() not in days:
+            if (day and day.isoformat() not in days) or (
+                not day and not unknown_in_month
+            ):
                 return
-            # Repeated imported method names represent the same dated item.
-            key = (aid, kind, day, title)
-            target_seen = seen if day else uncertain_seen
-            if key in target_seen:
+            key = (aid, kind, day)
+            if day and key in seen:
+                existing = seen[key]
+                providers[key].add(mid)
+                if len(providers[key]) > 1:
+                    existing.update(
+                        method_id=None,
+                        title=record["activity_title"],
+                        url="/activities/" + aid,
+                    )
+                if kind == "sunday":
+                    for item in sources or []:
+                        if item not in existing["sources"]:
+                            existing["sources"].append(item)
                 return
-            target_seen.add(key)
+            if not day:
+                uncertain_key = (*key, title)
+                if uncertain_key in uncertain_seen:
+                    return
+                uncertain_seen.add(uncertain_key)
             event = {
                 "kind": kind,
                 "activity_id": aid,
@@ -118,10 +155,13 @@ def build_month(records, month, *, now, watched=False, notice=""):
                 "notice_id": nid,
                 "activity_title": record["activity_title"],
                 "title": title,
-                "sources": sources or [],
+                "sources": list(sources or []),
                 "url": "/activities/" + aid + ("#" + mid if mid else ""),
             }
             (events if day else unknown).append(event)
+            if day:
+                seen[key] = event
+                providers[key] = {mid}
 
         for mid, title, timeline, sources in scopes:
             label = record["activity_title"]
@@ -169,7 +209,6 @@ def build_month(records, month, *, now, watched=False, notice=""):
         if not notice or event["notice_id"] == notice:
             days[event["date"]].append(event)
     bars = []
-    last = date.fromisoformat(next(reversed(days)))
     for span in spans.values():
         if (
             span["start"]

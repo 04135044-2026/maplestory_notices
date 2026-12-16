@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}活動日曆 · 新楓之谷公告懶人包{% endblock %}
+{% block extra_head %}
+<style>
+  .calendar-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr); gap: 1rem; align-items: start; }
+  .calendar-scroll { min-width: 0; overflow-x: auto; }
+  .calendar-grid { min-width: 42rem; border: 1px solid #81998b; background: white; }
+  .calendar-week, .calendar-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .calendar-week { border-top: 1px solid #81998b; gap: .2rem 0; padding-bottom: .4rem; }
+  .calendar-weekdays > span { text-align: center; padding: .4rem; }
+  .calendar-cell { min-width: 0; min-height: 8rem; border-right: 1px solid #d3dfd6; padding: .3rem; }
+  .calendar-cell.is-today { outline: 2px solid #165d40; outline-offset: -2px; }
+  .calendar-cell.is-selected { background: #edf4ef; }
+  .calendar-date { display: block; padding: .2rem; }
+  .calendar-count, .calendar-sunday { display: block; margin-top: .2rem; padding: .15rem .3rem; border-radius: .3rem; background: #e8efea; font-size: .8rem; }
+  .calendar-sunday { background: #fef3c7; }
+  .calendar-bar { grid-column: var(--bar-column) / span var(--bar-length); padding: .15rem .4rem; margin: 0 .2rem; background: #dbeafe; border: 1px solid #81998b; border-radius: .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; }
+  .calendar-more { grid-column: 1 / -1; padding-inline: .5rem; }
+  .calendar-details { min-width: 0; }
+  .calendar-details section { margin-bottom: 1rem; }
+  .calendar-details .activity-list { grid-template-columns: minmax(0, 1fr); }
+  .calendar-original { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .calendar-filters .calendar-watch { display: flex; align-items: center; gap: .4rem; }
+  .calendar-month-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-block: 1rem; }
+  .calendar-grid a:focus-visible { outline: 3px solid #165d40; outline-offset: -2px; }
+  @media (max-width: 900px) { .calendar-layout { grid-template-columns: minmax(0, 1fr); } }
+</style>
+{% endblock %}
+{% block content %}
+{% from "list_cards.html" import group_heading %}
+<h1>活動日曆</h1>
+<nav class="calendar-month-nav" aria-label="月份導覽">
+{% if calendar.previous_url %}<a rel="prev" href="{{ calendar.previous_url }}">← 上個月</a>{% endif %}
+<strong>{{ calendar.month }}</strong>
+{% if calendar.next_url %}<a rel="next" href="{{ calendar.next_url }}">下個月 →</a>{% endif %}
+</nav>
+<form method="get" action="/calendar" class="calendar-filters">
+<input type="hidden" name="month" value="{{ calendar.month }}">
+{% if calendar.day %}<input type="hidden" name="day" value="{{ calendar.day }}">{% endif %}
+{% if calendar.expanded %}<input type="hidden" name="expanded" value="{{ calendar.expanded }}">{% endif %}
+<label class="calendar-watch"><input type="checkbox" name="watched" value="1"{% if calendar.watched %} checked{% endif %}>只看關注</label>
+<label>公告<select name="notice"><option value="">全部</option>{% for id, title in calendar.notices.items() %}<option value="{{ id }}"{% if calendar.notice == id %} selected{% endif %}>{{ title }}</option>{% endfor %}{% if calendar.notice and calendar.notice not in calendar.notices %}<option value="{{ calendar.notice }}" selected>此公告本月沒有活動日期</option>{% endif %}</select></label>
+<button type="submit">套用</button>
+</form>
+{% if calendar.empty_watches %}<p>還沒有關注的活動，<a href="/">到首頁尋找活動</a>。</p>{% endif %}
+<div class="calendar-layout">
+<div class="calendar-scroll" tabindex="0" role="region" aria-label="{{ calendar.month }} 月曆，可橫向捲動">
+<div class="calendar-grid">
+<div class="calendar-weekdays">{% for label in '一二三四五六日' %}<span>週{{ label }}</span>{% endfor %}</div>
+{% for week in calendar.weeks %}<div class="calendar-week">
+{% for cell in week.cells %}<div class="calendar-cell{% if cell and cell.today %} is-today{% endif %}{% if cell and cell.selected %} is-selected{% endif %}">
+{% if cell %}<a class="calendar-date" href="{{ cell.url }}" aria-label="{{ cell.label }}"{% if cell.today %} aria-current="date"{% endif %}>{{ cell.number }}{% if cell.today %} · 今天{% endif %}</a>
+{% for count in cell.counts %}<a class="calendar-count" data-kind="{{ count.kind }}" href="{{ cell.url }}">{{ count.count }} 項{{ count.label }}</a>{% endfor %}
+{% for event in cell.sundays %}<a class="calendar-sunday" href="{{ cell.url }}" title="{{ event.activity_title }}" aria-label="{{ event.activity_title }}：{{ cell.label }}">星期天</a>{% endfor %}
+{% endif %}</div>{% endfor %}
+{% for bar in week.bars %}<a class="calendar-bar" href="{{ bar.url }}" title="{{ bar.tooltip }}" style="--bar-column: {{ bar.column }}; --bar-length: {{ bar.length }}">{{ bar.label }}</a>{% endfor %}
+{% if week.hidden %}<a class="calendar-more" href="{{ week.expand_url }}" aria-expanded="{{ 'true' if week.open else 'false' }}">{% if week.open %}收合公告{% else %}展開另外 {{ week.hidden }} 則公告{% endif %}</a>{% endif %}
+</div>{% endfor %}
+</div></div>
+<aside class="calendar-details" aria-label="活動日期清單">
+{% if not calendar.has_events %}<p>這個月份沒有活動日期。</p>{% endif %}
+{% if not calendar.day %}<p>點選日期或數量標籤，查看當天的活動</p>
+{% else %}<h2>{{ calendar.day_label }} 活動清單</h2>
+{% for group in calendar.groups %}<section class="overview-group" data-kind="{{ group.kind }}">
+{% call group_heading(group.label) %}<span>{{ group.events|length }} 項</span>{% endcall %}
+{% if not group.events %}<p>這天沒有{{ group.label }}。</p>{% else %}<ul class="activity-list">
+{% for event in group.events %}<li>{% if group.kind == 'sunday' %}<div class="activity-row list-card-content"><h3 class="activity-name">{{ event.title }}</h3><ul>{% for source in event.sources %}<li class="calendar-original" data-source-id="{{ source.source_id }}">{{ source.text }}</li>{% endfor %}</ul><a href="{{ event.url }}">查看活動頁 →</a></div>
+{% else %}<a class="activity-row" href="{{ event.url }}"><span class="activity-name">{{ event.title }}</span><span class="badge">{{ group.label }}</span></a>{% endif %}</li>{% endfor %}
+</ul>{% endif %}</section>{% endfor %}{% endif %}
+{% if calendar.unknown %}<section class="overview-group calendar-unknown">{% call group_heading('日期待確認') %}<span>{{ calendar.unknown|length }} 項</span>{% endcall %}<ul class="activity-list">{% for event in calendar.unknown %}<li><div class="activity-row list-card-content"><a class="activity-name" href="{{ event.url }}">{{ event.title }}</a><p class="calendar-original">{{ event.source_text }}</p></div></li>{% endfor %}</ul></section>{% endif %}
+</aside></div>
+{% endblock %}

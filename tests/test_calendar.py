@@ -33,6 +33,80 @@ def events(result):
     return [e for values in result["days"].values() for e in values]
 
 
+def test_distinct_methods_share_one_boundary_and_merge_daily_originals():
+    r = record()
+    r["activity_title"] = "星期天楓之谷 測試"
+    r["methods"] = [
+        {
+            "method_id": mid,
+            "title": title,
+            "timeline": {
+                "participation": period(),
+                "claim": period(end="2030-06-30", source=mid),
+            },
+            "own_sources": [
+                {"source_id": mid + str(i), "text": text}
+                for i, text in enumerate(["6/9", title, "6/16", title + "二"])
+            ],
+        }
+        for mid, title in [("first", "優惠甲"), ("second", "優惠乙")]
+    ]
+    result = build_month([r], "2030-06", now=NOW)
+    claim = result["days"]["2030-06-30"]
+    assert len(claim) == 1
+    assert claim[0]["title"] == r["activity_title"]
+    assert claim[0]["method_id"] is None
+    assert claim[0]["url"] == "/activities/a"
+    assert claim[0]["source_id"] == "first"
+    assert claim[0]["source_text"] == "官方期間"
+    daily = result["days"]["2030-06-09"]
+    assert len(daily) == 1
+    assert [s["text"] for s in daily[0]["sources"]] == ["優惠甲", "優惠乙"]
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "claim", "months"),
+    [
+        ("2020-01-01", "2020-01-31", None, []),
+        ("2030-05-01", "2030-07-31", None, ["05", "06", "07"]),
+        ("2030-05-01", "2030-05-31", "2030-06-20", ["05", "06"]),
+        (None, None, None, []),
+    ],
+)
+def test_unknown_boundaries_only_overlap_known_related_span(start, end, claim, months):
+    r = record()
+    r["timeline"] = {"participation": {"source": {"id": "u", "text": "待公布"}}}
+    if start:
+        r["announcement_period"] = period(start, end)
+    if claim:
+        r["methods"] = [
+            {
+                "method_id": "m",
+                "title": "領獎",
+                "timeline": {"claim": period(end=claim)},
+            }
+        ]
+        r["methods"][0]["timeline"]["claim"].pop("start")
+    for month in ["04", "05", "06", "07", "08"]:
+        unknown = build_month([r], "2030-" + month, now=NOW)["unknown"]
+        assert bool(unknown) == (month in months)
+
+
+def test_phase_boundaries_fall_back_to_parent_source_id_keep_phase_text():
+    r = record()
+    r["timeline"] = {
+        "participation": {
+            "source": {"id": "whole", "text": "整段期間"},
+            "phases": [{**period(), "source": {"text": "第一波期間"}}],
+        }
+    }
+    result = events(build_month([r], "2030-06", now=NOW))
+    assert [(e["source_id"], e["source_text"]) for e in result] == [
+        ("whole", "第一波期間"),
+        ("whole", "第一波期間"),
+    ]
+
+
 def test_activity_and_repeated_method_boundaries_deduplicate_with_distinct_methods():
     r = record()
     r["methods"] = [
@@ -49,9 +123,9 @@ def test_activity_and_repeated_method_boundaries_deduplicate_with_distinct_metho
         ("start", "2030-06-02", "測試活動"),
         ("end", "2030-06-28", "測試活動"),
         ("claim_end", "2030-06-29", "測試活動"),
-        ("claim_end", "2030-06-30", "測試活動 › 兌換"),
+        ("claim_end", "2030-06-30", "測試活動"),
     ]
-    assert result[-1]["url"] == "/activities/a#one"
+    assert result[-1]["url"] == "/activities/a"
     assert result[-1]["source_id"] == "p"
 
 
@@ -110,6 +184,7 @@ def test_dated_benefits_use_shared_parser_keep_only_that_day_and_source_order(
 
 def test_unknown_boundaries_keep_original_without_guessing_and_ignore_effect_makeup():
     r = record()
+    r["announcement_period"] = period()
     r["timeline"] = {
         "participation": {"source": {"id": "unclear", "text": "日期另行公布"}},
         "effect": period(),

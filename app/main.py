@@ -16,6 +16,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import models as m
+from app.calendar import calendar_month
+from app.calendar_display import calendar_selection, present_calendar
 from app.config import Settings, postgres_url
 from app.corrections import ACTIONS, ORIGINS
 from app.db import Database, create_database
@@ -511,6 +513,37 @@ def create_app(
             "count": len(rows),
             "results": rows,
         }
+
+    @app.get("/calendar", response_class=HTMLResponse)
+    def calendar_page(
+        request: Request,
+        connection: Annotated[Connection | None, Depends(search_connection)],
+        month: str = "",
+        day: str = "",
+        watched: str = "",
+        notice: str = "",
+        expanded: str = "",
+    ):
+        if connection is None:
+            raise HTTPException(503, "尚未設定日曆資料庫")
+        now = clock()
+        month, day = calendar_selection(month, day, now=now)
+        data = calendar_month(
+            connection, month, now=now, watched=watched == "1", notice=notice
+        )
+        return templates.TemplateResponse(
+            request=request,
+            name="calendar.html",
+            context={
+                "calendar": present_calendar(
+                    data,
+                    day=day,
+                    watched=watched == "1",
+                    notice=notice,
+                    expanded=expanded,
+                )
+            },
+        )
 
     @app.get("/api/health")
     def health():
