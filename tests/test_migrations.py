@@ -75,7 +75,7 @@ def test_upgrade_downgrade_uses_private_schema_and_preserves_shared_extension(
                 connection.execute(
                     text(f'SELECT version_num FROM "{schema}".alembic_version')
                 ).scalar_one()
-                == "0026_cash_slot_corrections"
+                == "0027_infographic_versions"
             )
             assert (
                 connection.execute(

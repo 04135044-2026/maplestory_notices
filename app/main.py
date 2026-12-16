@@ -24,6 +24,7 @@ from app.db import Database, create_database
 from app.discover_routes import install_discovery
 from app.discovery_worker import DiscoveryWorker
 from app.images import IMAGE_MIMES
+from app.infographic_routes import install_infographics
 from app.list_cards import notice_groups, question_days
 from app.manage import apply_edit
 from app.model_stats import install_model_stats
@@ -186,6 +187,7 @@ def create_app(
     install_model_stats(app, templates, clock, search_connection)
     install_qa(app, templates, clock, search_connection, settings)
     install_terms(app, templates, clock, search_connection)
+    install_infographics(app, templates, clock, search_connection)
     app.state.class_worker = class_worker
     if (
         class_worker is None

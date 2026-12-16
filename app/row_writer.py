@@ -13,6 +13,7 @@ def write_rows(connection, rows, *, table_rewards=True):
         for name in (
             "watches",
             "correction_versions",
+            "infographic_versions",
             "split_versions",
             "watch_sources",
             "notice_rule_versions",

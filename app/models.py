@@ -679,6 +679,33 @@ correction_versions = sa.Table(
     sa.Index("ix_correction_versions_scope", "activity_id", "method_id", "field", "id"),
 )
 
+infographic_versions = sa.Table(
+    "infographic_versions",
+    metadata,
+    sa.Column("id", sa.BigInteger, sa.Identity(), primary_key=True),
+    identifier("activity_id", nullable=False),
+    sa.Column("big_number", sa.Text, nullable=False),
+    sa.Column("number_label", sa.Text, nullable=False),
+    sa.Column("advice", sa.Text, nullable=False),
+    sa.Column("selected_rewards", JSONB, nullable=False),
+    sa.Column(
+        "created_at",
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    ),
+    sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
+    sa.CheckConstraint("char_length(big_number) <= 8", name="big_number_length"),
+    sa.CheckConstraint("char_length(number_label) <= 12", name="number_label_length"),
+    sa.CheckConstraint("char_length(advice) <= 40", name="advice_length"),
+    sa.CheckConstraint(
+        "jsonb_typeof(selected_rewards) = 'array' AND "
+        "jsonb_array_length(selected_rewards) <= 5",
+        name="selected_rewards_limit",
+    ),
+    sa.Index("ix_infographic_versions_activity", "activity_id", "id"),
+)
+
 image_assets = sa.Table(
     "image_assets",
     metadata,

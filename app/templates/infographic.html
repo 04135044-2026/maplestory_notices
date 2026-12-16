@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ note.title }} · 一圖懶人包{% endblock %}
+{% block content %}
+<style>
+.infographic-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 1fr); gap: 2rem; align-items: start; }
+.infographic-preview { min-width: 0; max-width: 540px; margin: auto; width: 100%; }
+.infographic-preview svg { display: block; width: 100%; height: auto; }
+.infographic-editor { min-width: 0; overflow-wrap: anywhere; }
+.infographic-editor form { display: block; }
+.infographic-editor label { display: block; width: auto; margin-bottom: 1rem; }
+.infographic-editor input[type=text], .infographic-editor textarea { box-sizing: border-box; width: 100%; }
+.infographic-editor input[type=checkbox] { width: auto; }
+.infographic-editor fieldset { margin: 1rem 0; }
+.infographic-history { margin-top: 1.5rem; }
+.infographic-error { padding: 1rem; border: 2px solid #b33b20; }
+@media (max-width: 760px) { .infographic-layout { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<a href="/activities/{{ note.id }}">← 返回活動筆記</a>
+<h1>{{ note.title }} · 一圖懶人包</h1>
+{% if error %}<p role="alert" class="infographic-error">{{ error }}。內容尚未儲存。</p>{% endif %}
+<div class="infographic-layout">
+<section class="infographic-preview" aria-label="1080×1920 預覽">{{ svg|safe }}</section>
+<section class="infographic-editor" aria-label="懶人包欄位">
+{% if read_only %}<p>目前為唯讀模式，顯示已儲存的預覽。</p>{% else %}
+<p>儲存後更新左側預覽。留白的區塊不顯示；未勾選獎勵時顯示官方順序前 3 項。</p>
+<form method="post" action="/activities/{{ note.id }}/infographic">
+<input type="hidden" name="action" value="save">
+<label>大數字（最多 8 字）<input type="text" name="big_number" maxlength="8" value="{{ values.big_number }}"></label>
+<label>數字說明（最多 12 字）<input type="text" name="number_label" maxlength="12" value="{{ values.number_label }}"></label>
+<label>一句話建議（最多 40 字）<textarea name="advice" maxlength="40" rows="3">{{ values.advice }}</textarea></label>
+<fieldset><legend>重點獎勵（最多 5 項）</legend>
+{% for reward in data.choices %}<label><input type="checkbox" name="selected_rewards" value="{{ reward.key }}"{% if reward.key in values.selected_rewards %} checked{% endif %}> {{ reward.name }}{% if reward.quantity is not none and reward.quantity != '' %} × {{ reward.quantity }}{% endif %}<small>（{{ reward.method }}{% if reward.group %} · {{ reward.group }}{% endif %}）</small></label>{% else %}<p>目前沒有可選的獎勵。</p>{% endfor %}
+</fieldset>
+{% if data.stale %}<fieldset class="infographic-stale"><legend>來源待確認</legend><p>以下勾選找不到目前的獎勵，不會畫進圖。取消勾選後儲存即可移除。</p>{% for key in data.stale %}<label><input type="checkbox" name="selected_rewards" value="{{ key }}" checked> {{ key }}</label>{% endfor %}</fieldset>{% endif %}
+<button>儲存並更新預覽</button>
+</form>
+{% endif %}
+{% if read_only and data.stale %}<p>來源待確認：有 {{ data.stale|length }} 項舊勾選未畫進圖。</p>{% endif %}
+{% if history %}<details class="infographic-history"><summary>修改紀錄（{{ history|length }} 版）</summary>
+{% for version in history %}<section><h2>版本 {{ version.id }}</h2><p>{{ version.created_at }}</p><dl><dt>大數字</dt><dd>{{ version.big_number }} {{ version.number_label }}</dd><dt>建議</dt><dd>{{ version.advice }}</dd><dt>勾選獎勵</dt><dd>{{ version.selected_rewards|join('、') or '官方順序前 3 項' }}</dd></dl>
+{% if not read_only %}<form method="post" action="/activities/{{ note.id }}/infographic"><input type="hidden" name="action" value="restore"><input type="hidden" name="version_id" value="{{ version.id }}"><button>還原此版本</button></form>{% endif %}</section>{% endfor %}
+</details>{% endif %}
+</section></div>
+{% endblock %}

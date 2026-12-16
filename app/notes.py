@@ -48,9 +48,10 @@ def activity_note(
     now,
     for_display=False,
     for_manage=False,
+    for_infographic=False,
     supplement_notice=True,
 ):
-    """Optionally attach an HTML-only projection without additional queries."""
+    """Read shared note content, optionally adding display or reward catalog data."""
     current = (
         connection.execute(
             select(
@@ -386,6 +387,19 @@ def activity_note(
         else None,
         "methods": sections,
     }
+    if for_infographic:
+        # Opt-in catalog projection: existing note/API payloads stay unchanged.
+        # Use the same current version and official ordering as search_catalog.
+        note["rewards"] = [
+            dict(row)
+            for row in connection.execute(
+                select(m.rewards)
+                .where(m.rewards.c.activity_version_id == current["version_id"])
+                .order_by(
+                    m.rewards.c.search_context["order"].as_integer(), m.rewards.c.id
+                )
+            ).mappings()
+        ]
     attach_images(
         note,
         current["image_context"],

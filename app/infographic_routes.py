@@ -1,0 +1,92 @@
+"""Editor and SVG preview using the activity note's existing presentation."""
+
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import text
+from sqlalchemy.engine import Connection
+
+from app.infographic import (
+    FIELD_LIMITS,
+    empty_values,
+    project_infographic,
+    save_version,
+    version_history,
+)
+from app.infographic_svg import render_infographic
+from app.notes import activity_note
+from app.writes import correction_form, require_write
+
+
+def install_infographics(app, templates, clock, connection_dependency):
+    def note_for(connection, activity_id):
+        if connection is None:
+            raise HTTPException(503, "尚未設定活動資料庫")
+        try:
+            note = activity_note(
+                connection,
+                activity_id,
+                now=clock(),
+                for_display=True,
+                for_infographic=True,
+            )
+        except ValueError:
+            raise HTTPException(503, "活動資料尚未準備好") from None
+        if note is None:
+            raise HTTPException(404, "找不到這個活動")
+        return note
+
+    def page(request, note, history, values=None, error=None):
+        if values is None:
+            values = history[0] if history else empty_values()
+        data = project_infographic(note, values)
+        return templates.TemplateResponse(
+            request=request,
+            name="infographic.html",
+            status_code=400 if error else 200,
+            context={
+                "note": note,
+                "values": values,
+                "data": data,
+                "history": history,
+                "svg": render_infographic(data).svg(),
+                "error": error,
+            },
+        )
+
+    @app.get("/activities/{activity_id}/infographic", response_class=HTMLResponse)
+    def editor(
+        request: Request,
+        activity_id: str,
+        connection: Annotated[Connection | None, Depends(connection_dependency)],
+    ):
+        note = note_for(connection, activity_id)
+        return page(request, note, version_history(connection, activity_id))
+
+    @app.post(
+        "/activities/{activity_id}/infographic", dependencies=[Depends(require_write)]
+    )
+    def write(
+        request: Request,
+        activity_id: str,
+        form: Annotated[dict, Depends(correction_form)],
+        connection: Annotated[Connection | None, Depends(connection_dependency)],
+    ):
+        if connection is None:
+            raise HTTPException(503, "尚未設定活動資料庫")
+        connection.execute(text("SELECT pg_advisory_xact_lock(160012)"))
+        note = note_for(connection, activity_id)
+        history = version_history(connection, activity_id)
+        try:
+            save_version(connection, note, form, history)
+        except HTTPException as error:
+            if error.status_code != 400:
+                raise
+            values = {k: form.get(k, [""])[0] for k in FIELD_LIMITS}
+            values["selected_rewards"] = form.get("selected_rewards", [])
+            return page(request, note, history, values, error.detail)
+        connection.commit()
+        return RedirectResponse(
+            f"/activities/{activity_id}/infographic", status_code=303
+        )
