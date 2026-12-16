@@ -6,6 +6,8 @@ from urllib.parse import urlencode
 import sqlalchemy as sa
 
 from app import models as m
+from app.cash_slot_store import MANUAL_SLOTS
+from app.cash_slot_store import available as slots_available
 from app.reward_class_store import available as classes_available
 from app.reward_classes import CLASSES, FINE_CLASSES
 from app.search_terms import normalize_name, normalize_search
@@ -88,6 +90,7 @@ def inventory(connection):
             row["name"], next(iter(sorted(row["old_categories"])), None)
         )
         row.update(resolved)
+        row["cash_slot"] = terms.cash_slot(row["name"])
         row["unclassified"] = (
             row["key"] not in (terms.classes or {}) and resolved["source"] == "舊規則"
         )
@@ -147,12 +150,13 @@ def pending_inputs(connection, rows):
 def filters(params):
     result = {
         key: params.get(key, "")
-        for key in ("q", "big", "source", "uncertain", "unclassified")
+        for key in ("q", "big", "source", "uncertain", "unclassified", "slot")
     }
     if (
         len(result["q"]) > 500
         or result["big"] not in {"", *CLASSES}
         or result["source"] not in {"", *SOURCES}
+        or result["slot"] not in {"", "未知", *MANUAL_SLOTS}
     ):
         raise ValueError("請選擇有效的篩選條件，搜尋不得超過 500 字。")
     if any(result[key] not in {"", "1"} for key in ("uncertain", "unclassified")):
@@ -193,6 +197,8 @@ def view(connection, params):
         uncertain_count=0,
         not_item_count=0,
         active_job=None,
+        slots_ready=slots_available(connection),
+        slots=MANUAL_SLOTS,
     )
     if not ready:
         return result
@@ -216,6 +222,12 @@ def view(connection, params):
         and (not values["source"] or r["source_key"] == values["source"])
         and (not values["uncertain"] or r["uncertain"])
         and (not values["unclassified"] or r["unclassified"])
+        and (
+            not values["slot"]
+            or r["fine"] == "點裝"
+            and not r["not_item"]
+            and (r["cash_slot"]["slot"] or "未知") == values["slot"]
+        )
     ]
     selected.sort(key=lambda r: (not r["uncertain"], not r["not_item"], r["key"]))
     pages = max(1, math.ceil(len(selected) / 50))
@@ -246,7 +258,17 @@ def view(connection, params):
             .order_by(table.c.version.desc())
         ).mappings():
             histories.setdefault(row["normalized_name"], []).append(dict(row))
+    slot_histories = {}
+    if visible and result["slots_ready"]:
+        table = m.cash_slot_corrections
+        for old in connection.execute(
+            sa.select(table)
+            .where(table.c.normalized_name.in_([r["key"] for r in visible]))
+            .order_by(table.c.version.desc())
+        ).mappings():
+            slot_histories.setdefault(old["normalized_name"], []).append(dict(old))
     for row in visible:
+        row["slot_history"] = slot_histories.get(row["key"], [])
         origins = sorted(row["origins"].values(), key=lambda r: (r["title"], r["id"]))
         row["origin_extra"] = max(0, len(origins) - 3)
         row["origin_examples"] = [

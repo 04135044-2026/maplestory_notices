@@ -158,6 +158,7 @@ def build_rows(
             "reward_class_models",
             "reward_class_corrections",
             "reward_class_jobs",
+            "cash_slot_corrections",
         }
     }
     rejected = []

@@ -59,8 +59,16 @@ def load_terms(connection):
 
     if classes_available(connection):
         classes, corrections = snapshot(connection)
+        from app.cash_slot_store import snapshot as slot_snapshot
+
+        slot_index, slot_corrections = slot_snapshot(connection)
         return SearchTerms(
-            aliases, categories, classes=classes, corrections=corrections
+            aliases,
+            categories,
+            classes=classes,
+            corrections=corrections,
+            slot_index=slot_index,
+            slot_corrections=slot_corrections,
         )
     return SearchTerms(aliases, categories)
 

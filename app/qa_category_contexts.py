@@ -25,7 +25,7 @@ category_scope 指出問題用詞比細類窄時，只列名稱或原文能確�
 """
 
 
-def category_scope(terms, question):
+def category_scope(terms, question, *, unknown_slots=0):
     from app.reward_classes import CLASSES, FINE_CLASSES
     from app.search_terms import (
         CATEGORY_SYNONYMS,
@@ -39,12 +39,19 @@ def category_scope(terms, question):
     if terms.category_labels(question) == ["外觀"]:
         targets = {"外觀與收藏"}
     descriptions = []
+    slots = terms.slot_targets(question)
     for big, fine_classes in CLASSES.items():
         if big in targets:
             descriptions.append(f"{big}（大類：{'、'.join(fine_classes)}）")
         else:
             descriptions.extend(
-                f"{fine}（細類）" for fine in fine_classes if fine in targets
+                (
+                    f"點裝・{'、'.join(sorted(slots))}（細類）"
+                    if fine == "點裝" and slots
+                    else f"{fine}（細類）"
+                )
+                for fine in fine_classes
+                if fine in targets
             )
     descriptions.extend(sorted(targets - {*CLASSES, *FINE_CLASSES}))
     needle = normalize_name(question)
@@ -64,6 +71,8 @@ def category_scope(terms, question):
         if label not in CATEGORY_SYNONYMS and label not in QUESTION_CATEGORY_SYNONYMS:
             continue
         for fine in terms.label_targets(label, question):
+            if fine == "點裝" and slots:
+                continue
             if fine not in FINE_CLASSES:
                 continue
             display = SCOPE_LABELS.get(label, label)
@@ -79,6 +88,14 @@ def category_scope(terms, question):
             descriptions.append(
                 f"{display}（清單為整個{fine}細類，需再依名稱或原文確認是{display}）"
             )
+    if slots:
+        if "外觀與收藏" in targets:
+            descriptions.append("點裝・" + "、".join(sorted(slots)))
+        if "套組" in slots:
+            from app.cash_slots import SET_NOTE
+
+            descriptions.append(SET_NOTE)
+        descriptions.append(f"另有 {unknown_slots} 項點裝部位未知")
     return "已依問題類別篩選：" + "；".join(descriptions)
 
 
@@ -178,6 +195,16 @@ def category_material(connection, question, contexts, terms):
                 "group": reward["group_name"],
                 "block_id": block_id,
             }
+            if (
+                terms.slot_targets(question)
+                and terms.classify(reward["name"], reward["category"])["fine"] == "點裝"
+                and terms.cash_slot(reward["name"])["slot"] == "套組"
+            ):
+                from app.cash_slots import SET_NOTE
+
+                item["condition"] = "；".join(
+                    filter(None, (item["condition"], SET_NOTE))
+                )
             items.append(item)
             references.append({"id": block_id, "source_id": reward["source_id"]})
             rows.append(
@@ -286,9 +313,51 @@ def assemble_contexts(
     }
 
 
-def category_contexts(connection, question, contexts, terms, now, *, qa_v3=False):
+def category_contexts(
+    connection, question, contexts, terms, now, *, qa_v3=False, include_all=None
+):
     material, unmapped = category_material(connection, question, contexts, terms)
-    scope = category_scope(terms, question) if qa_v3 else None
+    unknown = set()
+    if terms.slot_targets(question):
+        from app.search_terms import normalize_name
+
+        keys = {(c["activity_id"], c["method_id"]) for c in contexts}
+        if include_all is not None:
+            from app.site_retrieval import ACTIVE_STATES, catalog
+
+            _, methods = catalog(connection, now, terms)
+            keys = {
+                (row["activity_id"], mid)
+                for mid, row in methods.items()
+                if include_all or row["state"] in ACTIVE_STATES
+            }
+        query = (
+            sa.select(m.rewards)
+            .join(m.activities, m.rewards.c.activity_id == m.activities.c.id)
+            .join(
+                m.activity_versions,
+                sa.and_(
+                    m.rewards.c.activity_version_id == m.activity_versions.c.id,
+                    m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id,
+                    m.activities.c.source_fingerprint
+                    == m.activity_versions.c.source_fingerprint,
+                    m.activities.c.result_fingerprint
+                    == m.activity_versions.c.result_fingerprint,
+                ),
+            )
+            .where(sa.tuple_(m.rewards.c.activity_id, m.rewards.c.method_id).in_(keys))
+        )
+        for row in connection.execute(query).mappings():
+            resolved = terms.classify(row["name"], row["category"])
+            if (
+                resolved["fine"] == "點裝"
+                and not resolved["not_item"]
+                and terms.cash_slot(row["name"])["slot"] is None
+            ):
+                unknown.add(normalize_name(row["name"]))
+    scope = (
+        category_scope(terms, question, unknown_slots=len(unknown)) if qa_v3 else None
+    )
     result = assemble_contexts(
         contexts,
         material,

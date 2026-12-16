@@ -326,6 +326,10 @@ class PlayerQA:
                 terms = load_terms(connection)
                 if category_question(question, terms):
                     options = {"qa_v3": True} if self.qa_v3 else {}
+                    if terms.slot_targets(question):
+                        options["include_all"] = self.retriever.site_options.get(
+                            "include_all", False
+                        )
                     category_pack = category_contexts(
                         connection, question, contexts, terms, self.now, **options
                     )

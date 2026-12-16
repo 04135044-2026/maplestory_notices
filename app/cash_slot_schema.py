@@ -36,3 +36,25 @@ def reference_table(metadata):
         ),
         sa.Index("ix_cash_slot_names_name", "normalized_name"),
     )
+
+
+def correction_table(metadata):
+    return sa.Table(
+        "cash_slot_corrections",
+        metadata,
+        sa.Column("normalized_name", sa.Text, primary_key=True),
+        sa.Column("version", sa.Integer, primary_key=True),
+        sa.Column("slot", sa.Text),
+        sa.Column("cleared", sa.Boolean, nullable=False, server_default=sa.false()),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint("normalized_name <> ''", name="nonempty_slot_name"),
+        sa.CheckConstraint("version > 0", name="positive_slot_version"),
+        sa.CheckConstraint(
+            "(cleared AND slot IS NULL) OR (NOT cleared AND slot IS NOT NULL)",
+            name="slot_or_clear",
+        ),
+        sa.CheckConstraint(
+            "slot IN (" + ",".join(repr(s) for s in (*SLOTS, "套組")) + ")",
+            name="known_manual_slot",
+        ),
+    )

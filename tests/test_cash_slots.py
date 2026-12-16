@@ -124,10 +124,14 @@ def test_unnamed_placeholders_are_skipped_but_empty_export_is_rejected(tmp_path)
     assert len(parse_export(path)[0]) == 1
 
 
-@pytest.mark.parametrize("name", ("星光套組", "星光套裝箱", "星光服裝套交換券"))
+@pytest.mark.parametrize(
+    "name", ("星光套組", "星光套裝箱", "星光服裝套交換券", "XX服裝")
+)
 def test_sets_follow_reference_matching(name):
     assert match_slot(name, {}) == dict(slot="套組", method="set")
-    assert match_slot(name, {name: {"套服"}})["slot"] == "套服"
+    from app.search_terms import normalize_name
+
+    assert match_slot(name, {normalize_name(name): {"套服"}})["slot"] == "套服"
     assert match_slot("內容不明箱", {}) == dict(slot=None, method="unknown")
 
 

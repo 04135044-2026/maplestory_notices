@@ -86,13 +86,23 @@ def official_table_rows(connection, question, contexts, terms=None):
                 )
                 if matched:
                     seen.add(key)
+                    text = line.strip()
+                    if terms.slot_targets(question) and any(
+                        terms.classify(cell)["fine"] == "點裝"
+                        and terms.cash_slot(cell)["slot"] == "套組"
+                        and terms.slot_matches(cell, question)
+                        for cell in cells
+                    ):
+                        from app.cash_slots import SET_NOTE
+
+                        text += f"（{SET_NOTE}）"
                     rows.append(
                         {
                             "activity_id": aid,
                             "method_id": methods[0],
                             "block_id": block["id"],
                             "row_index": index,
-                            "text": line.strip(),
+                            "text": text,
                             "header": header,
                         }
                     )

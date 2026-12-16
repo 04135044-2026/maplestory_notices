@@ -167,6 +167,16 @@ def search_catalog(
         state = activity_state(dates, now)
         participation, claim = dates["participation"], dates["claim"]
         end = participation.get("end")
+        condition = reward["condition"] if reward else None
+        if (
+            reward
+            and terms.slot_targets(query)
+            and terms.classify(reward["name"], reward["category"])["fine"] == "點裝"
+            and terms.cash_slot(reward["name"])["slot"] == "套組"
+        ):
+            from app.cash_slots import SET_NOTE
+
+            condition = "；".join(filter(None, (condition, SET_NOTE)))
         result = {
             "kind": "reward" if reward else "method" if method else "activity",
             "activity_id": activity["id"],
@@ -181,7 +191,7 @@ def search_catalog(
                     "quantity": reward["quantity"],
                     "category": reward["category"],
                     "group": reward["group_name"],
-                    "condition": reward["condition"],
+                    "condition": condition,
                     "type": reward["search_context"]["type"],
                     "possible": reward["search_context"]["possible"],
                 }

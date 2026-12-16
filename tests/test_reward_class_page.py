@@ -124,7 +124,7 @@ def test_paging_filters_normalization_method_counts_and_escaping(classes):
     assert len(inventory(classes.conn)) == 56
     assert "&lt;script&gt;" in page.text and "<script>alert" not in page.text
     row = soup.select_one('[data-reward-key="壁爐"]')
-    assert row and row.find_all("td")[4].text == "1"
+    assert row and row.find_all("td")[5].text == "1"
     origin = row.select_one(".reward-class-origins a")
     assert origin and origin["href"].startswith("/activities/")
     assert origin.text == classes.conn.scalar(

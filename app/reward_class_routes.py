@@ -11,6 +11,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.engine import Connection
 
 from app import models as m
+from app.cash_slot_store import available as slots_available
+from app.cash_slot_store import save_slot
 from app.notice_jobs import write_lock
 from app.qa_keys import site_key_source
 from app.reward_class_page import available, inventory, query_string, view
@@ -117,6 +119,61 @@ def install_reward_classes(app, templates, clock, connection_dependency):
                     row["name"],
                     values.get("fine"),
                     not_item=values.get("not_item") == "1",
+                    cleared=action == "clear",
+                    restore=version,
+                    now=clock(),
+                )
+        except ValueError as exc:
+            with transactions() as connection:
+                return render(request, connection, {}, error=str(exc), status=422)
+        return RedirectResponse(
+            "/rewards/classes" + ("?" + back if back else ""), status_code=303
+        )
+
+    @app.post(
+        "/rewards/classes/slot",
+        dependencies=[Depends(require_private_page), Depends(require_write)],
+    )
+    def correct_slot(
+        request: Request,
+        form: Annotated[dict, Depends(watch_form)],
+        transactions: Annotated[object, Depends(class_transactions)],
+    ):
+        try:
+            if set(form) - {"key", "slot", "action", "version", "query"} or any(
+                len(v) != 1 for v in form.values()
+            ):
+                raise ValueError("表單欄位重複或無效。")
+            values = {k: v[0] for k, v in form.items()}
+            action = values.get("action", "save")
+            if action not in {"save", "clear", "restore"}:
+                raise ValueError("請選擇有效的操作。")
+            back = query_string(
+                {
+                    k: v[0]
+                    for k, v in parse_qs(
+                        values.get("query", ""), keep_blank_values=True
+                    ).items()
+                    if len(v) == 1
+                }
+            )
+            version = None
+            if action == "restore":
+                try:
+                    version = int(values.get("version", ""))
+                except ValueError:
+                    raise ValueError("請選擇有效的部位版本。") from None
+            with transactions() as connection:
+                if not available(connection) or not slots_available(connection):
+                    raise HTTPException(503, "部位標記尚未啟用")
+                write_lock(connection)
+                row = inventory(connection).get(values.get("key"))
+                if row is None or row["fine"] != "點裝" or row["not_item"]:
+                    raise ValueError("請選擇目前使用的點裝名稱。")
+                save_slot(
+                    connection,
+                    row["name"],
+                    values.get("slot"),
                     cleared=action == "clear",
                     restore=version,
                     now=clock(),

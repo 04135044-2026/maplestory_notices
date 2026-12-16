@@ -112,7 +112,16 @@ def literal_contains(value, query):
 class SearchTerms:
     """One request's active terminology; no I/O, patterns or fuzzy matching."""
 
-    def __init__(self, aliases=None, categories=(), *, classes=None, corrections=None):
+    def __init__(
+        self,
+        aliases=None,
+        categories=(),
+        *,
+        classes=None,
+        corrections=None,
+        slot_index=None,
+        slot_corrections=None,
+    ):
         if aliases is None:
             aliases = [
                 {"term": t, "also_find": list(a), "exclude_terms": list(e)}
@@ -121,6 +130,31 @@ class SearchTerms:
         self.aliases = {normalize_name(r["term"]): r for r in aliases}
         self.categories = tuple(categories)
         self.classes, self.corrections = classes, corrections
+        self.slot_index = slot_index or {}
+        self.slot_corrections = slot_corrections or {}
+
+    def slot_targets(self, question):
+        from app.cash_slots import requested_slots
+
+        if self.classes is None or not self.slot_index:
+            return set()
+        targets = self.category_targets(question)
+        if not (
+            "點裝" in targets
+            or "外觀與收藏" in targets
+            or self.category_labels(question) == ["外觀"]
+        ):
+            return set()
+        return requested_slots(question)
+
+    def cash_slot(self, name):
+        from app.cash_slot_store import resolve_slot
+
+        return resolve_slot(name, self.slot_index, self.slot_corrections)
+
+    def slot_matches(self, name, question):
+        targets = self.slot_targets(question)
+        return not targets or self.cash_slot(name)["slot"] in targets
 
     def classify(self, name, category=None):
         from app.reward_classes import resolve
@@ -136,6 +170,8 @@ class SearchTerms:
         if self.classes is not None:
             keywords.update(QUESTION_CATEGORY_SYNONYMS)
         resolved = self.classify(name)
+        if resolved["fine"] == "點裝" and not self.slot_matches(name, question):
+            return False
         if (
             resolved["fine"] is not None
             and name not in keywords
@@ -275,6 +311,13 @@ def reward_matches(reward, query, *, terms=None):
         resolved = terms.classify(reward.get("name") or "", reward.get("category"))
         if resolved["not_item"]:
             return False
+        if resolved["fine"] == "點裝" and terms.slot_targets(query):
+            if not terms.slot_matches(reward.get("name") or "", query):
+                return False
+            from app.cash_slots import SLOT_WORDS
+
+            if needle in SLOT_WORDS or needle.removeprefix("點裝") in SLOT_WORDS:
+                return True
         if needle == "點裝":
             return resolved["fine"] == "點裝"
         if needle in QUESTION_CATEGORY_SYNONYMS and resolved[

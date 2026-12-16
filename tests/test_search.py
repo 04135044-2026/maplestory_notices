@@ -201,7 +201,8 @@ def test_search_is_select_only_and_returns_current_versions(imported, monkeypatc
     sa.event.listen(connection, "before_cursor_execute", record)
     try:
         rows = search_catalog(connection, "椅子", now=FIXED_NOW)
-        assert rows and len(statements) == 10
+        # Slot snapshot adds two existence checks and two reference/history reads.
+        assert rows and len(statements) == 14
     finally:
         sa.event.remove(connection, "before_cursor_execute", record)
     for row in rows:

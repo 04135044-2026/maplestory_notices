@@ -39,6 +39,7 @@
 <form method="get" action="/rewards/classes" class="reward-class-filters">
   <label>大類<select name="big"><option value="">全部大類</option>{% for value in big_classes %}<option{% if filters.big == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
   <label>來源<select name="source"><option value="">全部來源</option>{% for key,label in sources.items() %}<option value="{{ key }}"{% if filters.source == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>部位<select name="slot"><option value="">全部部位</option>{% for value in slots %}<option{% if filters.slot == value %} selected{% endif %}>{{ value }}</option>{% endfor %}<option{% if filters.slot == '未知' %} selected{% endif %}>未知</option></select></label>
   <label class="check-label"><input type="checkbox" name="uncertain" value="1"{% if filters.uncertain %} checked{% endif %}>只看待確認</label>
   <label class="check-label"><input type="checkbox" name="unclassified" value="1"{% if filters.unclassified %} checked{% endif %}>只看未分類</label>
   <label class="search-field">搜尋<input type="search" name="q" value="{{ filters.q }}" maxlength="500"></label><button type="submit">篩選</button>
@@ -49,10 +50,13 @@
 <p>共 {{ total }} 個名稱 · 第 {{ page }}／{{ pages }} 頁，每頁最多 50 個</p>
 <div class="reward-class-table-wrap" role="region" aria-label="獎勵分類表，可左右捲動" tabindex="0">
 <table class="reward-class-table">
-<colgroup><col style="width:28%"><col style="width:15%"><col style="width:12%"><col style="width:14%"><col style="width:8%"><col style="width:23%"></colgroup>
-<thead><tr><th scope="col">獎勵名稱</th><th scope="col">細類</th><th scope="col">大類</th><th scope="col">來源</th><th scope="col">方法數</th><th scope="col">操作</th></tr></thead>
+<colgroup><col style="width:22%"><col style="width:12%"><col style="width:16%"><col style="width:10%"><col style="width:12%"><col style="width:6%"><col style="width:22%"></colgroup>
+<thead><tr><th scope="col">獎勵名稱</th><th scope="col">細類</th><th scope="col">部位</th><th scope="col">大類</th><th scope="col">來源</th><th scope="col">方法數</th><th scope="col">操作</th></tr></thead>
 <tbody>{% for row in rows %}<tr data-reward-key="{{ row.key }}">
-<td>{{ row.name }}</td><td>{{ row.fine or '尚未分類' }}</td><td>{{ row.big }}</td><td><span class="reward-class-badge">{{ row.badge }}</span>{% if row.not_item and row.uncertain %}<br><small>待確認</small>{% endif %}<br><small>判定來源：{{ row.source }}</small></td><td>{{ row.method_count }}</td>
+<td>{{ row.name }}</td><td>{{ row.fine or '尚未分類' }}</td><td>{% if row.fine == '點裝' and not row.not_item %}
+{{ row.cash_slot.slot or '未知' }}{% if row.cash_slot.method in ('exact', 'suffix') %}（拆檔）{% elif row.cash_slot.method == 'set' %}（套組）{% elif row.cash_slot.method == 'manual' %}（手動）{% endif %}
+{% if slots_ready %}<form action="/rewards/classes/slot" method="post"><input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}"><label>部位<select name="slot">{% for value in slots %}<option{% if row.cash_slot.slot == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label><button name="action" value="save">儲存部位</button></form>{% endif %}
+{% endif %}</td><td>{{ row.big }}</td><td><span class="reward-class-badge">{{ row.badge }}</span>{% if row.not_item and row.uncertain %}<br><small>待確認</small>{% endif %}<br><small>判定來源：{{ row.source }}</small></td><td>{{ row.method_count }}</td>
 <td><details class="reward-class-editor"><summary>修改</summary>
 <div class="reward-class-origins">出現在：<ul>{% for origin in row.origin_examples %}<li><a href="/activities/{{ origin.id }}">{{ origin.title }}</a>{% if origin.headers %}（表頭：{{ origin.headers|join('／') }}）{% endif %}</li>{% endfor %}</ul>{% if row.origin_extra %}<p>另有 {{ row.origin_extra }} 個</p>{% endif %}</div>
 <form action="/rewards/classes/correct" method="post">
@@ -61,8 +65,10 @@
 <label><input type="checkbox" name="not_item" value="1"{% if row.not_item %} checked{% endif %}>不是道具</label><button name="action" value="save">儲存修正</button>
 </form>
 {% if row.has_correction %}<form action="/rewards/classes/correct" method="post"><input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}"><button name="action" value="clear">清除修正</button></form>{% endif %}
-{% if row.history %}<details><summary>修改紀錄（{{ row.history|length }} 版）</summary><ol>{% for old in row.history %}<li>第 {{ old.version }} 版：{{ '清除修正' if old.cleared else old.fine }}{% if old.not_item and not old.cleared %} · 不是道具{% endif %}<form class="restore-class" action="/rewards/classes/correct" method="post"><input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}"><input type="hidden" name="version" value="{{ old.version }}"><button name="action" value="restore">還原此版</button></form></li>{% endfor %}</ol></details>{% endif %}
-</details></td></tr>{% else %}<tr><td colspan="6">沒有符合條件的名稱。</td></tr>{% endfor %}</tbody>
+{% if row.history or row.slot_history %}<details><summary>修改紀錄（分類 {{ row.history|length }} 版／部位 {{ row.slot_history|length }} 版）</summary><ol>{% for old in row.history %}<li>分類第 {{ old.version }} 版：{{ '清除修正' if old.cleared else old.fine }}{% if old.not_item and not old.cleared %} · 不是道具{% endif %}<form class="restore-class" action="/rewards/classes/correct" method="post"><input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}"><input type="hidden" name="version" value="{{ old.version }}"><button name="action" value="restore">還原此版</button></form></li>{% endfor %}
+{% for old in row.slot_history %}<li>部位第 {{ old.version }} 版：{{ '清除部位' if old.cleared else old.slot }}{% if row.fine == '點裝' and not row.not_item %}<form class="restore-class" action="/rewards/classes/slot" method="post"><input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}"><input type="hidden" name="version" value="{{ old.version }}"><button name="action" value="restore">還原部位此版</button></form>{% endif %}</li>{% endfor %}</ol></details>{% endif %}
+{% if row.cash_slot.method == 'manual' and row.fine == '點裝' and not row.not_item %}<form action="/rewards/classes/slot" method="post"><input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}"><button name="action" value="clear">清除部位</button></form>{% endif %}
+</details></td></tr>{% else %}<tr><td colspan="7">沒有符合條件的名稱。</td></tr>{% endfor %}</tbody>
 </table></div>
 <nav class="reward-class-pages" aria-label="分類清單分頁">{% if previous %}<a rel="prev" href="{{ previous }}">上一頁</a>{% endif %}<span>第 {{ page }}／{{ pages }} 頁</span>{% if next %}<a rel="next" href="{{ next }}">下一頁</a>{% endif %}</nav>
 {% endif %}</section>
