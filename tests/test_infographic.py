@@ -227,13 +227,35 @@ def test_centered_layout_number_nodes_spacing_and_independent_crop():
         assert abs(line["x"] + text_width(line["text"], line["size"]) / 2 - 540) < 0.01
     steps = next(c for c in doc.cards if c.key == "steps")
     for line in steps.lines[1:]:
-        assert line["y"] in (100, 194)
-    assert "M785 161v8" in doc.svg()
+        assert line["y"] in (100, 224)
+    assert "M785 165v30l-9 -9m9 9l9 -9" in doc.svg()
+    assert steps.height == 308 <= MAX_HEIGHTS["steps"]
     rewards = next(c for c in doc.cards if c.key == "rewards")
-    assert "　×1" in rewards.lines[1]["text"]
+    assert " ×1" in rewards.lines[1]["text"]
     for card in doc.cards:
         root = ET.fromstring(doc.svg(card.key))
         assert root.attrib["height"] == str(card.height)
         assert len(root.findall("{http://www.w3.org/2000/svg}g")) == 1
     with pytest.raises(ValueError):
         doc.svg("unknown")
+
+
+def test_reward_halfwidth_space_survives_svg_and_png():
+    doc = render_infographic(project_infographic(synthetic_note(), empty_values()))
+    root = ET.fromstring(doc.svg("rewards"))
+    text = next(
+        t
+        for t in root.iter("{http://www.w3.org/2000/svg}text")
+        if "×1" in (t.text or "")
+    )
+    assert text.text == "• 獎勵 0 ×1"
+    assert text.attrib["{http://www.w3.org/XML/1998/namespace}space"] == "preserve"
+    joined = doc.svg("rewards")
+    collapsed = joined.replace(" 0 ×1", " 0×1")
+
+    def png(svg):
+        return svg_to_bytes(
+            svg_string=svg, skip_system_fonts=True, font_files=[str(FONT_PATH)]
+        )
+
+    assert png(joined) != png(collapsed)

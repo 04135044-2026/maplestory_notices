@@ -295,6 +295,7 @@ def test_downloads_readonly_offline_dimensions_and_no_writes(client, monkeypatch
     import struct
     from io import BytesIO
     from unittest.mock import Mock
+    from urllib.parse import unquote
     from xml.etree import ElementTree as ET
     from zipfile import ZipFile
 
@@ -317,6 +318,12 @@ def test_downloads_readonly_offline_dimensions_and_no_writes(client, monkeypatch
     png = web.get(route + "/download/png")
     assert struct.unpack(">II", png.content[16:24]) == (1080, 1920)
     result = web.get(route + "/download/zip")
+    for extension, response in (("svg", svg), ("png", png), ("zip", result)):
+        disposition = response.headers["content-disposition"]
+        assert f'filename="infographic-{aid}.{extension}"' in disposition
+        assert unquote(disposition.split("filename*=UTF-8''")[1]) == (
+            note["title"] + "." + extension
+        )
     doc = render_infographic(project_infographic(note, empty_values()))
     with ZipFile(BytesIO(result.content)) as archive:
         assert archive.namelist() == [

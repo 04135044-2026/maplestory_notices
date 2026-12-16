@@ -2,6 +2,7 @@
 
 from io import BytesIO
 from typing import Annotated
+from urllib.parse import quote
 from zipfile import ZipFile
 
 from fastapi import Depends, HTTPException, Request
@@ -103,7 +104,11 @@ def install_infographics(app, templates, clock, connection_dependency):
             content,
             media_type=media,
             headers={
-                "Content-Disposition": f'attachment; filename="infographic.{format}"'
+                "Content-Disposition": (
+                    "attachment; "
+                    f'filename="infographic-{quote(activity_id, safe="")}.{format}"; '
+                    f"filename*=UTF-8''{quote(note['title'], safe='')}.{format}"
+                )
             },
         )
 

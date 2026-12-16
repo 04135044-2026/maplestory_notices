@@ -16,7 +16,7 @@ FONT_PATH = Path(__file__).parent / "assets/fonts/NotoSansTC.ttf"
 MAX_HEIGHTS = {
     "title": 360,
     "number": 290,
-    "steps": 290,
+    "steps": 320,
     "rewards": 410,
     "limits": 260,
     "advice": 190,
@@ -113,7 +113,7 @@ class Card:
             # Baselines reserve ascenders and descenders inside each line box.
             self.elements.append(
                 f'<text x="{line_x}" y="{top + size}" font-size="{size}" '
-                f'fill="{color}">{escape(line)}</text>'
+                f'fill="{color}" xml:space="preserve">{escape(line)}</text>'
             )
             self.lines.append(
                 {
@@ -221,11 +221,11 @@ def render_infographic(data):
         steps = new("steps")
         steps.text("怎麼做", 16, size=36, max_lines=1, color=NAVY)
         # Four nodes in a two-row route; the third continues below the second.
-        positions = [(80, 76), (570, 76), (570, 170), (80, 170)]
+        positions = [(80, 76), (570, 76), (570, 200), (80, 200)]
         arrows = [
             "M510 118h30l-9 -9m9 9l-9 9",
-            "M785 161v8l-6 -5m6 5l6 -5",
-            "M550 212h-30l9 -9m-9 9l9 9",
+            "M785 165v30l-9 -9m9 9l9 -9",
+            "M550 242h-30l9 -9m-9 9l9 9",
         ]
         for index, text in enumerate(data["steps"]):
             x, top = positions[index]
@@ -247,16 +247,16 @@ def render_infographic(data):
                     f'<path d="{arrows[index]}" stroke="{ORANGE}" '
                     'stroke-width="4" fill="none"/>'
                 )
-        steps.finish(254 if len(data["steps"]) > 2 else 160)
+        steps.finish(284 if len(data["steps"]) > 2 else 160)
 
     if data["rewards"] or data["remaining"]:
         rewards = new("rewards")
         y = rewards.text("重點獎勵", 16, size=36, max_lines=1, color=NAVY) + 10
         for reward in data["rewards"]:
             quantity = reward["quantity"]
-            suffix = f"　×{quantity}" if quantity not in (None, "") else ""
+            suffix = f" ×{quantity}" if quantity not in (None, "") else ""
             # Reserve quantity space so long names cannot hide the amount.
-            suffix = "　" + "".join(wrap(suffix.strip(), 32, 268, 1)) if suffix else ""
+            suffix = " " + "".join(wrap(suffix.strip(), 32, 268, 1)) if suffix else ""
             name = "".join(
                 wrap(reward["name"], 32, INNER - 40 - text_width(suffix, 32), 1)
             )
