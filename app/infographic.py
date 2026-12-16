@@ -53,6 +53,22 @@ def reward_choices(note):
     return result
 
 
+def method_choices(note):
+    return list(
+        dict.fromkeys(
+            m["title"] for m in note["methods"] if m["title"] != note["title"]
+        )
+    )
+
+
+def default_methods(note):
+    return [
+        name
+        for name in method_choices(note)
+        if not any(word in name for word in ("共同", "注意事項", "缺漏", "僅出現名稱"))
+    ]
+
+
 def project_infographic(note, values):
     def facts(label):
         return [
@@ -64,7 +80,13 @@ def project_infographic(note, values):
             if f["text"].strip() not in EMPTY
         ]
 
-    methods = [v["title"] for v in note["methods"] if v["title"] != note["title"]]
+    method_names = method_choices(note)
+    selection = values.get("selected_methods")
+    methods = (
+        default_methods(note)
+        if selection is None
+        else [name for name in method_names if name in selection]
+    )
     steps = methods if len(methods) >= 2 else facts("步驟")
     if len(steps) > 4:
         steps = [*steps[:3], f"＋{len(steps) - 3} 步"]
@@ -72,7 +94,15 @@ def project_infographic(note, values):
     selected = values.get("selected_rewards", [])
     known = {c["key"] for c in choices}
     # Explicit but now stale selections must never silently become the defaults.
-    rewards = [c for c in choices if c["key"] in selected] if selected else choices[:3]
+    rewards = [c for c in choices if c["key"] in selected]
+    if not selected:
+        seen = set()
+        for choice in choices:
+            if choice["name"] not in seen:
+                rewards.append(choice)
+                seen.add(choice["name"])
+            if len(rewards) == 3:
+                break
     periods = []
     for kind in ("participation", "claim"):
         candidates = [
@@ -110,6 +140,11 @@ def project_infographic(note, values):
         "remaining": len(choices) - len(rewards[:5]),
         "limits": facts("限制")[:2],
         "choices": choices,
+        "method_choices": method_names,
+        "checked_methods": default_methods(note) if selection is None else selection,
+        "stale_methods": [
+            name for name in (selection or []) if name not in method_names
+        ],
         "stale": [k for k in selected if k not in known],
         **{key: values.get(key, "") for key in FIELD_LIMITS},
     }
@@ -127,7 +162,11 @@ def version_history(connection, activity_id):
 
 
 def empty_values():
-    return {**dict.fromkeys(FIELD_LIMITS, ""), "selected_rewards": []}
+    return {
+        **dict.fromkeys(FIELD_LIMITS, ""),
+        "selected_rewards": [],
+        "selected_methods": None,
+    }
 
 
 def save_version(connection, note, form, history):
@@ -138,7 +177,10 @@ def save_version(connection, note, form, history):
         target = next((v for v in history if str(v["id"]) == value("version_id")), None)
         if target is None:
             raise HTTPException(404, "找不到這個懶人包版本")
-        values = {k: target[k] for k in (*FIELD_LIMITS, "selected_rewards")}
+        values = {
+            k: target[k]
+            for k in (*FIELD_LIMITS, "selected_rewards", "selected_methods")
+        }
     elif value("action") == "save":
         values = {}
         for key, (label, limit) in FIELD_LIMITS.items():
@@ -158,6 +200,13 @@ def save_version(connection, note, form, history):
         if any(k not in allowed for k in selected):
             raise HTTPException(400, "獎勵不屬於這個活動，請重新載入頁面")
         values["selected_rewards"] = selected
+        methods = list(dict.fromkeys(form.get("selected_methods", [])))
+        allowed_methods = set(method_choices(note)) | set(
+            (history[0].get("selected_methods") or []) if history else []
+        )
+        if any(name not in allowed_methods for name in methods):
+            raise HTTPException(400, "步驟方法不屬於這個活動，請重新載入頁面")
+        values["selected_methods"] = methods
     else:
         raise HTTPException(400, "不合法的懶人包操作")
     connection.execute(

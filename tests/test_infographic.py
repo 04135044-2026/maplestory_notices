@@ -186,5 +186,54 @@ def test_all_maximum_blocks_keep_fixed_fonts_and_fit_canvas():
         for line in card.lines:
             assert text_width(line["text"], line["size"]) <= line["width"] + 0.01
             assert line["y"] + line["height"] <= card.height
-            assert line["x"] + line["width"] <= 1000
+            assert (
+                line["x"]
+                + (
+                    text_width(line["text"], line["size"])
+                    if line["centered"]
+                    else line["width"]
+                )
+                <= 1000
+            )
     assert document.cards[-1].y + document.cards[-1].height <= 1880
+
+
+def test_method_defaults_explicit_selection_stale_and_reward_dedup():
+    note = synthetic_note(methods=7, rewards=2)
+    note["methods"][1]["title"] = "共同資格"
+    data = project_infographic(note, empty_values())
+    assert "共同資格" not in data["checked_methods"]
+    assert [r["name"] for r in data["rewards"]] == ["獎勵 0", "獎勵 1"]
+    assert data["remaining"] == 12
+    values = {**empty_values(), "selected_methods": ["路線 3", "共同資格", "舊方法"]}
+    data = project_infographic(note, values)
+    assert data["steps"] == ["共同資格", "路線 3"]
+    assert data["stale_methods"] == ["舊方法"]
+    assert values["selected_methods"][-1] == "舊方法"
+    values["selected_methods"] = []
+    assert project_infographic(note, values)["steps"][0] == "進入場地"
+
+
+def test_centered_layout_number_nodes_spacing_and_independent_crop():
+    data = project_infographic(
+        synthetic_note(methods=5),
+        {**empty_values(), "big_number": "123", "number_label": "項獎勵"},
+    )
+    doc = render_infographic(data)
+    assert abs(doc.cards[0].y - (1920 - doc.cards[-1].y - doc.cards[-1].height)) <= 1
+    number = next(c for c in doc.cards if c.key == "number")
+    assert number.lines[0]["size"] >= 160
+    for line in number.lines:
+        assert abs(line["x"] + text_width(line["text"], line["size"]) / 2 - 540) < 0.01
+    steps = next(c for c in doc.cards if c.key == "steps")
+    for line in steps.lines[1:]:
+        assert line["y"] in (100, 194)
+    assert "M785 161v8" in doc.svg()
+    rewards = next(c for c in doc.cards if c.key == "rewards")
+    assert "　×1" in rewards.lines[1]["text"]
+    for card in doc.cards:
+        root = ET.fromstring(doc.svg(card.key))
+        assert root.attrib["height"] == str(card.height)
+        assert len(root.findall("{http://www.w3.org/2000/svg}g")) == 1
+    with pytest.raises(ValueError):
+        doc.svg("unknown")

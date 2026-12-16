@@ -15,7 +15,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 FONT_PATH = Path(__file__).parent / "assets/fonts/NotoSansTC.ttf"
 MAX_HEIGHTS = {
     "title": 360,
-    "number": 190,
+    "number": 290,
     "steps": 290,
     "rewards": 410,
     "limits": 260,
@@ -32,7 +32,12 @@ def font():
 
 def clean(text):
     cmap = font().getBestCmap()
-    return "".join(c if ord(c) in cmap else "?" for c in " ".join(str(text).split()))
+    return "".join(
+        c if ord(c) in cmap else "?"
+        for c in " ".join(str(text).replace("　", "\ue000").split()).replace(
+            "\ue000", "　"
+        )
+    )
 
 
 def text_width(text, size):
@@ -98,14 +103,16 @@ class Card:
         x=80,
         color=INK,
         line_height=None,
+        centered=False,
     ):
         line_height = line_height or round(size * 1.25)
         lines = wrap(text, size, width, max_lines)
         for index, line in enumerate(lines):
             top = y + index * line_height
+            line_x = x + (width - text_width(line, size)) / 2 if centered else x
             # Baselines reserve ascenders and descenders inside each line box.
             self.elements.append(
-                f'<text x="{x}" y="{top + size}" font-size="{size}" '
+                f'<text x="{line_x}" y="{top + size}" font-size="{size}" '
                 f'fill="{color}">{escape(line)}</text>'
             )
             self.lines.append(
@@ -113,7 +120,8 @@ class Card:
                     "text": line,
                     "size": size,
                     "width": width,
-                    "x": x,
+                    "x": line_x,
+                    "centered": centered,
                     "y": top,
                     "height": line_height,
                 }
@@ -127,13 +135,23 @@ class Card:
         for line in self.lines:
             if text_width(line["text"], line["size"]) > line["width"] + 0.01:
                 raise ValueError("Infographic line exceeds its width")
+            if line["y"] < 0 or line["y"] + line["height"] > self.height:
+                raise ValueError("Infographic line exceeds its height")
 
 
 @dataclass
 class Infographic:
     cards: list[Card]
 
-    def svg(self):
+    def svg(self, card_key=None):
+        chosen = (
+            self.cards
+            if card_key is None
+            else [c for c in self.cards if c.key == card_key]
+        )
+        if not chosen:
+            raise ValueError("Unknown infographic card")
+        height = HEIGHT if card_key is None else chosen[0].height
         characters = "".join(
             sorted(
                 set("".join(line["text"] for card in self.cards for line in card.lines))
@@ -141,21 +159,22 @@ class Infographic:
         )
         encoded = embedded_font(characters)
         groups = []
-        for card in self.cards:
+        for card in chosen:
             background = "#fff0dc" if card.key in {"number", "advice"} else "#ffffff"
             groups.append(
-                f'<g id="{card.key}" transform="translate(0 {card.y})">'
+                f'<g id="{card.key}" '
+                f'transform="translate(0 {card.y if card_key is None else 0})">'
                 f'<rect x="48" width="984" height="{card.height}" rx="24" '
                 f'fill="{background}"/>{"".join(card.elements)}</g>'
             )
         return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" '
-            f'viewBox="0 0 1080 1920" role="img" aria-label="活動一圖懶人包">'
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="{height}" '
+            f'viewBox="0 0 1080 {height}" role="img" aria-label="活動一圖懶人包">'
             f"<style>@font-face{{font-family:InfographicNoto;src:url(data:font/ttf;base64,"
             f'{encoded}) format("truetype");font-weight:400}}'
             'text{font-family:InfographicNoto,"Noto Sans TC";font-weight:400;'
             "font-kerning:none;font-variant-ligatures:none}</style>"
-            '<rect width="1080" height="1920" fill="#eef3f7"/>'
+            f'<rect width="1080" height="{height}" fill="#eef3f7"/>'
             + "".join(groups)
             + "</svg>"
         )
@@ -189,9 +208,13 @@ def render_infographic(data):
 
     if data["big_number"]:
         number = new("number")
-        y = number.text(data["big_number"], 10, size=80, color=ORANGE, max_lines=1)
+        y = number.text(
+            data["big_number"], 10, size=160, color=ORANGE, max_lines=1, centered=True
+        )
         if data["number_label"]:
-            y = number.text(data["number_label"], y, size=32, max_lines=1)
+            y = number.text(
+                data["number_label"], y, size=32, max_lines=1, centered=True
+            )
         number.finish(y)
 
     if data["steps"]:
@@ -201,7 +224,7 @@ def render_infographic(data):
         positions = [(80, 76), (570, 76), (570, 170), (80, 170)]
         arrows = [
             "M510 118h30l-9 -9m9 9l-9 9",
-            "M770 156v12l-9 -9m9 9l9 -9",
+            "M785 161v8l-6 -5m6 5l6 -5",
             "M550 212h-30l9 -9m-9 9l9 9",
         ]
         for index, text in enumerate(data["steps"]):
@@ -210,7 +233,15 @@ def render_infographic(data):
                 f'<rect x="{x}" y="{top}" width="430" height="84" '
                 'rx="12" fill="#edf3f8"/>'
             )
-            steps.text(text, top + 4, size=28, width=406, x=x + 12, line_height=36)
+            node_lines = wrap(text, 28, 406, 2)
+            steps.text(
+                text,
+                top + (84 - len(node_lines) * 36) / 2,
+                size=28,
+                width=406,
+                x=x + 12,
+                line_height=36,
+            )
             if index < len(data["steps"]) - 1:
                 steps.elements.append(
                     f'<path d="{arrows[index]}" stroke="{ORANGE}" '
@@ -223,9 +254,9 @@ def render_infographic(data):
         y = rewards.text("重點獎勵", 16, size=36, max_lines=1, color=NAVY) + 10
         for reward in data["rewards"]:
             quantity = reward["quantity"]
-            suffix = f" × {quantity}" if quantity not in (None, "") else ""
+            suffix = f"　×{quantity}" if quantity not in (None, "") else ""
             # Reserve quantity space so long names cannot hide the amount.
-            suffix = "".join(wrap(suffix, 32, 300, 1))
+            suffix = "　" + "".join(wrap(suffix.strip(), 32, 268, 1)) if suffix else ""
             name = "".join(
                 wrap(reward["name"], 32, INNER - 40 - text_width(suffix, 32), 1)
             )
@@ -257,4 +288,7 @@ def render_infographic(data):
 
     if cards[-1].y + cards[-1].height > HEIGHT - 40:
         raise ValueError("Infographic exceeds the canvas")
+    offset = (HEIGHT - (cards[-1].y + cards[-1].height - cards[0].y)) // 2 - cards[0].y
+    for card in cards:
+        card.y += offset
     return Infographic(cards)

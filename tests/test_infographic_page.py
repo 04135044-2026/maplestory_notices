@@ -256,3 +256,79 @@ def test_actual_resplit_and_method_move_preserve_settings_without_cascade(split_
     assert version_history(connection, aid) == before
     assert web.get(route).status_code == 200
     assert version_history(connection, parent) == []
+
+
+@pytest.mark.database
+def test_method_selection_roundtrip_stale_restore_and_validation(client):
+    web, connection, app = client
+    aid, note, route = chosen(connection)
+    from app.infographic import method_choices
+
+    methods = method_choices(note)
+    assert submit(web, route, selected_methods=["invented"]).status_code == 400
+    selected = methods[:2]
+    assert submit(web, route, selected_methods=selected).status_code == 303
+    first = version_history(connection, aid)[0]
+    assert first["selected_methods"] == selected
+    assert submit(web, route).status_code == 303
+    assert version_history(connection, aid)[0]["selected_methods"] == []
+    assert (
+        submit(web, route, action="restore", version_id=str(first["id"])).status_code
+        == 303
+    )
+    assert version_history(connection, aid)[0]["selected_methods"] == selected
+    connection.execute(
+        m.infographic_versions.insert().values(
+            activity_id=aid, **{**empty_values(), "selected_methods": ["舊方法"]}
+        )
+    )
+    connection.commit()
+    html = web.get(route).text
+    assert "來源待確認" in html and "舊方法" in html
+    assert submit(web, route, selected_methods=["舊方法"]).status_code == 303
+    assert version_history(connection, aid)[0]["selected_methods"] == ["舊方法"]
+
+
+@pytest.mark.database
+def test_downloads_readonly_offline_dimensions_and_no_writes(client, monkeypatch):
+    import socket
+    import struct
+    from io import BytesIO
+    from unittest.mock import Mock
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    from app.infographic_svg import render_infographic
+
+    web, connection, app = client
+    aid, note, route = chosen(connection)
+    app.state.read_only = True
+    monkeypatch.setattr(
+        socket, "create_connection", Mock(side_effect=AssertionError("network"))
+    )
+    before = version_history(connection, aid)
+    svg = web.get(route + "/download/svg")
+    assert svg.status_code == 200
+    assert "attachment" in svg.headers["content-disposition"]
+    preview = BeautifulSoup(web.get(route).text, "html.parser").select_one(
+        ".infographic-preview svg"
+    )
+    assert ET.fromstring(svg.content).attrib["viewBox"] == preview["viewbox"]
+    png = web.get(route + "/download/png")
+    assert struct.unpack(">II", png.content[16:24]) == (1080, 1920)
+    result = web.get(route + "/download/zip")
+    doc = render_infographic(project_infographic(note, empty_values()))
+    with ZipFile(BytesIO(result.content)) as archive:
+        assert archive.namelist() == [
+            "0-full.png",
+            *[f"{i}-{c.key}.png" for i, c in enumerate(doc.cards, 1)],
+        ]
+        assert archive.read("0-full.png") == png.content
+        for i, card in enumerate(doc.cards, 1):
+            assert struct.unpack(">II", archive.read(f"{i}-{card.key}.png")[16:24]) == (
+                1080,
+                card.height,
+            )
+    assert web.get(route + "/download/nope").status_code == 404
+    assert web.get("/activities/not-found/infographic/download/png").status_code == 404
+    assert version_history(connection, aid) == before

@@ -688,6 +688,7 @@ infographic_versions = sa.Table(
     sa.Column("number_label", sa.Text, nullable=False),
     sa.Column("advice", sa.Text, nullable=False),
     sa.Column("selected_rewards", JSONB, nullable=False),
+    sa.Column("selected_methods", JSONB(none_as_null=True), nullable=True),
     sa.Column(
         "created_at",
         sa.DateTime(timezone=True),

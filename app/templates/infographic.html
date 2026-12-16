@@ -28,6 +28,10 @@
 <label>大數字（最多 8 字）<input type="text" name="big_number" maxlength="8" value="{{ values.big_number }}"></label>
 <label>數字說明（最多 12 字）<input type="text" name="number_label" maxlength="12" value="{{ values.number_label }}"></label>
 <label>一句話建議（最多 40 字）<textarea name="advice" maxlength="40" rows="3">{{ values.advice }}</textarea></label>
+<fieldset><legend>箭頭節點</legend><p>依官方順序排列；少於 2 個時改用步驟事實。</p>
+{% for name in data.method_choices %}<label><input type="checkbox" name="selected_methods" value="{{ name }}"{% if name in data.checked_methods %} checked{% endif %}> {{ name }}</label>{% endfor %}
+{% if data.stale_methods %}<p>來源待確認：以下方法不畫進圖，可取消後儲存移除。</p>{% for name in data.stale_methods %}<label><input type="checkbox" name="selected_methods" value="{{ name }}" checked> {{ name }}</label>{% endfor %}{% endif %}
+</fieldset>
 <fieldset><legend>重點獎勵（最多 5 項）</legend>
 {% for reward in data.choices %}<label><input type="checkbox" name="selected_rewards" value="{{ reward.key }}"{% if reward.key in values.selected_rewards %} checked{% endif %}> {{ reward.name }}{% if reward.quantity is not none and reward.quantity != '' %} × {{ reward.quantity }}{% endif %}<small>（{{ reward.method }}{% if reward.group %} · {{ reward.group }}{% endif %}）</small></label>{% else %}<p>目前沒有可選的獎勵。</p>{% endfor %}
 </fieldset>
@@ -36,8 +40,10 @@
 </form>
 {% endif %}
 {% if read_only and data.stale %}<p>來源待確認：有 {{ data.stale|length }} 項舊勾選未畫進圖。</p>{% endif %}
+<p>下載已儲存的內容：<a href="/activities/{{ note.id }}/infographic/download/png">下載整張 PNG</a> · <a href="/activities/{{ note.id }}/infographic/download/svg">下載 SVG</a> · <a href="/activities/{{ note.id }}/infographic/download/zip">下載全部區塊 ZIP</a></p>
+{% if data.stale_methods and read_only %}<p>來源待確認：{{ data.stale_methods|join('、') }}</p>{% endif %}
 {% if history %}<details class="infographic-history"><summary>修改紀錄（{{ history|length }} 版）</summary>
-{% for version in history %}<section><h2>版本 {{ version.id }}</h2><p>{{ version.created_at }}</p><dl><dt>大數字</dt><dd>{{ version.big_number }} {{ version.number_label }}</dd><dt>建議</dt><dd>{{ version.advice }}</dd><dt>勾選獎勵</dt><dd>{{ version.selected_rewards|join('、') or '官方順序前 3 項' }}</dd></dl>
+{% for version in history %}<section><h2>版本 {{ version.id }}</h2><p>{{ version.created_at }}</p><dl><dt>大數字</dt><dd>{{ version.big_number }} {{ version.number_label }}</dd><dt>建議</dt><dd>{{ version.advice }}</dd><dt>箭頭節點</dt><dd>{{ version.selected_methods|join("、") if version.selected_methods is not none else "預設節點" }}</dd><dt>勾選獎勵</dt><dd>{{ version.selected_rewards|join('、') or '官方順序前 3 項' }}</dd></dl>
 {% if not read_only %}<form method="post" action="/activities/{{ note.id }}/infographic"><input type="hidden" name="action" value="restore"><input type="hidden" name="version_id" value="{{ version.id }}"><button>還原此版本</button></form>{% endif %}</section>{% endfor %}
 </details>{% endif %}
 </section></div>
