@@ -1,0 +1,313 @@
+"""Read-only calendar projection of current timelines and official dated benefits."""
+
+import calendar
+import re
+from datetime import date, datetime
+from urllib.parse import urlsplit
+
+from sqlalchemy import select
+
+from app import models as m
+from app.date_groups import date_groups
+from app.notes import activity_note
+from app.notice_periods import announcement_period
+from app.periods import TAIPEI, database_timelines
+from app.watch import current_targets, saved_watches
+
+
+def month_start(value, *, now):
+    """Invalid URL months fall back to the caller's Taipei month."""
+    if now.tzinfo is None:
+        raise ValueError("The calendar clock must include a timezone")
+    if isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}", value):
+        try:
+            return date.fromisoformat(value + "-01")
+        except ValueError:
+            pass
+    return now.astimezone(TAIPEI).date().replace(day=1)
+
+
+def _day(point):
+    if not point:
+        return None
+    try:
+        if point.get("exact") is not None:
+            return datetime.fromtimestamp(point["exact"] / 1000, TAIPEI).date()
+        return date.fromisoformat(point["date"])
+    except (KeyError, ValueError, TypeError, OverflowError, OSError):
+        return None
+
+
+def _boundaries(timeline):
+    for kind, name, side in (
+        ("start", "participation", "start"),
+        ("end", "participation", "end"),
+        ("claim_end", "claim", "end"),
+    ):
+        period = timeline.get(name, {})
+        parts = period.get("phases") or [period]
+        for part in parts:
+            source = part.get("source") or period.get("source") or {}
+            day = _day(part.get(side))
+            if day:
+                yield kind, day, source, False
+            elif source and not period.get("permanent"):
+                yield kind, None, source, True
+
+
+def build_month(records, month, *, now, watched=False, notice=""):
+    """Project loaded records without I/O; days include every date of the month.
+
+    Records contain activity identity, timelines, current methods and optional
+    dated own_sources. Unknown boundaries stay separate and never invent dates.
+    Notice choices are computed before applying the notice filter.
+    """
+    first = month_start(month, now=now)
+    days = {
+        date(first.year, first.month, n).isoformat(): []
+        for n in range(1, calendar.monthrange(first.year, first.month)[1] + 1)
+    }
+    events, unknown, spans, choices = [], [], {}, {}
+    seen, uncertain_seen = set(), set()
+    for record in records:
+        if watched and not record.get("watched"):
+            continue
+        aid, nid = record["activity_id"], record["notice_id"]
+        activity_dates = {
+            (kind, day)
+            for kind, day, _, missing in _boundaries(record["timeline"])
+            if not missing
+        }
+        scopes = [(None, record["activity_title"], record["timeline"], [])] + [
+            (
+                method["method_id"],
+                method["title"],
+                method["timeline"],
+                method.get("own_sources", []),
+            )
+            for method in record.get("methods", [])
+        ]
+
+        def add(
+            kind,
+            day,
+            mid,
+            title,
+            source,
+            sources=None,
+            *,
+            aid=aid,
+            nid=nid,
+            record=record,
+        ):
+            if day and day.isoformat() not in days:
+                return
+            # Repeated imported method names represent the same dated item.
+            key = (aid, kind, day, title)
+            target_seen = seen if day else uncertain_seen
+            if key in target_seen:
+                return
+            target_seen.add(key)
+            event = {
+                "kind": kind,
+                "activity_id": aid,
+                "method_id": mid,
+                "date": day.isoformat() if day else None,
+                "source_id": source.get("source_id", source.get("id")),
+                "source_text": source.get("text", ""),
+                "notice_id": nid,
+                "activity_title": record["activity_title"],
+                "title": title,
+                "sources": sources or [],
+                "url": "/activities/" + aid + ("#" + mid if mid else ""),
+            }
+            (events if day else unknown).append(event)
+
+        for mid, title, timeline, sources in scopes:
+            label = record["activity_title"]
+            if mid and title != label:
+                label += " › " + title
+            for kind, day, source, _missing in _boundaries(timeline):
+                if mid and (kind, day) in activity_dates:
+                    continue
+                add(kind, day, mid, label, source)
+            if mid and "星期天楓之谷" in record["activity_title"]:
+                grouped = date_groups(sources, timeline.get("participation", {}))
+                for group in grouped["groups"] if grouped else []:
+                    add(
+                        "sunday",
+                        date.fromisoformat(group["date"]),
+                        mid,
+                        record["activity_title"],
+                        group,
+                        group["sources"],
+                    )
+
+        whole = record.get("announcement_period")
+        start, end = (_day((whole or {}).get(side)) for side in ("start", "end"))
+        span = spans.setdefault(
+            nid,
+            {
+                "notice_id": nid,
+                "title": record["notice_title"],
+                "start": start,
+                "end": end,
+                "inferred": not (start and end),
+            },
+        )
+        if span["inferred"]:
+            for kind, day in activity_dates:
+                if kind == "start":
+                    span["start"] = min(filter(None, (span["start"], day)))
+                elif kind == "end":
+                    span["end"] = max(filter(None, (span["end"], day)))
+
+    for event in events:
+        choices[event["notice_id"]] = next(
+            s["title"] for s in spans.values() if s["notice_id"] == event["notice_id"]
+        )
+        if not notice or event["notice_id"] == notice:
+            days[event["date"]].append(event)
+    bars = []
+    last = date.fromisoformat(next(reversed(days)))
+    for span in spans.values():
+        if (
+            span["start"]
+            and span["end"]
+            and span["start"] <= last
+            and span["end"] >= first
+        ):
+            if not notice or span["notice_id"] == notice:
+                bars.append(
+                    {
+                        **span,
+                        "start": span["start"].isoformat(),
+                        "end": span["end"].isoformat(),
+                        "description": "依活動日期彙整"
+                        if span["inferred"]
+                        else "公告期間",
+                    }
+                )
+    return {
+        "month": first.strftime("%Y-%m"),
+        "today": now.astimezone(TAIPEI).date().isoformat(),
+        "days": days,
+        "unknown": [e for e in unknown if not notice or e["notice_id"] == notice],
+        "bars": bars,
+        "notices": choices,
+        "empty_watches": watched and not any(r.get("watched") for r in records),
+    }
+
+
+def calendar_month(connection, month, *, now, watched=False, notice=""):
+    """Load current versions only. The caller owns the read transaction."""
+    current = (
+        m.activities.join(
+            m.activity_versions,
+            (m.activities.c.id == m.activity_versions.c.activity_id)
+            & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
+            & (
+                m.activities.c.source_fingerprint
+                == m.activity_versions.c.source_fingerprint
+            )
+            & (
+                m.activities.c.result_fingerprint
+                == m.activity_versions.c.result_fingerprint
+            ),
+        )
+        .join(m.notices, m.activities.c.notice_id == m.notices.c.id)
+        .join(
+            m.source_snapshots,
+            m.activities.c.snapshot_id == m.source_snapshots.c.id,
+        )
+        .outerjoin(
+            m.notice_registry, m.activities.c.notice_id == m.notice_registry.c.notice_id
+        )
+    )
+    rows = list(
+        connection.execute(
+            select(
+                m.activities,
+                m.activity_versions.c.id.label("version_id"),
+                m.activity_versions.c.payload,
+                m.notices.c.title.label("notice_title"),
+                m.source_snapshots.c.html,
+                m.notice_registry.c.published_date,
+            )
+            .select_from(current)
+            .order_by(m.activities.c.catalog_order, m.activities.c.id)
+        ).mappings()
+    )
+    timelines = database_timelines(connection)
+    evidence = {
+        (r["activity_id"], r["source_id"]): r["original_id"]
+        for r in connection.execute(
+            select(
+                m.activity_blocks.c.activity_id,
+                m.activity_blocks.c.source_id,
+                m.original_blocks.c.source_id.label("original_id"),
+            )
+            .join(
+                m.original_blocks,
+                m.activity_blocks.c.block_id == m.original_blocks.c.id,
+            )
+            .where(
+                m.activity_blocks.c.activity_version_id.in_(
+                    [r["version_id"] for r in rows]
+                )
+            )
+        ).mappings()
+    }
+    # Imported source IDs may be aliases; expose canonical official block IDs.
+    for (aid, _mid), timeline in timelines.items():
+        for period in timeline.values():
+            if not isinstance(period, dict):
+                continue
+            source = period.get("source")
+            if source:
+                source["id"] = evidence.get((aid, source.get("id")), source.get("id"))
+    methods = {r["id"]: r for r in connection.execute(select(m.methods)).mappings()}
+    watched_ids = set()
+    if watched:
+        saved = saved_watches(connection)
+        watched_ids = {
+            urlsplit(target["url"]).path.rsplit("/", 1)[-1]
+            for key, target in current_targets(connection).items()
+            if key in saved
+        }
+    records = []
+    for row in rows:
+        aid = row["id"]
+        if watched and aid not in watched_ids:
+            continue
+        # Reuse the activity page's canonical, ordered own evidence projection.
+        note = (
+            activity_note(connection, aid, now=now)
+            if "星期天楓之谷" in row["title"]
+            else None
+        )
+        own = {s["id"]: s["own_sources"] for s in note["methods"]} if note else {}
+        records.append(
+            {
+                "activity_id": aid,
+                "activity_title": row["title"],
+                "notice_id": row["notice_id"],
+                "notice_title": row["notice_title"],
+                "watched": aid in watched_ids,
+                "timeline": timelines.get((aid, None), {}),
+                "announcement_period": announcement_period(
+                    bytes(row["html"]).decode("utf-8"), row["published_date"]
+                ),
+                "methods": [
+                    {
+                        "method_id": mid,
+                        "title": methods[mid]["title"],
+                        "timeline": timelines.get((aid, mid), {}),
+                        "own_sources": own.get(mid, []),
+                    }
+                    for mid in dict.fromkeys(row["payload"].get("method_ids", []))
+                    if mid in methods and methods[mid]["activity_id"] == aid
+                ],
+            }
+        )
+    return build_month(records, month, now=now, watched=watched, notice=notice)
