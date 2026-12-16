@@ -322,6 +322,8 @@ Get-ScheduledTask -TaskName $siteTaskName | Get-ScheduledTaskInfo
 
 工單 57 已於 2026-12-16 經正式審查及維護者核准部署 `ef89e83`：完整備份並驗證可讀後，正式庫升級至 `0026_cash_slot_corrections`，首次匯入 26,604 筆拆檔名稱。105 個點裝名稱比對為完整 55、去後綴 23、套組 16、歧義 0、未知 11；42 張既有資料表（遷移版本表除外）的筆數及雜湊不變。網站已由固定排程重啟，首頁、問答、健康檢查及獎勵分類頁均回傳 200；實際搜尋「點裝武器」包含喵喵毛線團兌換券、「披風」包含墮落城市搖滾節旗幟交換券。手動部位表保持空白，「啾啾漢堡服裝 → 套服」留維護者在獎勵分類頁操作；重啟後僅既有通知服務的狀態表變動，未呼叫模型或推送遠端。備份、逐表核對及 HTTP 證據在本機 `.scratch/python-rewrite/57-deploy/`。
 
+工單 58 已於 2026-12-16 經 Claude 第 1 輪正式審查及維護者核准部署 `8978ef2`：完整備份並驗證可讀後，正式庫升級至 `0027_infographic_versions`，44 張既有資料表（遷移版本表除外）的筆數與雜湊不變，新增的懶人包版本表為空。18:18 台北時間以固定排程 Restart 重啟，port 3221 由新程序 PID 23036 監聽；首頁、日曆、健康檢查及三個活動的懶人包頁均回傳 200。終末作戰日誌、幽靈衝擊波、星期天楓之谷的 PNG／SVG／ZIP 共 9 次下載均成功，整張尺寸為 1080×1920，中文下載檔名及 ZIP 內容檢查通過。驗證只讀，沒有在正式庫新增懶人包版本；重啟後僅既有 `notice_alert_state` 狀態表變動，未呼叫模型或推送遠端。部署備份與驗證證據在本機 `.scratch/python-rewrite/58-deploy/`。
+
 暫停維護時，請先 `Disable-ScheduledTask -TaskName $siteTaskName`，再 `Stop-ScheduledTask -TaskName $siteTaskName`，避免定時觸發在 5 分鐘內重新啟動。恢復時先 `Enable-ScheduledTask -TaskName $siteTaskName`，再使用 Restart。若要一併移除，可在停用及停止後執行 Remove。實際意外結束恢復與維護者重開機登入驗收均已通過；後續套用沿用本節的固定排程指令。
 
 開發資料庫遷移只接受 `maple_py`，不會在網站啟動時自動執行：
