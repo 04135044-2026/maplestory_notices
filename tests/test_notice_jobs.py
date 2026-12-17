@@ -94,6 +94,49 @@ def queue_web(web, monkeypatch):
     return client, connection, backup, http, app
 
 
+def saved_notice(connection, index, kind="related", **result):
+    url = f"https://maplestory.beanfun.com/bulletin?bid={90000 + index}"
+    nid = fingerprint(url)[:24]
+    connection.execute(
+        m.notices.insert().values(
+            id=nid,
+            url=url,
+            title=f"Saved notice {index}",
+            kind=kind,
+        )
+    )
+    connection.execute(
+        m.notice_registry.insert().values(
+            notice_id=nid,
+            checked_at=FIXED_NOW,
+            published_date=(FIXED_NOW - timedelta(days=index)).date(),
+            attempts=1,
+            result={"outcome": "unmatched", **result},
+        )
+    )
+    return nid
+
+
+@pytest.mark.database
+def test_related_default_hides_ignored_notices_and_excludes_them_from_counts(queue_web):
+    from app.notice_jobs import discovery_view
+
+    client, connection, *_ = queue_web
+    visible = saved_notice(connection, 0)
+    hidden = saved_notice(connection, 1, ignored=True)
+    view = discovery_view(connection, "related")
+    assert hidden not in {entry["id"] for entry in view["entries"]}
+    assert visible in {entry["id"] for entry in view["entries"]}
+    assert view["counts"]["related"] == 1
+    soup = BeautifulSoup(client.get("/discover?kind=related").text, "html.parser")
+    assert (
+        soup.select_one('.notice-filters [aria-current="page"]').get_text(strip=True)
+        == "相關異動 1"
+    )
+    assert "共 1 篇" in soup.select_one(".saved-notice-group").get_text(" ", strip=True)
+    assert not soup.select_one(f'.notice-entry a[href="/discover/{hidden}"]')
+
+
 def action(client, path="check"):
     response = client.post(
         "/discover/" + path, data={"action": path}, follow_redirects=False
@@ -222,8 +265,11 @@ def test_unmatched_related_job_saves_source_without_requeuing(queue_web):
         history["result"]["outcome"] == "unmatched"
         and history["snapshot_id"] is not None
     )
-    assert BeautifulSoup(
+    assert not BeautifulSoup(
         client.get("/discover?kind=related").text, "html.parser"
+    ).select(".notice-entry")
+    assert BeautifulSoup(
+        client.get("/discover?kind=related&ignored=1").text, "html.parser"
     ).select(".notice-entry")
     before = [c for c in http.calls if urlsplit(c[1]).path != "/main"]
     assert action(client).status_code == 303
@@ -696,3 +742,144 @@ def test_progressive_all_button_and_local_script(queue_web):
     )
     assert "fetch('/discover/status.json'" in script.text
     assert "/discover/continue.json" not in script.text and "POST" not in script.text
+
+
+@pytest.mark.database
+def test_related_expand_labels_pagination_and_read_only_fixed_queries(queue_web):
+    from app.notice_jobs import discovery_view
+    from app.unmatched_notices import unmatched_view
+
+    client, connection, _, http, _ = queue_web
+    visible = [
+        saved_notice(connection, 100),
+        saved_notice(
+            connection, 101, ignored=False, ignored_by="maintainer", outcome="related"
+        ),
+    ]
+    hidden = [
+        saved_notice(
+            connection,
+            i,
+            ignored=True,
+            outcome="related" if i % 2 else "unmatched",
+            **({"ignored_by": "title_rule"} if i % 2 else {}),
+        )
+        for i in range(35)
+    ]
+    unmatched_before = unmatched_view(connection)
+    before = [
+        list(connection.execute(sa.select(table)).mappings())
+        for table in m.metadata.sorted_tables
+    ]
+    calls = list(http.calls)
+    statements = []
+
+    def capture(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    sa.event.listen(connection, "before_cursor_execute", capture)
+    try:
+        for mode, expected_total in ((None, 2), ("1", 37), ("abc", 2), ("true", 2)):
+            statements.clear()
+            view = discovery_view(connection, "related", 999, mode)
+            assert len(statements) == 4
+            assert all(sql.lstrip().upper().startswith("SELECT") for sql in statements)
+            assert view["total"] == expected_total
+            assert view["counts"]["related"] == 2
+            assert view["page"] == view["pages"] == (2 if mode == "1" else 1)
+        for mode in ("", "&ignored=abc", "&ignored=0"):
+            soup = BeautifulSoup(
+                client.get("/discover?kind=related" + mode).text, "html.parser"
+            )
+            assert {a["href"] for a in soup.select(".notice-entry h3 a")} == {
+                "/discover/" + nid for nid in visible
+            }
+            assert "顯示已忽略的 35 篇 ▸" in soup.get_text()
+            assert soup.select_one('a[href="/discover?kind=related&ignored=1"]')
+            assert [
+                b.get_text(strip=True) for b in soup.select(".notice-entry .rule-split")
+            ] == ["未找到對應異動", "已保存異動比對"]
+        for page_number in (1, 2):
+            soup = BeautifulSoup(
+                client.get(f"/discover?kind=related&ignored=1&page={page_number}").text,
+                "html.parser",
+            )
+            assert "共 37 篇（含已忽略 35 篇）" in soup.get_text()
+            assert (
+                soup.select_one('.notice-filters [aria-current="page"]').get_text(
+                    strip=True
+                )
+                == "相關異動 2"
+            )
+            assert (
+                "隱藏已忽略的公告 ▴"
+                in soup.select('a[href="/discover?kind=related"]')[-1].get_text()
+            )
+            for link in soup.select('[aria-label="公告分頁"] a'):
+                assert parse_qs(urlsplit(link["href"]).query)["ignored"] == ["1"]
+            for card in soup.select(".notice-entry"):
+                nid = card.select_one("h3 a")["href"].split("/")[-1]
+                if nid in hidden:
+                    index = hidden.index(nid)
+                    assert card.select_one(".rule-split").get_text(strip=True) == (
+                        "已忽略（商城／維護）" if index % 2 else "已忽略"
+                    )
+        all_ids = []
+        for page_number in (1, 2):
+            soup = BeautifulSoup(
+                client.get(f"/discover?kind=all&ignored=1&page={page_number}").text,
+                "html.parser",
+            )
+            assert (
+                soup.select_one('a[href="/discover?kind=related"]').get_text(strip=True)
+                == "相關異動 2"
+            )
+            for card in soup.select(".notice-entry"):
+                nid = card.select_one("h3 a")["href"].split("/")[-1]
+                all_ids.append(nid)
+                if nid in hidden:
+                    assert "已忽略" in card.select_one(".rule-split").get_text()
+        assert set(hidden + visible) <= set(all_ids)
+    finally:
+        sa.event.remove(connection, "before_cursor_execute", capture)
+    assert unmatched_view(connection) == unmatched_before
+    assert [
+        list(connection.execute(sa.select(table)).mappings())
+        for table in m.metadata.sorted_tables
+    ] == before
+    assert http.calls == calls
+
+
+@pytest.mark.database
+@pytest.mark.parametrize("kind", ["version", "routine"])
+def test_related_ignore_does_not_change_other_categories(queue_web, kind):
+    from app.notice_jobs import discovery_view
+
+    client, connection, *_ = queue_web
+    saved_notice(connection, 200, ignored=True)
+    expected = [
+        saved_notice(connection, 300 + i, kind, ignored=True) for i in range(33)
+    ]
+    for page_number, ids in ((1, expected[:30]), (2, expected[30:])):
+        ordinary = discovery_view(connection, kind, page_number)
+        assert discovery_view(connection, kind, page_number, "1") == ordinary
+        assert ordinary["counts"][kind] >= 33
+        assert ordinary["pages"] == 2
+        assert [
+            row["id"] for row in ordinary["entries"] if row["id"] in expected
+        ] == ids
+        normal = client.get(f"/discover?kind={kind}&page={page_number}").text
+        assert (
+            client.get(f"/discover?kind={kind}&page={page_number}&ignored=1").text
+            == normal
+        )
+        assert "顯示已忽略" not in normal
+
+
+@pytest.mark.database
+def test_related_without_ignored_has_no_toggle(queue_web):
+    client, connection, *_ = queue_web
+    for path in ("/discover?kind=related", "/discover?kind=related&ignored=1"):
+        assert "隱藏已忽略" not in client.get(path).text
+    saved_notice(connection, 0, ignored=False)
+    assert "顯示已忽略" not in client.get("/discover?kind=related").text

@@ -223,7 +223,9 @@ def test_bulletin_outcomes(web, title, content, outcome):
 
 
 @pytest.mark.database
-def test_unmatched_related_attempts_save_sources_and_remain_visible(web):
+def test_unmatched_related_attempts_save_sources_and_remain_available_when_expanded(
+    web,
+):
     client, connection, _, fake, _ = web
     url = "https://maplestory.beanfun.com/bulletin?bid=999995"
     nid = fingerprint(url)[:24]
@@ -248,8 +250,9 @@ def test_unmatched_related_attempts_save_sources_and_remain_visible(web):
     from app.notice_jobs import discovery_view
 
     view = discovery_view(connection, "related")
-    assert view["entries"] and view["counts"].get("related", 0) == 1
-    assert "皇家美容院" in client.get("/discover?kind=related").text
+    assert not view["entries"] and view["counts"].get("related", 0) == 0
+    assert discovery_view(connection, "related", ignored="1")["entries"]
+    assert "皇家美容院" in client.get("/discover?kind=related&ignored=1").text
     assert client.get("/discover/" + nid).status_code == 200
 
 

@@ -150,6 +150,7 @@ def install_discovery(app, templates, clock, connection_dependency):
                     need_connection(connection),
                     request.query_params.get("kind", "version"),
                     request.query_params.get("page", "1"),
+                    request.query_params.get("ignored"),
                 ),
                 **hidden_notice_view(need_connection(connection), clock()),
                 "window": discovery_window(clock()),

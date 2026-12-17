@@ -505,9 +505,10 @@ def discovery_progress(connection, current=None):
     )
 
 
-def discovery_view(connection, kind="version", page=1):
+def discovery_view(connection, kind="version", page=1, ignored=None):
     """Four SELECTs, independent of the number of notices, jobs or runs."""
     kind = kind if kind in {"version", "related", "routine", "all"} else "version"
+    show_ignored = kind == "related" and ignored == "1"
     try:
         page = max(1, int(page))
     except (ValueError, TypeError):
@@ -515,14 +516,20 @@ def discovery_view(connection, kind="version", page=1):
     source = m.notices.join(
         m.notice_registry, m.notices.c.id == m.notice_registry.c.notice_id
     )
-    counts = dict(
-        connection.execute(
-            select(m.notices.c.kind, func.count())
-            .select_from(source)
-            .group_by(m.notices.c.kind)
-        ).all()
+    is_ignored = (m.notices.c.kind == "related") & func.coalesce(
+        m.notice_registry.c.result["ignored"].as_boolean(), False
     )
-    total = sum(counts.values()) if kind == "all" else counts.get(kind, 0)
+    count_rows = connection.execute(
+        select(m.notices.c.kind, func.count(), func.count().filter(is_ignored))
+        .select_from(source)
+        .group_by(m.notices.c.kind)
+    ).all()
+    saved_counts = {key: count for key, count, _ in count_rows}
+    ignored_count = sum(count for _, _, count in count_rows)
+    counts = {**saved_counts, "related": saved_counts.get("related", 0) - ignored_count}
+    total = sum(saved_counts.values()) if kind == "all" else counts.get(kind, 0)
+    if show_ignored:
+        total += ignored_count
     pages = max(1, (total + 29) // 30)
     page = min(page, pages)
     query = select(
@@ -585,6 +592,8 @@ def discovery_view(connection, kind="version", page=1):
     ).select_from(source)
     if kind != "all":
         query = query.where(m.notices.c.kind == kind)
+    if kind == "related" and not show_ignored:
+        query = query.where(~is_ignored)
     entries = list(
         connection.execute(
             query.order_by(
@@ -618,6 +627,10 @@ def discovery_view(connection, kind="version", page=1):
     return {
         "entries": entries,
         "counts": counts,
+        "saved_counts": saved_counts,
+        "total": total,
+        "ignored_count": ignored_count,
+        "show_ignored": show_ignored,
         "kind": kind,
         "page": page,
         "pages": pages,

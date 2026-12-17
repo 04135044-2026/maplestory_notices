@@ -531,6 +531,10 @@ def test_unmatched_is_saved_and_rematch_uses_saved_source_only(web):
 
 
 def test_ignore_is_reversible_and_survives_unchanged_and_changed_imports(web):
+    from bs4 import BeautifulSoup
+
+    from app.notice_jobs import discovery_view
+
     client, conn, _, http, _ = web
     nid = save_unmatched(web)
     before = protected(conn)
@@ -542,6 +546,11 @@ def test_ignore_is_reversible_and_survives_unchanged_and_changed_imports(web):
         .one()
     )
     assert action(client, nid, "ignore").status_code == 303
+    assert nid not in {row["id"] for row in discovery_view(conn, "related")["entries"]}
+    detail = BeautifulSoup(client.get(f"/discover/{nid}").text, "html.parser")
+    for name in ("unignore", "rematch"):
+        assert detail.select_one(f'form[action="/discover/{nid}/{name}"]')
+    assert client.get(f"/discover/{nid}/original").status_code == 200
     ignored = (
         conn.execute(
             sa.select(m.notice_registry).where(m.notice_registry.c.notice_id == nid)
@@ -575,6 +584,12 @@ def test_ignore_is_reversible_and_survives_unchanged_and_changed_imports(web):
         assert not any(row["id"] == nid for row in unmatched_view(conn))
     assert action(client, nid, "unignore").status_code == 303
     assert any(row["id"] == nid for row in unmatched_view(conn))
+    assert nid in {row["id"] for row in discovery_view(conn, "related")["entries"]}
+    soup = BeautifulSoup(client.get("/discover?kind=related").text, "html.parser")
+    card = soup.select_one(f'.notice-entry a[href="/discover/{nid}"]').find_parent(
+        "div"
+    )
+    assert card.select_one(".rule-split").get_text(strip=True) == "未找到對應異動"
 
 
 @pytest.mark.parametrize(
