@@ -165,7 +165,8 @@
     // Unwatching in "only watched" still needs the server's unsaved controls.
     const back = new URL(location.href); back.searchParams.delete('watched');
     body.set('back', back.pathname + back.search);
-    peers.forEach(e => { e.querySelector('[data-watch-error]')?.remove(); });
+    const errorHost = e => e.closest('.result-with-watch') || e;
+    peers.forEach(e => { errorHost(e).querySelector('[data-watch-error]')?.remove(); });
     const originals = peers.map(e => e.innerHTML);
     peers.forEach(e => {
       e.dataset.busy = '1';
@@ -189,7 +190,7 @@
       peers.forEach((e, i) => {
         e.innerHTML = originals[i];
         const error = document.createElement('p'); error.dataset.watchError = '';
-        error.setAttribute('role', 'alert'); error.textContent = '沒有更新成功，請重新整理頁面'; e.append(error);
+        error.setAttribute('role', 'alert'); error.textContent = '沒有更新成功，請重新整理頁面'; errorHost(e).append(error);
       });
     } finally {
       clearTimeout(timeout); peers.forEach(e => { delete e.dataset.busy; });

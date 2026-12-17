@@ -685,7 +685,10 @@ def test_progressive_all_button_and_local_script(queue_web):
     assert soup.select_one('progress[max="6"][value="5"]')
     assert not soup.select_one('form[action="/discover/continue"]')
     assert soup.select_one('meta[http-equiv="refresh"]')
-    assert [s["src"] for s in soup.select("script")] == ["/discover.js"]
+    assert [s["src"] for s in soup.select("script")] == [
+        "/partial.js",
+        "/discover.js",
+    ]
     script = client.get("/discover.js")
     assert (
         script.status_code == 200

@@ -256,7 +256,7 @@ def test_note_routes_are_read_only_and_share_data(
             assert "#:~:text=" in page.text
             assert not soup.select(
                 "form:not([action='/watch']):not([action='/qa']), "
-                "script:not([src='/note-images.js'])"
+                "script:not([src='/note-images.js']):not([src='/partial.js'])"
             )
             assert soup.select_one("form[action='/qa'] textarea")["maxlength"] == "300"
             assert soup.select_one("form[action='/watch'] button").text == "關注活動"

@@ -103,7 +103,9 @@ def test_verified_text_only_appears_below_a_placed_image_not_its_original(placem
             else "main > .official-image > .verified-image-text"
         )
         assert page.select_one(selector).pre.text == image["verified_text"]["text"]
-    assert not page.select("script:not([src='/note-images.js'])")
+    assert not page.select(
+        "script:not([src='/note-images.js']):not([src='/partial.js'])"
+    )
     assert note == before
 
 
@@ -160,7 +162,9 @@ def test_group_order_relative_order_missing_data_and_one_originals_block():
         "A",
         "C",
     ]
-    assert not page.select("script:not([src='/note-images.js']), b")
+    assert not page.select(
+        "script:not([src='/note-images.js']):not([src='/partial.js']), b"
+    )
     assert originals[0].select_one("pre").text == "Official <script>source</script>"
     assert (
         page.select_one('[data-fact-id="step1"] .fact-text').text

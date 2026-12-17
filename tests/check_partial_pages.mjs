@@ -220,6 +220,39 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('[data-watch-error]').length`), 1, 'Repeated failure keeps one error message');
   checks.push('watch failure restores controls and reports error without replay');
 
+  for (const width of [1280, 390]) {
+    await cmd('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+    await navigate(home); mode = 'status';
+    await click('[data-watch-id] .watch-form button');
+    await waitFor(`!!document.querySelector('[data-watch-error]')`);
+    const layout = await evaluate(`(() => {
+      const error = document.querySelector('[data-watch-error]');
+      const card = error.closest('.result-with-watch');
+      const rect = error.getBoundingClientRect();
+      const text = [...card.querySelectorAll('.card-slot, button, .card-watch-controls p')];
+      return {
+        font: parseFloat(getComputedStyle(error).fontSize),
+        bodyFont: Math.max(...[...card.querySelectorAll('article p')].map(e => parseFloat(getComputedStyle(e).fontSize))),
+        overlaps: text.some(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && rect.left < r.right && rect.right > r.left && rect.top < r.bottom && rect.bottom > r.top; }),
+        fits: rect.left >= 0 && rect.right <= innerWidth,
+      };
+    })()`);
+    assert.ok(layout.font >= layout.bodyFont, 'Watch error at least as large as card body');
+    assert.equal(layout.overlaps, false, 'Watch error does not overlap card text or controls');
+    assert.equal(layout.fits, true, 'Watch error fits viewport');
+    const {data} = await cmd('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
+    await writeFile(resolve(out,`watch-error-${width}.png`),Buffer.from(data,'base64'));
+    await click('[data-watch-id] .watch-form button');
+    await waitFor(`!document.querySelector('[data-watch-id]').dataset.busy`);
+    assert.equal(await evaluate(`document.querySelectorAll('[data-watch-error]').length`), 1);
+    mode = 'fast'; watchState = false;
+    await click('[data-watch-id] .watch-form button');
+    await waitFor(`!document.querySelector('[data-watch-id]').dataset.busy`);
+    assert.equal(await evaluate(`document.querySelectorAll('[data-watch-error]').length`), 0, 'Success clears prior error');
+    checks.push('watch error readable without overlap / retry cleanup at '+width+'px');
+  }
+  await cmd('Emulation.setDeviceMetricsOverride',{width:1280,height:700,deviceScaleFactor:1,mobile:false});
+
   // Keep native POST navigation for question and discovery submissions.
   for (const [url, form, kind, text] of [
     ['/qa', '.qa-form', 'chat-search', '正在查詢活動資料'],

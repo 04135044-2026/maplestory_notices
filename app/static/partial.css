@@ -1,4 +1,5 @@
 .partial-overlay[hidden] { display: none; }
+[data-watch-error] { position: static; margin: .5rem 0 0; padding: .75rem; font-size: 1rem; line-height: 1.5; color: #842b25; background: #fff1ee; border: 1px solid #cf8c83; border-radius: .5rem; overflow-wrap: anywhere; }
 .partial-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: rgb(20 40 30 / 45%); padding: 1rem; }
 .partial-loading-card { width: min(19rem, 100%); box-sizing: border-box; border-radius: 1rem; background: #fff; color: #234d39; padding: 2rem 1rem; text-align: center; box-shadow: 0 1rem 3rem #132c3850; }
 .partial-loading-card img { display: block; width: 6rem; height: 6rem; margin: 0 auto 1rem; }
