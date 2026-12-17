@@ -36,6 +36,10 @@ const server = createServer(async (req,res) => {
     if (req.method === 'POST') {
       postCount++;
       if (mode === 'status') { res.writeHead(503); res.end('Failed'); return; }
+      if (mode === 'hold-status') {
+        await new Promise(r => {releaseResponse = r;});
+        res.writeHead(503); res.end('Failed'); return;
+      }
       if (mode === 'hold') await new Promise(r => {releaseResponse = r;});
       if (url.pathname === '/watch' || url.pathname === '/watch/seen') {
         watchState = url.pathname === '/watch' ? !watchState : watchState;
@@ -219,6 +223,45 @@ try {
   await waitFor(`!document.querySelector('[data-watch-id]').dataset.busy`);
   assert.equal(await evaluate(`document.querySelectorAll('[data-watch-error]').length`), 1, 'Repeated failure keeps one error message');
   checks.push('watch failure restores controls and reports error without replay');
+
+  for (const [label, url, action, saved, failed] of [
+    ['watch success', home, '/watch', false, false],
+    ['watch failure', home, '/watch', false, true],
+    ['unwatch success', '/saved', '/watch', true, false],
+    ['seen success', '/changed', '/watch/seen', true, false],
+    ['seen failure', '/changed', '/watch/seen', true, true],
+  ]) {
+    await navigate(home); watchState = saved;
+    if (url !== home) {
+      await evaluate(`document.querySelector('.results').replaceWith(new DOMParser().parseFromString(${JSON.stringify(pages.get(canonical(url)))}, 'text/html').querySelector('.results'))`);
+    }
+    // Submit the second copy so a different control group cannot steal focus.
+    await evaluate(`(() => {
+      const original = document.querySelector('[data-watch-id]');
+      const copy = original.closest('.result-with-watch').cloneNode(true);
+      copy.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+      copy.querySelector('[data-watch-id]').dataset.focusOrigin = '';
+      original.closest('.results').append(copy);
+      copy.querySelector('form[action="${action}"] button').focus();
+    })()`);
+    mode = failed ? 'hold-status' : 'hold'; posts = postCount;
+    await cmd('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r'});
+    await cmd('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await waitFor(`document.querySelector('[data-focus-origin]').dataset.busy === '1'`);
+    await evaluate(`scrollTo(0, 0)`);
+    const scroll = await evaluate('scrollY');
+    releaseResponse(); mode = 'fast';
+    await waitFor(`!document.querySelector('[data-focus-origin]').dataset.busy`);
+    assert.equal(postCount-posts, 1, label+' sends one POST');
+    const expectedAction = action === '/watch/seen' && !failed ? '/watch' : action;
+    assert.equal(await evaluate(`document.activeElement === document.querySelector('[data-focus-origin] form[action="${expectedAction}"] button')`), true, label+' restores focus within submitted group');
+    assert.equal(await evaluate('scrollY'), scroll, label+' restores focus without scrolling');
+    assert.equal(await evaluate(`!!document.querySelector('[data-focus-origin]').closest('.result-with-watch').querySelector('[data-watch-error]')`), failed);
+    if (action === '/watch/seen' && !failed) {
+      assert.equal(await evaluate(`!!document.querySelector('[data-focus-origin] form[action="/watch/seen"]')`), false, 'Seen action disappears after acknowledgement');
+    }
+    checks.push('keyboard Enter / '+label+' / original group focus / no scroll');
+  }
 
   for (const width of [1280, 390]) {
     await cmd('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});

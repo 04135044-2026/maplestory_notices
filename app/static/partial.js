@@ -194,6 +194,8 @@
       });
     } finally {
       clearTimeout(timeout); peers.forEach(e => { delete e.dataset.busy; });
+      const button = controls.querySelector(`form[action="${form.getAttribute('action')}"] button`) || controls.querySelector('button');
+      button?.focus({preventScroll: true});
     }
     return true;
   }
