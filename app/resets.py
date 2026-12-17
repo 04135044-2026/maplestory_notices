@@ -27,6 +27,49 @@ RESET_PATTERNS = {
 }
 
 
+def reset_spans(text):
+    """Return display offsets using the calendar's shared recognition patterns.
+
+    Mask first-week clauses to preserve offsets in the original text. This
+    projection has no effect on calendar rule output.
+    """
+    spans = []
+    for sentence in re.finditer(r"[^。；;\n!?！？]+", text):
+        prose = sentence[0]
+        first = list(RESET_PATTERNS["first"].finditer(prose))
+        cleaned = RESET_PATTERNS["first"].sub(lambda m: " " * len(m[0]), prose)
+        if RESET_PATTERNS["exclude"].search(cleaned):
+            continue
+        for match in first:
+            start, end = match.span()
+            if prose[:start].endswith("活動開始後的"):
+                start -= len("活動開始後的")
+            if start and end < len(prose):
+                if (prose[start - 1], prose[end]) in {("(", ")"), ("（", "）")}:
+                    start, end = start - 1, end + 1
+            spans.append((sentence.start() + start, sentence.start() + end))
+        schedules = list(RESET_PATTERNS["schedule"].finditer(cleaned))
+        for index, schedule in enumerate(schedules):
+            if schedule["frequency"].startswith(("於", "在")) and "每週" not in cleaned:
+                continue
+            if int(schedule["hour"]) > 23 or int(schedule["minute"] or 0) > 59:
+                continue
+            stop = (
+                schedules[index + 1].start()
+                if index + 1 < len(schedules)
+                else len(prose)
+            )
+            action = RESET_PATTERNS["action"].search(cleaned, schedule.end(), stop)
+            if action:
+                spans.append(
+                    (
+                        sentence.start() + schedule.start(),
+                        sentence.start() + action.end(),
+                    )
+                )
+    return spans
+
+
 def _endpoint(point, *, end=False):
     if not point:
         return None

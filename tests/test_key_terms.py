@@ -1,0 +1,132 @@
+"""Public rule examples, exclusions and safe shared fact rendering."""
+
+import re
+from copy import deepcopy
+
+import pytest
+from bs4 import BeautifulSoup
+
+from app.key_terms import highlight_key_terms
+from app.main import templates
+from app.resets import reset_spans
+
+
+@pytest.mark.parametrize(
+    "annotated",
+    [
+        "以【帳號】為單位進行",
+        "每個【角色】【每天】可以完成【1次】，【每週最多5次】",
+        "【活動期間最多完成25次】",
+        "每狩獵【500隻等級範圍怪物】，就會發動一次技能",
+        "領取創建獎勵每個【帳號】【最多可領取5次】",
+        "挑戰連接每個【帳號】【只能參與1次】",
+        "靈魂雅努斯技能支援每個【帳號】僅能以一個【角色】參與",
+        "【活動期間只能完成1次】任務",
+        "擊破紀錄，【每週最多紀錄一次】",
+        "挑戰者幸運箱【每週最多可以獲得100個】",
+        "會於【每週四0:00初始化】【(活動首周除外)】",
+        "【活動開始後的首個星期四也會初始化】",
+        "任務進行狀態於【每週四0:00初始化】。【(活動首周除外)】",
+        "可獲得數量於【每週三0點初始化】",
+        "以【角色】為單位進行",
+        "每個【角色】【每天】登入技能可發動次數會增加【10次】，【最多累積50次】",
+        "【每日】可以完成【二次】",
+        "【一天】可以領取【兩個】",
+        "【一週】完成【三次】，【每月】完成【四次】",
+        "【僅限一次】",
+        "消滅【1,000隻等級範圍怪物】",
+        "【每週星期四0：00增加5次】",
+        "【每週三0點增加10個】",
+        "【每週三0點增加10點】",
+        "【每週三0點增加10隻】",
+        "【隔天初始化】",
+        "【(活動首週除外)】",
+        "【（首個週四不會初始化）】",
+        "【首個週四除外】",
+        "每週數量【於星期四0:00初始化】",
+        "HEXA矩陣初始化卷軸",
+        "每週BOSS攻略次數初始化票券",
+        "技能初始化",
+        "可以初始化1次",
+        "擁有500隻等級範圍怪物",
+        "不含被初始化數量",
+        "轉移時相關任務全部初始化",
+        "4/20 23:59",
+        "未正常初始化",
+    ],
+)
+def test_public_examples_preserve_exact_text(annotated):
+    raw = annotated.replace("【", "").replace("】", "")
+    expected = re.findall("【(.*?)】", annotated)
+    soup = BeautifulSoup(str(highlight_key_terms(raw, "限制")), "html.parser")
+    assert [s.get_text() for s in soup.select("strong.key-term")] == expected
+    assert soup.get_text() == raw
+    assert all(tag.name == "strong" for tag in soup.find_all())
+
+
+@pytest.mark.parametrize(
+    "label", ["獎勵", "條件", "成本", "付費條件", "待確認", "標題", ""]
+)
+def test_other_labels_are_escaped_without_highlights(label):
+    raw = '<img src=x onerror="alert(1)"> & 每天最多1次'
+    soup = BeautifulSoup(str(highlight_key_terms(raw, label)), "html.parser")
+    assert not soup.find_all()
+    assert soup.get_text() == raw
+
+
+@pytest.mark.parametrize("label", ["參加資格", "步驟", "限制"])
+def test_manual_and_rule_facts_share_safe_template_rendering(label):
+    raw = "<script>alert(1)</script> & 以帳號為單位進行，每天最多1次"
+    fact = {"label": label, "text": raw, "manual": True, "needs_review": False}
+    before = deepcopy(fact)
+    note = {
+        "id": "example",
+        "title": "標示範例",
+        "methods": [{"id": "method"}],
+        "display": {
+            "methods": {
+                "method": {
+                    "groups": [
+                        {"label": label, "facts": [fact]},
+                        {
+                            "label": "獎勵",
+                            "facts": [
+                                {"label": "獎勵", "text": raw},
+                                {"label": "待確認", "text": raw},
+                            ],
+                        },
+                    ]
+                }
+            }
+        },
+    }
+    render = templates.env.get_template("activity.html").render(
+        note=note, read_only=True
+    )
+    soup = BeautifulSoup(render, "html.parser")
+    assert soup.select_one(".fact-text").get_text() == raw
+    assert [s.get_text() for s in soup.select(".key-term")] == ["帳號", "每天最多1次"]
+    assert not soup.select(".fact-text script")
+    assert soup.select_one(".badge").get_text() == "個人修正"
+    assert not soup.select(
+        '[data-label="獎勵"] .key-term, [data-label="待確認"] .key-term'
+    )
+    assert fact == before
+
+
+def test_shared_reset_offsets_and_inverted_subject_without_calendar_changes():
+    # Different data from the reserved acceptance cases.
+    text = "數量每週五0：00初始化可領取額度。（活動首週除外）"
+    assert [text[a:b] for a, b in reset_spans(text)] == [
+        "每週五0：00初始化",
+        "（活動首週除外）",
+    ]
+
+
+@pytest.mark.parametrize("unit", ["帳號", "角色", "伺服器", "世界"])
+@pytest.mark.parametrize("pattern", ["以{}為單位進行", "每個{}可獲得福利"])
+def test_unit_vocabulary(unit, pattern):
+    raw = pattern.format(unit)
+    soup = BeautifulSoup(str(highlight_key_terms(raw, "參加資格")), "html.parser")
+    assert [s.get_text() for s in soup.select(".key-term")] == [unit]
+    assert soup.get_text() == raw

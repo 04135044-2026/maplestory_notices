@@ -27,6 +27,7 @@ from app.discover_routes import install_discovery
 from app.discovery_worker import DiscoveryWorker
 from app.images import IMAGE_MIMES
 from app.infographic_routes import install_infographics
+from app.key_terms import highlight_key_terms
 from app.list_cards import notice_groups, question_days
 from app.manage import apply_edit
 from app.model_stats import install_model_stats
@@ -55,6 +56,7 @@ logger = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.filters["question_days"] = question_days
 templates.env.filters["notice_groups"] = notice_groups
+templates.env.filters["key_terms"] = highlight_key_terms
 
 
 def valid_span(value):
