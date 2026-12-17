@@ -112,7 +112,13 @@ def export_activities(records, *, watched=False, notice=""):
             )
         )
         activity["reminder_versions"] = {
-            freq: _hash([r for r in reminders if r["frequency"] == freq])
+            freq: _hash(
+                sorted(
+                    (r["method_id"], r["frequency"], r["first"], r["until"])
+                    for r in reminders
+                    if r["frequency"] == freq
+                )
+            )
             for freq, _ in FREQUENCIES
         }
         activity["options"] = [
@@ -139,12 +145,17 @@ def export_changed(activity, previous):
 
 
 def export_record(activity, selected, previous, now):
-    versions = dict(previous["reminder_versions"]) if previous else {}
+    available = {r["frequency"] for r in activity["reminders"]}
+    versions = {
+        freq: version
+        for freq, version in (previous["reminder_versions"] if previous else {}).items()
+        if freq in available
+    }
     versions.update(
         {
             freq: activity["reminder_versions"][freq]
             for freq in selected
-            if freq in activity["reminder_versions"]
+            if freq in available
         }
     )
     return {
@@ -253,15 +264,12 @@ def export_calendar(activities, now, origin, options):
             if rule["frequency"] not in options.get(aid, []):
                 continue
             weekly = rule["frequency"] == "WEEKLY"
-            increases = any(d["action"].startswith("增加") for d in rule["details"])
+            increases = all(d["action"].startswith("增加") for d in rule["details"])
             label = ("每週" if weekly else "每日") + ("增加" if increases else "重置")
-            title = (
-                label
-                + " · "
-                + activity["activity_title"]
-                + " › "
-                + rule["method_title"]
+            names = dict.fromkeys(
+                n for n in (activity["activity_title"], rule["method_title"]) if n
             )
+            title = label + " · " + " › ".join(names)
             text = "\n".join(
                 dict.fromkeys(
                     [

@@ -183,6 +183,116 @@ def test_versions_track_only_previously_selected_reminders_and_keep_union():
     assert export_changed(export_activities(records)[0], updated)
 
 
+def test_reminder_versions_ignore_evidence_subject_and_source_identity_changes():
+    records = export_records()[:1]
+    method = records[0]["methods"][0]
+    method["own_sources"].append({"source_id": "first", "text": "首個週四除外"})
+    (before,) = export_activities(records)
+    method["own_sources"][0] = {
+        "source_id": "new-original",
+        "text": "補充說明。累積次數會在每週四0:00增加20個(可累積)",
+    }
+    method["own_sources"][-1] = {
+        "source_id": "new-first",
+        "text": "活動開始後的首個週四除外",
+    }
+    (after,) = export_activities(records)
+    assert before["reminders"][0]["details"] != after["reminders"][0]["details"]
+    assert (
+        before["reminders"][0]["details"][0]["subject"]
+        != after["reminders"][0]["details"][0]["subject"]
+    )
+    assert (
+        before["reminders"][0]["first_week_sources"]
+        != after["reminders"][0]["first_week_sources"]
+    )
+    assert before["reminder_versions"] == after["reminder_versions"]
+    previous = export_record(before, ["WEEKLY", "DAILY"], None, NOW)
+    assert not export_changed(after, previous)
+
+
+@pytest.mark.parametrize("change", ["first", "until", "method_id"])
+def test_reminder_versions_change_with_schedule_identity(change):
+    records = export_records()[:1]
+    (before,) = export_activities(records)
+    method = records[0]["methods"][0]
+    if change == "method_id":
+        method["method_id"] = "replacement"
+    elif change == "first":
+        method["timeline"]["participation"] = participation(start="2030-06-10T09:00")
+    else:
+        method["timeline"]["participation"] = participation(end="2030-07-02T23:59")
+    (after,) = export_activities(records)
+    assert before["reminder_versions"]["WEEKLY"] != after["reminder_versions"]["WEEKLY"]
+    assert export_changed(after, export_record(before, ["WEEKLY"], None, NOW))
+
+
+def test_reminder_versions_are_independent_of_method_and_source_order():
+    records = export_records()[:1]
+    second = deepcopy(records[0]["methods"][0])
+    second["method_id"] = "second"
+    records[0]["methods"].append(second)
+    (before,) = export_activities(records)
+    records[0]["methods"].reverse()
+    for method in records[0]["methods"]:
+        method["own_sources"].reverse()
+    (after,) = export_activities(records)
+    assert before["reminder_versions"] == after["reminder_versions"]
+
+
+@pytest.mark.parametrize("selected", [[], ["WEEKLY"]])
+def test_reexport_removes_missing_frequency_even_from_stale_form(selected):
+    records = export_records()[:1]
+    (before,) = export_activities(records)
+    previous = export_record(before, ["WEEKLY", "DAILY"], None, NOW)
+    records[0]["methods"][0]["own_sources"].pop(0)
+    (after,) = export_activities(records)
+    assert export_changed(after, previous)
+    updated = export_record(after, selected, previous, NOW)
+    assert updated["reminder_versions"] == {
+        "DAILY": previous["reminder_versions"]["DAILY"]
+    }
+    assert not export_changed(after, updated)
+    records[0]["methods"][0]["own_sources"].clear()
+    (empty,) = export_activities(records)
+    assert export_changed(empty, updated)
+    cleared = export_record(empty, [], updated, NOW)
+    assert cleared["reminder_versions"] == {}
+    assert not export_changed(empty, cleared)
+
+
+def test_reminder_title_deduplicates_activity_and_method_names():
+    records = export_records()[:1]
+    records[0]["activity_title"] = records[0]["methods"][0]["title"] = "同名活動"
+    _, _, events = parsed(records, {"a": ["WEEKLY"]})
+    (reminder,) = [event for event in events if "RRULE" in event]
+    assert str(reminder["SUMMARY"]) == "每週增加 · 同名活動"
+
+
+@pytest.mark.parametrize(
+    "extra,label",
+    [
+        ("進度於每週四0:00初始化", "每週重置"),
+        ("點數於每週四0:00增加2點", "每週增加"),
+    ],
+)
+def test_merged_reminder_is_increase_only_when_every_detail_increases(extra, label):
+    records = export_records()[:1]
+    records[0]["methods"][0]["own_sources"].append(
+        {"source_id": "extra", "text": extra}
+    )
+    activities, _, events = parsed(records, {"a": ["WEEKLY"]})
+    (weekly,) = [
+        rule for rule in activities[0]["reminders"] if rule["frequency"] == "WEEKLY"
+    ]
+    assert len(weekly["details"]) == 2
+    (reminder,) = [event for event in events if "RRULE" in event]
+    assert str(reminder["SUMMARY"]).startswith(label + " · ")
+    assert extra in str(reminder["DESCRIPTION"])
+    (alarm,) = reminder.walk("VALARM")
+    assert str(alarm["DESCRIPTION"]) == str(reminder["SUMMARY"])
+
+
 @pytest.fixture
 def export_web(summary_db, settings, monkeypatch):
     from app import main
@@ -234,12 +344,33 @@ def test_route_download_writes_only_history_reexport_changes_and_filter(export_w
     assert sorted(str(e["UID"]) for e in events) == sorted(
         str(e["UID"]) for e in Calendar.from_ical(second.content).walk("VEVENT")
     )
-    records[0]["methods"][0]["own_sources"][0]["text"] = "每週四0:00增加20個"
+    records[0]["methods"][0]["own_sources"][0]["text"] = "每週五0:00增加20個"
     soup = BeautifulSoup(client.get("/calendar?month=2030-06").text, "html.parser")
     assert (
         records[0]["activity_title"] in soup.select_one(".calendar-export-changed").text
     )
     assert "重新匯出後請在外部日曆管理" in soup.text
+
+
+def test_route_missing_reminder_warning_clears_after_date_only_reexport(export_web):
+    client, records, _, conn = export_web
+    aid = records[0]["activity_id"]
+    response = client.post("/calendar/export", data={"activity": aid, "weekly": aid})
+    assert response.status_code == 200
+    records[0]["methods"][0]["own_sources"].pop(0)
+    changed = BeautifulSoup(
+        client.get("/calendar?month=2030-06&watched=1").text, "html.parser"
+    )
+    assert changed.select_one(".calendar-export-changed")
+    assert not changed.select('input[name="weekly"]')
+    response = client.post("/calendar/export", data={"activity": aid})
+    assert response.status_code == 200
+    assert saved_exports(conn)[aid]["reminder_versions"] == {}
+    final = BeautifulSoup(
+        client.get("/calendar?month=2030-06&watched=1").text, "html.parser"
+    )
+    assert not final.select_one(".calendar-export-changed")
+    assert "舊事件不會自動更新或刪除" in final.text
 
 
 def test_route_empty_unknown_filtered_and_read_only_write_guards(
