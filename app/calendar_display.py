@@ -8,6 +8,7 @@ from app.calendar import month_start
 
 KINDS = (
     ("sunday", "星期天楓之谷"),
+    ("reset", "每週重置"),
     ("start", "開始"),
     ("end", "截止"),
     ("claim_end", "領獎截止"),
@@ -61,7 +62,7 @@ def present_calendar(data, *, day="", watched=False, notice="", expanded=""):
             counts = [
                 {"kind": k, "label": label, "count": sum(e["kind"] == k for e in daily)}
                 for k, label in KINDS
-                if k != "sunday"
+                if k not in ("sunday", "reset")
             ]
             cells.append(
                 {
@@ -73,6 +74,11 @@ def present_calendar(data, *, day="", watched=False, notice="", expanded=""):
                     "selected": current == day,
                     "counts": [c for c in counts if c["count"]],
                     "sundays": [e for e in daily if e["kind"] == "sunday"],
+                    "resets": [e for e in daily if e["kind"] == "reset"],
+                    "reset_tip": "每週重置 "
+                    + str(sum(e["kind"] == "reset" for e in daily))
+                    + " 項\n"
+                    + "\n".join(e["title"] for e in daily if e["kind"] == "reset"),
                 }
             )
         bars = []
@@ -147,6 +153,7 @@ def present_calendar(data, *, day="", watched=False, notice="", expanded=""):
                     "events": [e for e in data["days"][value] if e["kind"] == k],
                 }
                 for k, label in KINDS
+                if k != "reset" or any(e["kind"] == k for e in data["days"][value])
             ],
         }
 

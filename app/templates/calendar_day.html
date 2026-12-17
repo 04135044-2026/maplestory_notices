@@ -7,6 +7,7 @@
 {% call group_heading(group.label) %}<span>{{ group.events|length }} 項</span>{% endcall %}
 {% if not group.events %}<p>這天沒有{{ group.label }}。</p>{% else %}<ul class="activity-list">
 {% for event in group.events %}<li>{% if group.kind == 'sunday' %}<div class="activity-row list-card-content"><h3 class="activity-name">{{ event.title }}</h3><ul>{% for source in event.sources %}<li class="calendar-original" data-source-id="{{ source.source_id }}">{{ source.text }}</li>{% endfor %}</ul><a href="{{ event.url }}">查看活動頁 →</a></div>
+{% elif group.kind == 'reset' %}<div class="activity-row list-card-content"><h3 class="activity-name"><a href="{{ event.url }}">{{ event.title }}</a></h3><p>週{{ '一二三四五六日'[event.rule.weekday] }} {{ event.rule.time }} · {{ event.rule.first_week }}</p>{% for detail in event.rule.details %}<p>{{ detail.subject }} · {{ '每週增加 ' + detail.action[2:] if detail.action.startswith('增加') else detail.action }}</p><p class="calendar-original" data-source-id="{{ detail.source_id }}">{{ detail.text }}</p>{% endfor %}{% for source in event.rule.first_week_sources %}<p class="calendar-original" data-source-id="{{ source.source_id }}">{{ source.text }}</p>{% endfor %}<a href="{{ event.url }}">查看活動頁 →</a></div>
 {% else %}<a class="activity-row" href="{{ event.url }}"><span class="activity-name">{{ event.title }}</span><span class="badge">{{ group.label }}</span></a>{% endif %}</li>{% endfor %}
 </ul>{% endif %}</section>{% endfor %}{% endif %}
 </div>

@@ -2,7 +2,7 @@
 
 import calendar
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
 from sqlalchemy import select
@@ -12,6 +12,7 @@ from app.date_groups import date_groups
 from app.notes import activity_note
 from app.notice_periods import announcement_period
 from app.periods import TAIPEI, database_timelines
+from app.resets import reset_rules
 from app.watch import current_targets, saved_watches
 
 
@@ -74,6 +75,7 @@ def build_month(records, month, *, now, watched=False, notice=""):
         for n in range(1, calendar.monthrange(first.year, first.month)[1] + 1)
     }
     events, unknown, spans, choices = [], [], {}, {}
+    resets, reset_pending = [], []
     seen, uncertain_seen, providers = {}, set(), {}
     for record in records:
         if watched and not record.get("watched"):
@@ -183,6 +185,38 @@ def build_month(records, month, *, now, watched=False, notice=""):
                         group["sources"],
                     )
 
+            if mid:
+                parsed = reset_rules(sources, timeline.get("participation", {}))
+                identity = {
+                    "activity_id": aid,
+                    "method_id": mid,
+                    "notice_id": nid,
+                    "activity_title": record["activity_title"],
+                    "title": label,
+                    "url": "/activities/" + aid + "#" + mid,
+                }
+                if unknown_in_month:
+                    reset_pending.extend({**identity, **p} for p in parsed["pending"])
+                for rule in parsed["rules"]:
+                    if rule["frequency"] != "WEEKLY":
+                        continue
+                    current = max(first, rule["first"].date())
+                    current += timedelta(days=(rule["weekday"] - current.weekday()) % 7)
+                    while (
+                        current <= last
+                        and datetime.combine(current, rule["first"].timetz())
+                        <= rule["until"]
+                    ):
+                        resets.append(
+                            {
+                                **identity,
+                                "kind": "reset",
+                                "date": current.isoformat(),
+                                "rule": rule,
+                            }
+                        )
+                        current += timedelta(days=7)
+
         whole = record.get("announcement_period")
         start, end = (_day((whole or {}).get(side)) for side in ("start", "end"))
         span = spans.setdefault(
@@ -202,7 +236,7 @@ def build_month(records, month, *, now, watched=False, notice=""):
                 elif kind == "end":
                     span["end"] = max(filter(None, (span["end"], day)))
 
-    for event in events:
+    for event in events + resets:
         choices[event["notice_id"]] = next(
             s["title"] for s in spans.values() if s["notice_id"] == event["notice_id"]
         )
@@ -232,6 +266,9 @@ def build_month(records, month, *, now, watched=False, notice=""):
         "today": now.astimezone(TAIPEI).date().isoformat(),
         "days": days,
         "unknown": [e for e in unknown if not notice or e["notice_id"] == notice],
+        "reset_pending": [
+            e for e in reset_pending if not notice or e["notice_id"] == notice
+        ],
         "bars": bars,
         "notices": choices,
         "empty_watches": watched and not any(r.get("watched") for r in records),
@@ -306,6 +343,42 @@ def calendar_month(connection, month, *, now, watched=False, notice=""):
             if source:
                 source["id"] = evidence.get((aid, source.get("id")), source.get("id"))
     methods = {r["id"]: r for r in connection.execute(select(m.methods)).mappings()}
+    own = {}
+    for source in connection.execute(
+        select(
+            m.method_blocks.c.activity_id,
+            m.method_blocks.c.method_id,
+            m.original_blocks.c.source_id,
+            m.original_blocks.c.text,
+            m.original_blocks.c.kind,
+            m.original_blocks.c.structure,
+        )
+        .select_from(
+            m.method_blocks.join(
+                m.activity_blocks,
+                (
+                    m.method_blocks.c.activity_version_id
+                    == m.activity_blocks.c.activity_version_id
+                )
+                & (m.method_blocks.c.source_id == m.activity_blocks.c.source_id),
+            ).join(
+                m.original_blocks,
+                m.activity_blocks.c.block_id == m.original_blocks.c.id,
+            )
+        )
+        .where(
+            m.method_blocks.c.activity_version_id.in_([r["version_id"] for r in rows]),
+            m.method_blocks.c.role == "own",
+        )
+        .order_by(
+            m.method_blocks.c.activity_id,
+            m.method_blocks.c.method_id,
+            m.original_blocks.c.source_id,
+        )
+    ).mappings():
+        own.setdefault((source["activity_id"], source["method_id"]), []).append(
+            dict(source)
+        )
     watched_ids = set()
     if watched:
         saved = saved_watches(connection)
@@ -325,7 +398,9 @@ def calendar_month(connection, month, *, now, watched=False, notice=""):
             if "星期天楓之谷" in row["title"]
             else None
         )
-        own = {s["id"]: s["own_sources"] for s in note["methods"]} if note else {}
+        sunday_own = (
+            {s["id"]: s["own_sources"] for s in note["methods"]} if note else {}
+        )
         records.append(
             {
                 "activity_id": aid,
@@ -342,7 +417,7 @@ def calendar_month(connection, month, *, now, watched=False, notice=""):
                         "method_id": mid,
                         "title": methods[mid]["title"],
                         "timeline": timelines.get((aid, mid), {}),
-                        "own_sources": own.get(mid, []),
+                        "own_sources": sunday_own.get(mid, own.get((aid, mid), [])),
                     }
                     for mid in dict.fromkeys(row["payload"].get("method_ids", []))
                     if mid in methods and methods[mid]["activity_id"] == aid

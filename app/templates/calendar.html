@@ -16,6 +16,11 @@
   .calendar-date { display: block; padding: .2rem; }
   .calendar-count, .calendar-sunday { display: block; margin-top: .2rem; padding: .15rem .3rem; border-radius: .3rem; background: #e8efea; font-size: .8rem; }
   .calendar-sunday { background: #fef3c7; }
+  .calendar-reset { position: relative; }
+  .calendar-reset-short { display: none; }
+  .calendar-reset-tip { display: none; position: absolute; z-index: 5; top: 100%; left: 0; width: max-content; max-width: 18rem; padding: .5rem; background: #0e3f2b; color: white; white-space: pre-line; overflow-wrap: anywhere; border-radius: .3rem; }
+  .calendar-reset:hover .calendar-reset-tip, .calendar-reset:focus-visible .calendar-reset-tip { display: block; }
+  .calendar-cell:nth-child(n+5) .calendar-reset-tip { left: auto; right: 0; }
   .calendar-bar { grid-column: var(--bar-column) / span var(--bar-length); padding: .15rem .4rem; margin: 0 .2rem; background: #dbeafe; border: 1px solid #81998b; border-radius: .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; }
   .calendar-more { grid-column: 1 / -1; padding-inline: .5rem; }
   .calendar-details { min-width: 0; }
@@ -25,7 +30,17 @@
   .calendar-filters .calendar-watch { display: flex; align-items: center; gap: .4rem; }
   .calendar-month-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-block: 1rem; }
   .calendar-grid a:focus-visible { outline: 3px solid #165d40; outline-offset: -2px; }
-  @media (max-width: 900px) { .calendar-layout { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 900px) {
+    .calendar-layout { grid-template-columns: minmax(0, 1fr); }
+    .calendar-grid { min-width: 0; }
+    .calendar-cell { overflow-wrap: anywhere; padding: .15rem; }
+    .calendar-weekdays > span { padding: .4rem 0; }
+    .calendar-reset-long { display: none; }
+    .calendar-reset-short { display: inline-flex; align-items: center; gap: .2rem; }
+    .calendar-reset { background: #d6eadf; color: #0e3f2b; }
+    .calendar-reset-short svg { width: 1em; height: 1em; }
+    .calendar-cell:nth-child(n+3):nth-child(-n+5) .calendar-reset-tip { left: 50%; right: auto; transform: translateX(-50%); }
+  }
 </style>
 {% endblock %}
 {% block content %}
@@ -56,6 +71,7 @@
 {% if cell %}<a class="calendar-date" data-calendar-day="{{ cell.date }}" href="{{ cell.url }}" aria-label="{{ cell.label }}"{% if cell.today %} aria-current="date"{% endif %}>{{ cell.number }}{% if cell.today %} · 今天{% endif %}</a>
 {% for count in cell.counts %}<a class="calendar-count" data-kind="{{ count.kind }}" href="{{ cell.url }}">{{ count.count }} 項{{ count.label }}</a>{% endfor %}
 {% for event in cell.sundays %}<a class="calendar-sunday" href="{{ cell.url }}" title="{{ event.activity_title }}" aria-label="{{ event.activity_title }}：{{ cell.label }}">星期天</a>{% endfor %}
+{% if cell.resets %}<a class="calendar-count calendar-reset" data-kind="reset" href="{{ cell.url }}" aria-label="{{ cell.resets|length }}項重置"><span class="calendar-reset-long">{{ cell.resets|length }}項重置</span><span class="calendar-reset-short" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 6M20 12l-4-5"/></svg>{{ cell.resets|length }}</span><span class="calendar-reset-tip" aria-hidden="true">{{ cell.reset_tip }}</span></a>{% endif %}
 {% endif %}</div>{% endfor %}
 {% for bar in week.bars %}<a class="calendar-bar" href="{{ bar.url }}" data-partial="#calendar-content" data-loading="calendar" title="{{ bar.tooltip }}" style="--bar-column: {{ bar.column }}; --bar-length: {{ bar.length }}">{{ bar.label }}</a>{% endfor %}
 {% if week.hidden %}<a class="calendar-more" href="{{ week.expand_url }}" data-partial="#calendar-content" data-loading="calendar" aria-expanded="{{ 'true' if week.open else 'false' }}">{% if week.open %}收合公告{% else %}展開另外 {{ week.hidden }} 則公告{% endif %}</a>{% endif %}
@@ -65,6 +81,7 @@
 {% if not calendar.has_events and not calendar.empty_watches %}<p>這個月份沒有活動日期。</p>{% endif %}
 {{ day_panel(calendar.selected_panel) }}
 {% if calendar.unknown %}<section class="overview-group calendar-unknown">{% call group_heading('日期待確認') %}<span>{{ calendar.unknown|length }} 項</span>{% endcall %}<ul class="activity-list">{% for event in calendar.unknown %}<li><div class="activity-row list-card-content"><a class="activity-name" href="{{ event.url }}">{{ event.title }}</a><p class="calendar-original">{{ event.source_text }}</p></div></li>{% endfor %}</ul></section>{% endif %}
+{% if calendar.reset_pending %}<section class="overview-group calendar-reset-pending"><h2>重置規則待確認</h2>{% for item in calendar.reset_pending %}<p><a href="{{ item.url }}">{{ item.title }}</a>：{{ item.reason }}</p><p class="calendar-original">{{ item.text }}</p>{% endfor %}</section>{% endif %}
 </aside></div>
 <template data-calendar-days>{{ day_panel(none) }}{% for panel in calendar.panels %}{{ day_panel(panel) }}{% endfor %}</template>
 </div>
