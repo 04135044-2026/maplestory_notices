@@ -18,6 +18,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import models as m
 from app.calendar import calendar_month
 from app.calendar_display import calendar_selection, present_calendar
+from app.calendar_export import EMPTY_SELECTION, export_calendar, export_changed
+from app.calendar_export_store import record_exports, saved_exports
 from app.config import Settings, postgres_url
 from app.corrections import ACTIONS, ORIGINS
 from app.db import Database, create_database
@@ -45,6 +47,7 @@ from app.writes import (
     require_private_page,
     require_write,
     safe_back,
+    urlencoded_form,
     watch_form,
 )
 
@@ -545,6 +548,45 @@ def create_app(
             "results": rows,
         }
 
+    def calendar_response(
+        request,
+        connection,
+        data,
+        *,
+        day="",
+        watched="",
+        notice="",
+        expanded="",
+        error="",
+        selected=(),
+        options=None,
+        status_code=200,
+    ):
+        previous = {} if app.state.read_only else saved_exports(connection)
+        activities = data.get("export_activities", [])
+        return templates.TemplateResponse(
+            request=request,
+            name="calendar.html",
+            status_code=status_code,
+            context={
+                "calendar": present_calendar(
+                    data,
+                    day=day,
+                    watched=watched == "1",
+                    notice=notice,
+                    expanded=expanded,
+                ),
+                "export_changed": [
+                    a
+                    for a in activities
+                    if export_changed(a, previous.get(a["activity_id"]))
+                ],
+                "export_error": error,
+                "export_selected": selected,
+                "export_options": options or {},
+            },
+        )
+
     @app.get("/calendar", response_class=HTMLResponse)
     def calendar_page(
         request: Request,
@@ -562,17 +604,76 @@ def create_app(
         data = calendar_month(
             connection, month, now=now, watched=watched == "1", notice=notice
         )
-        return templates.TemplateResponse(
-            request=request,
-            name="calendar.html",
-            context={
-                "calendar": present_calendar(
-                    data,
-                    day=day,
-                    watched=watched == "1",
-                    notice=notice,
-                    expanded=expanded,
-                )
+        return calendar_response(
+            request,
+            connection,
+            data,
+            day=day,
+            watched=watched,
+            notice=notice,
+            expanded=expanded,
+        )
+
+    @app.post(
+        "/calendar/export",
+        dependencies=[Depends(require_private_page), Depends(require_write)],
+    )
+    def calendar_download(
+        request: Request,
+        form: Annotated[dict, Depends(urlencoded_form(65536))],
+        connection: Annotated[Connection | None, Depends(search_connection)],
+    ):
+        if connection is None:
+            raise HTTPException(503, "尚未設定日曆資料庫")
+        now = clock()
+        month, day = calendar_selection(
+            form.get("month", [""])[0], form.get("day", [""])[0], now=now
+        )
+        watched, notice, expanded = (
+            form.get(key, [""])[0] for key in ("watched", "notice", "expanded")
+        )
+        connection.execute(text("SELECT pg_advisory_xact_lock(160012)"))
+        data = calendar_month(
+            connection, month, now=now, watched=watched == "1", notice=notice
+        )
+        selected = set(form.get("activity", []))
+        activities = [
+            a for a in data.get("export_activities", []) if a["activity_id"] in selected
+        ]
+        options = {
+            a["activity_id"]: [
+                f
+                for f, key in (("WEEKLY", "weekly"), ("DAILY", "daily"))
+                if a["activity_id"] in form.get(key, [])
+            ]
+            for a in activities
+        }
+        if not any(a["dates"] for a in activities):
+            return calendar_response(
+                request,
+                connection,
+                data,
+                day=day,
+                watched=watched,
+                notice=notice,
+                expanded=expanded,
+                error=EMPTY_SELECTION,
+                selected=selected,
+                options=options,
+                status_code=422,
+            )
+        content = export_calendar(
+            activities, now, str(request.base_url).rstrip("/"), options
+        )
+        record_exports(connection, activities, options, now)
+        connection.commit()
+        return Response(
+            content,
+            media_type="text/calendar; charset=utf-8",
+            headers={
+                "Content-Disposition": "attachment; "
+                'filename="maplestory-activities.ics"',
+                "X-Content-Type-Options": "nosniff",
             },
         )
 

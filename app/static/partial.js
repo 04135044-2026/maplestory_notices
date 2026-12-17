@@ -108,13 +108,14 @@
       if (day) target.searchParams.set('day', day); else target.searchParams.delete('day');
       link.setAttribute('href', target.pathname + target.search);
     });
-    const form = region.querySelector('.calendar-filters');
-    form.querySelector('[name="day"]')?.remove();
-    if (day) {
-      const input = document.createElement('input');
-      input.type = 'hidden'; input.name = 'day'; input.value = day;
-      form.querySelector('[name="month"]').after(input);
-    }
+    region.querySelectorAll('.calendar-filters, .calendar-export form').forEach(form => {
+      form.querySelector('[name="day"]')?.remove();
+      if (day) {
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = 'day'; input.value = day;
+        form.querySelector('[name="month"]').after(input);
+      }
+    });
     setURL(url, '#calendar-content', 'calendar', push);
     focusHeading(region.querySelector('.calendar-details'));
     if (push && matchMedia('(max-width: 900px)').matches) {

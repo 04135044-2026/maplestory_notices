@@ -878,6 +878,9 @@ def test_images_and_omitted_second_layer_are_accounted_for(imported):
     assert "watches.json" not in omitted
     assert report["watches"] == {"added": 0, "skipped": 0}
     assert report["theme"]["present"] is False
+    assert "watches" in m.metadata.tables
+    # Python export history is intentionally independent of omitted Node history.
     assert (
-        "watches" in m.metadata.tables and "calendar_exports" not in m.metadata.tables
+        connection.scalar(sa.select(sa.func.count()).select_from(m.calendar_exports))
+        == 0
     )

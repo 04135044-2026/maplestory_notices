@@ -71,6 +71,7 @@ def web(settings, monkeypatch):
         "calendar_month",
         lambda connection, month, **kw: build_month(records, month, **kw),
     )
+    monkeypatch.setattr(main, "saved_exports", lambda connection: {})
     with TestClient(app) as client:
         yield client, records, app
 

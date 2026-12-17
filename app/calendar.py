@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 
 from app import models as m
+from app.calendar_export import export_activities
 from app.date_groups import date_groups
 from app.notes import activity_note
 from app.notice_periods import announcement_period
@@ -273,6 +274,7 @@ def build_month(records, month, *, now, watched=False, notice=""):
         "bars": bars,
         "notices": choices,
         "empty_watches": watched and not any(r.get("watched") for r in records),
+        "export_activities": export_activities(records, watched=watched, notice=notice),
     }
 
 
@@ -308,6 +310,7 @@ def calendar_month(connection, month, *, now, watched=False, notice=""):
                 m.activity_versions.c.id.label("version_id"),
                 m.activity_versions.c.payload,
                 m.notices.c.title.label("notice_title"),
+                m.notices.c.url.label("official_url"),
                 m.source_snapshots.c.html,
                 m.notice_registry.c.published_date,
             )
@@ -408,6 +411,7 @@ def calendar_month(connection, month, *, now, watched=False, notice=""):
                 "activity_title": row["title"],
                 "notice_id": row["notice_id"],
                 "notice_title": row["notice_title"],
+                "official_url": row["official_url"],
                 "watched": aid in watched_ids,
                 "timeline": timelines.get((aid, None), {}),
                 "announcement_period": announcement_period(

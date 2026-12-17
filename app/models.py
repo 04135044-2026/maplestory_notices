@@ -111,6 +111,19 @@ notices = sa.Table(
     sa.Column("kind", sa.Text, nullable=False),
 )
 
+calendar_exports = sa.Table(
+    "calendar_exports",
+    metadata,
+    identifier("activity_id", primary_key=True),
+    sa.Column("version", sa.Text, nullable=False),
+    sa.Column("reminder_versions", JSONB, nullable=False),
+    sa.Column("exported_at", sa.DateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(["activity_id"], ["activities.id"]),
+    sa.CheckConstraint(
+        "jsonb_typeof(reminder_versions) = 'object'", name="reminder_versions_object"
+    ),
+)
+
 notice_rule_versions = sa.Table(
     "notice_rule_versions",
     metadata,
