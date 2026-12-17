@@ -12,7 +12,7 @@ from app.date_groups import date_groups
 from app.notes import activity_note
 from app.notice_periods import announcement_period
 from app.periods import TAIPEI, database_timelines
-from app.resets import reset_rules
+from app.resets import method_reset_rules
 from app.watch import current_targets, saved_watches
 
 
@@ -81,6 +81,7 @@ def build_month(records, month, *, now, watched=False, notice=""):
         if watched and not record.get("watched"):
             continue
         aid, nid = record["activity_id"], record["notice_id"]
+        methods = {method["method_id"]: method for method in record.get("methods", [])}
         activity_dates = {
             (kind, day)
             for kind, day, _, missing in _boundaries(record["timeline"])
@@ -186,7 +187,7 @@ def build_month(records, month, *, now, watched=False, notice=""):
                     )
 
             if mid:
-                parsed = reset_rules(sources, timeline.get("participation", {}))
+                parsed = method_reset_rules(record, methods[mid])
                 identity = {
                     "activity_id": aid,
                     "method_id": mid,

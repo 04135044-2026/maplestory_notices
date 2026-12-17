@@ -146,19 +146,105 @@ def test_daily_bounds_merging_and_evidence_are_immutable():
         missing = deepcopy(bounds)
         missing.pop(side)
         assert not reset_rules(sources, missing)["rules"]
-    date_only = {side: {"date": "2030-06-03"} for side in ("start", "end")}
+    date_only = {"start": {"date": "2030-06-03"}, "end": {"date": "2030-06-10"}}
     (rule,) = reset_rules([{"text": "每週一0:00初始化"}], date_only)["rules"]
+    assert rule["first"].day == 10
     assert rule["first"].hour == 0 and rule["until"].hour == 23
     assert not reset_rules(sources, participation(end="2030-06-03T09:00"))["rules"]
 
 
 def test_exact_start_time_and_inclusive_end():
-    bounds = participation(start="2030-06-05T00:00", end="2030-06-05T00:00")
+    bounds = participation(start="2030-06-04T09:00", end="2030-06-05T00:00")
     (rule,) = reset_rules([{"text": "每週三0點初始化"}], bounds)["rules"]
     assert rule["first"] == rule["until"]
     assert not reset_rules([{"text": "每週三0點初始化。活動首週除外"}], bounds)["rules"]
+    assert not reset_rules(
+        [{"text": "每週三0點初始化"}],
+        participation(start="2030-06-05T00:00", end="2030-06-05T00:00"),
+    )["rules"]
 
 
 def test_subject_after_clock_and_separate_sentences_merge():
     (rule,) = parse("每週三0點進度會初始化；每週三0點次數重置")["rules"]
     assert [d["subject"] for d in rule["details"]] == ["進度", "次數"]
+
+
+@pytest.mark.parametrize(
+    "start,exception,expected",
+    [
+        ({"date": "2030-06-05"}, "", "2030-06-12"),
+        (participation(start="2030-06-05T09:00")["start"], "", "2030-06-12"),
+        (participation(start="2030-06-05T00:00")["start"], "", "2030-06-12"),
+        ({"date": "2030-06-05"}, "首個週三除外", "2030-06-12"),
+        (
+            participation(start="2030-06-05T09:00")["start"],
+            "首個週三除外",
+            "2030-06-12",
+        ),
+        (
+            participation(start="2030-06-04T09:00")["start"],
+            "首個週三除外",
+            "2030-06-12",
+        ),
+        (participation(start="2030-06-04T09:00")["start"], "", "2030-06-05"),
+    ],
+)
+def test_first_reset_uses_date_before_start_time_and_skips_only_once(
+    start, exception, expected
+):
+    bounds = {**participation(), "start": start}
+    result = reset_rules(
+        [{"text": "可獲得數量於每週三0點初始化。" + exception}], bounds
+    )
+    (rule,) = result["rules"]
+    assert rule["first"].date().isoformat() == expected
+    assert rule["first_week"] == ("活動首週除外" if exception else "首週：公告未寫")
+
+
+@pytest.mark.parametrize(
+    "text,subject",
+    [
+        (
+            "⭐每天可以完成1次，每週最多5次，每週可簽到次數會於每週四0:00初始化。(活動首周除外)",
+            "每週可簽到次數",
+        ),
+        (
+            "⭐花費30楓葉點數可以購買戰鬥訓練晶片x1或特殊訓練晶片x1，可購買次數會在每週四0:00增加10個(可累積)。",
+            "可購買次數",
+        ),
+        (
+            "⭐可獲得經驗值的次數，會於每週星期四0:00初始化。(活動首周除外)",
+            "可獲得經驗值的次數",
+        ),
+        (
+            "🐙進度與可進行次數會於每週四0:00初始化，活動期間最多完成4次。",
+            "進度與可進行次數",
+        ),
+        (
+            "🦋點擊UI右側的「確認任務」按鈕，可以確認露希妲之夢任務來獲得露希妲、變身燃燒角色經驗值，任務分為每週四0:00初始化的每週任務、只能完成一次的賽季任務。",
+            "公告未寫對象",
+        ),
+        ("※✦⭐🔥🦋進度將於每週四0:00初始化", "進度"),
+        ("說明、進度將於每週四0:00初始化", "進度"),
+        ("說明：進度將於每週四0:00初始化", "進度"),
+        ("說明,進度將於每週四0:00初始化", "進度"),
+    ],
+)
+def test_subject_keeps_last_noun_phrase_and_strips_symbols(text, subject):
+    (rule,) = parse(text)["rules"]
+    assert rule["details"][0]["subject"] == subject
+    assert rule["details"][0]["text"] == text.split("。")[0]
+
+
+@pytest.mark.parametrize("schedule", ["於星期四", "在星期四", "於週四", "在週四"])
+def test_implicit_weekly_schedule_requires_weekly_context_in_same_sentence(schedule):
+    text = (
+        "🦋一天1次，一週最多5次，登入並點擊【領取骰子】就能獲得4顆骰子，每週可簽到次數"
+        + schedule
+        + "0:00初始化。"
+    )
+    (rule,) = parse(text)["rules"]
+    assert (rule["frequency"], rule["weekday"], rule["time"]) == ("WEEKLY", 3, "00:00")
+    assert rule["details"][0]["subject"] == "每週可簽到次數"
+    assert not parse("可簽到次數" + schedule + "0:00初始化。")["rules"]
+    assert not parse("每週可簽到5次。可簽到次數" + schedule + "0:00初始化。")["rules"]

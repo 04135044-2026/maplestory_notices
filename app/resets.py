@@ -8,7 +8,8 @@ from app.periods import TAIPEI
 WEEKDAYS = "一二三四五六日"
 RESET_PATTERNS = {
     "schedule": re.compile(
-        r"(?P<frequency>每週(?:星期)?(?P<weekday>[一二三四五六日天])|每日|每天)"
+        r"(?P<frequency>(?:每週(?:星期)?|[於在](?:星期|週))"
+        r"(?P<weekday>[一二三四五六日天])|每日|每天)"
         r"\s*(?P<ampm>上午|下午|晚上|凌晨|中午)?\s*"
         r"(?P<hour>\d{1,2})(?:[:：](?P<minute>\d{2})|點)"
         r"(?!\d|[:：])"
@@ -38,7 +39,7 @@ def _endpoint(point, *, end=False):
         return None
 
 
-def reset_rules(sources, participation):
+def reset_rules(sources, participation, *, period_conflict=False):
     """Return rules and unresolved first-week conflicts; never mutate evidence.
 
     Each rule keeps all merged subjects/actions and their exact source sentences.
@@ -64,6 +65,11 @@ def reset_rules(sources, participation):
                 continue
             schedules = list(RESET_PATTERNS["schedule"].finditer(cleaned))
             for index, schedule in enumerate(schedules):
+                if (
+                    schedule["frequency"].startswith(("於", "在"))
+                    and "每週" not in cleaned
+                ):
+                    continue
                 stop = (
                     schedules[index + 1].start()
                     if index + 1 < len(schedules)
@@ -109,11 +115,14 @@ def reset_rules(sources, participation):
                         )
                     continue
                 first_week = next(iter(modes), "unknown")
-                prefix = cleaned[: schedule.start()].strip(" ※＊*()（）,，：:")
-                prefix = re.sub(r"(?:會)?(?:於|在)$", "", prefix)
+                prefix = re.sub(r"[會將於在，,\s]+$", "", cleaned[: schedule.start()])
+                prefix = re.split(r"[，,、：:]", prefix)[-1]
+                prefix = re.sub(r"^[^A-Za-z0-9\u4e00-\u9fff]+", "", prefix).strip()
                 suffix = cleaned[schedule.end() : action.start()].strip(" ,，：:")
                 suffix = re.sub(r"(?:會|將|進行)+$", "", suffix)
                 subject = prefix or suffix or "公告未寫對象"
+                if subject.endswith(("分為", "包含", "包括")):
+                    subject = "公告未寫對象"
                 detail = {
                     "subject": subject,
                     "action": "增加" + re.sub(r"\s", "", action[0][2:])
@@ -122,6 +131,19 @@ def reset_rules(sources, participation):
                     "source_id": source.get("source_id", source.get("id")),
                     "text": sentence,
                 }
+                if period_conflict:
+                    key = (detail["source_id"], sentence)
+                    if key not in seen_pending:
+                        seen_pending.add(key)
+                        pending.append(
+                            {
+                                "source": source,
+                                "text": sentence,
+                                "reason": "同一活動有多個不同的完整參加期間，"
+                                "無法確認重置期間",
+                            }
+                        )
+                    continue
                 for part in participation.get("phases") or [participation]:
                     start = _endpoint(part.get("start"))
                     end = _endpoint(part.get("end"), end=True)
@@ -133,9 +155,7 @@ def reset_rules(sources, participation):
                     step = timedelta(days=7 if weekday is not None else 1)
                     if weekday is not None:
                         first += timedelta(days=(weekday - first.weekday()) % 7)
-                    if first < start:
-                        first += step
-                    if first_week == "skip":
+                    if first_week == "skip" or first <= start:
                         first += step
                     if first > end:
                         continue
@@ -160,3 +180,40 @@ def reset_rules(sources, participation):
                     if detail not in rule["details"]:
                         rule["details"].append(detail)
     return {"rules": list(rules.values()), "pending": pending}
+
+
+def _period_key(period):
+    """Compare complete participation ranges by instants, not source labels."""
+    ranges = []
+    for part in period.get("phases") or [period]:
+        start = _endpoint(part.get("start"))
+        end = _endpoint(part.get("end"), end=True)
+        if not start or not end or start > end:
+            return None
+        ranges.append((start, end))
+    return tuple(sorted(ranges))
+
+
+def method_reset_rules(record, method):
+    """Resolve approved period precedence for calendar and future ICS callers.
+
+    This projection never changes stored timelines or adopts shared reset text.
+    Duplicate sibling ranges count once even if their evidence IDs differ.
+    """
+    own = method.get("timeline", {}).get("participation", {})
+    activity = record.get("timeline", {}).get("participation", {})
+    for period in (own, activity):
+        if _period_key(period):
+            return reset_rules(method.get("own_sources", []), period)
+    siblings = {
+        key: period
+        for sibling in record.get("methods", [])
+        if sibling["method_id"] != method["method_id"]
+        if (period := sibling.get("timeline", {}).get("participation", {}))
+        if (key := _period_key(period))
+    }
+    return reset_rules(
+        method.get("own_sources", []),
+        next(iter(siblings.values()), {}) if len(siblings) == 1 else {},
+        period_conflict=len(siblings) > 1,
+    )
