@@ -134,25 +134,34 @@ def present_calendar(data, *, day="", watched=False, notice="", expanded=""):
             else None
         )
 
-    selected = date.fromisoformat(day) if day else None
+    def daily_panel(value):
+        selected = date.fromisoformat(value)
+        return {
+            "day": value,
+            "label": f"{selected.month}/{selected.day}"
+            f"（{WEEKDAYS[selected.weekday()]}）",
+            "groups": [
+                {
+                    "kind": k,
+                    "label": label,
+                    "events": [e for e in data["days"][value] if e["kind"] == k],
+                }
+                for k, label in KINDS
+            ],
+        }
+
+    panels = [daily_panel(value) for value in data["days"]]
+    selected = next((p for p in panels if p["day"] == day), None)
     return {
         **data,
         "weeks": rows,
         "previous_url": neighbor(-1),
         "next_url": neighbor(1),
         "day": day,
-        "day_label": f"{selected.month}/{selected.day}"
-        f"（{WEEKDAYS[selected.weekday()]}）"
-        if selected
-        else "",
-        "groups": [
-            {
-                "kind": k,
-                "label": label,
-                "events": [e for e in data["days"].get(day, []) if e["kind"] == k],
-            }
-            for k, label in KINDS
-        ],
+        "day_label": selected["label"] if selected else "",
+        "groups": selected["groups"] if selected else [],
+        "panels": panels,
+        "selected_panel": selected,
         "has_events": any(data["days"].values()),
         "watched": watched,
         "notice": notice,

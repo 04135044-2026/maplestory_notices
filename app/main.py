@@ -406,6 +406,35 @@ def create_app(
             back += "?method=" + quote(mid, safe="") + "#" + quote(mid, safe="")
         return RedirectResponse(safe_back(back), status_code=303)
 
+    @app.get("/partial.{extension}")
+    def partial_asset(extension: str):
+        if extension not in {"js", "css"}:
+            raise HTTPException(404)
+        return Response(
+            (Path(__file__).parent / f"static/partial.{extension}").read_text(
+                encoding="utf-8"
+            ),
+            media_type="text/javascript" if extension == "js" else "text/css",
+        )
+
+    @app.get("/loading/{filename}")
+    def loading_asset(filename: str):
+        if filename not in {
+            "calendar.svg",
+            "filter.svg",
+            "chest.svg",
+            "chat.svg",
+            "chat-search.svg",
+            "notice.svg",
+        }:
+            raise HTTPException(404)
+        return Response(
+            (Path(__file__).parent / "static/loading" / filename).read_text(
+                encoding="utf-8"
+            ),
+            media_type="image/svg+xml",
+        )
+
     @app.get("/manage.js")
     def manage_script():
         return Response(
