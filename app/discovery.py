@@ -21,6 +21,9 @@ from app.rule_splitting import split_notice
 
 logger = logging.getLogger(__name__)
 CHANGE = re.compile("延期|延長|提前|更正|勘誤|調整|補償|異常|修復|修正|問題|取消|暫停")
+SHOP_TITLE = re.compile(
+    "商城|販售|黃金蘋果|皇家美容|閃亮彗星|福袋|組合包|制裁|楓潮派對|橘子週年慶|臨時維護|改版維護|分段分流|已知問題|夢境收藏"
+)
 OUTCOMES = {
     "split": "拆分成功",
     "pending": "待整理",
@@ -34,10 +37,7 @@ CHANGES = {"new": "新增", "updated": "來源已更新", "unchanged": "沒有�
 
 
 def classification(url, title):
-    if re.search(
-        "商城|販售|黃金蘋果|皇家美容|閃亮彗星|福袋|組合包|制裁|楓潮派對|橘子週年慶|臨時維護|改版維護|分段分流|已知問題",
-        title,
-    ):
+    if SHOP_TITLE.search(title):
         return "related"
     if "例行維護" in title:
         return "routine"
@@ -46,6 +46,20 @@ def classification(url, title):
     ):
         return "version"
     return "related"
+
+
+def apply_ignore_rule(result, previous, title):
+    """Keep explicit choices and release title-rule ignores once matched."""
+    if previous.get("ignored_by") == "title_rule" and result["outcome"] == "related":
+        result.pop("ignored", None)
+        result.pop("ignored_by", None)
+    elif "ignored" in previous:
+        result["ignored"] = previous["ignored"]
+        if "ignored_by" in previous:
+            result["ignored_by"] = previous["ignored_by"]
+    elif result["outcome"] == "unmatched" and SHOP_TITLE.search(title):
+        result.update(ignored=True, ignored_by="title_rule")
+    return result
 
 
 def category(url, kind):
@@ -316,12 +330,17 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
                 matches=[],
                 rule_version=rule_version,
             )
+            registry_result = dict(old["result"] or {})
+            if kind == "related":
+                apply_ignore_rule(registry_result, registry_result.copy(), title)
+                apply_ignore_rule(result, registry_result, title)
             connection.execute(
                 m.notice_registry.update()
                 .where(m.notice_registry.c.notice_id == nid)
                 .values(
                     checked_at=checked_at,
                     attempts=attempts,
+                    result=registry_result,
                     published_date=old["published_date"]
                     or published_date(detail.get("date"))
                     or published_date((candidate or {}).get("date")),
@@ -427,8 +446,6 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
             result["http_status"] = error["http_status"]
     else:
         result["rule_version"] = rule_version
-    if kind == "related" and old and old["result"] and "ignored" in old["result"]:
-        result["ignored"] = old["result"]["ignored"]
     if not error:
         rows, _ = prepared
         by_id = {a["id"]: a for a in activities}
@@ -506,6 +523,8 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
             )
             result["outcome"] = "related" if result["matches"] else "unmatched"
         write_rows(connection, rows)
+    if kind == "related":
+        apply_ignore_rule(result, (old["result"] or {}) if old else {}, title)
     publication = (
         published_date(detail.get("date"))
         if detail

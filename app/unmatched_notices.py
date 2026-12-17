@@ -3,7 +3,12 @@
 import sqlalchemy as sa
 
 from app import models as m
-from app.discovery import activity_name, current_activities, related_matches
+from app.discovery import (
+    activity_name,
+    apply_ignore_rule,
+    current_activities,
+    related_matches,
+)
 from app.notice_jobs import write_lock
 
 
@@ -107,6 +112,7 @@ def rematch(connection, nid, now):
         "outcome": "related" if matches else "unmatched",
         "matches": matches,
     }
+    apply_ignore_rule(result, entry["result"], entry["title"])
     attempt = (
         max(
             entry["attempts"],
@@ -142,5 +148,7 @@ def set_ignored(connection, nid, ignored):
     connection.execute(
         m.notice_registry.update()
         .where(m.notice_registry.c.notice_id == nid)
-        .values(result={**entry["result"], "ignored": ignored})
+        .values(
+            result={**entry["result"], "ignored": ignored, "ignored_by": "maintainer"}
+        )
     )

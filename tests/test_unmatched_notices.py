@@ -12,7 +12,12 @@ from test_node_import import imported_store as imported_store
 from test_official_http import bulletin
 
 from app import models as m
-from app.discovery import current_activities, record_import, related_matches
+from app.discovery import (
+    classification,
+    current_activities,
+    record_import,
+    related_matches,
+)
 from app.node_backup.html import fingerprint, review_blocks
 from app.notice_jobs import batch_gate
 from app.periods import FIXED_NOW
@@ -27,6 +32,46 @@ REAL_STRUCTURE_HTML = (
     "<p>導致在本次2026年12月復刻會發生異常，</p>"
     "<p>請冒險者留意後續說明。</p>"
 )
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "商城",
+        "販售",
+        "黃金蘋果",
+        "皇家美容",
+        "閃亮彗星",
+        "福袋",
+        "組合包",
+        "制裁",
+        "楓潮派對",
+        "橘子週年慶",
+        "臨時維護",
+        "改版維護",
+        "分段分流",
+        "已知問題",
+        "夢境收藏",
+    ],
+)
+def test_shop_classification_keeps_priority_over_other_title_rules(title):
+    assert classification(URL, title + "例行維護版本更新內容") == "related"
+    assert classification("https://example.com/event", title) == "related"
+
+
+@pytest.mark.parametrize(
+    ("url", "title", "expected"),
+    [
+        (URL, "例行維護開機公告", "routine"),
+        (URL, "版本更新內容", "version"),
+        (URL, "改版資訊", "version"),
+        (URL, "改版內容", "version"),
+        (URL, TITLE, "related"),
+        ("https://example.com/event", "新活動", "version"),
+    ],
+)
+def test_non_shop_classification_is_unchanged(url, title, expected):
+    assert classification(url, title) == expected
 
 
 def test_related_title_matches_preserve_blocks_order_and_deduplicate():
@@ -188,6 +233,219 @@ def test_title_matching_does_not_affect_routine_or_version(web, kind):
     assert result["matches"] == []
 
 
+@pytest.mark.parametrize(
+    "title",
+    ["【黃金蘋果】測試商品", "【夢境收藏】測試商品", "全伺服器分段分流維護公告"],
+)
+def test_shop_unmatched_is_saved_but_hidden(web, title):
+    client, conn, *_ = web
+    before = protected(conn)
+    schema = conn.get_execution_options()["schema_translate_map"][None]
+
+    def schema_state():
+        return (
+            sa.inspect(conn).get_table_names(schema=schema),
+            conn.scalar(sa.text(f'SELECT version_num FROM "{schema}".alembic_version')),
+        )
+
+    schema_before = schema_state()
+    nid = record_import(
+        conn,
+        URL,
+        FIXED_NOW,
+        {"title": title, "html": HTML},
+        None,
+        None,
+    )
+    assert nid not in {row["id"] for row in unmatched_view(conn)}
+    entry = (
+        conn.execute(
+            sa.select(m.notice_registry).where(m.notice_registry.c.notice_id == nid)
+        )
+        .mappings()
+        .one()
+    )
+    assert entry["result"]["ignored"] is True
+    assert entry["result"]["ignored_by"] == "title_rule"
+    assert (
+        conn.scalar(
+            sa.select(m.notice_imports.c.result).where(
+                m.notice_imports.c.notice_id == nid
+            )
+        )
+        == entry["result"]
+    )
+    page = client.get(f"/discover/{nid}")
+    assert page.status_code == 200
+    assert "依商城／維護標題規則自動忽略，原文仍保留。" in page.text
+    assert "查看已保存原文" in page.text
+    source = client.get(f"/discover/{nid}/original?snapshot={entry['snapshot_id']}")
+    assert source.status_code == 200
+    assert "活動獎勵更正，活動期間延長。" in source.text
+    assert "取消忽略" in page.text
+    assert (
+        conn.scalar(
+            sa.select(sa.func.count())
+            .select_from(m.original_blocks)
+            .where(m.original_blocks.c.snapshot_id == entry["snapshot_id"])
+        )
+        > 0
+    )
+    after = protected(conn)
+    for name in before.keys() - {"source_snapshots", "original_blocks"}:
+        assert before[name] == after[name]
+    assert action(client, nid, "unignore").status_code == 303
+    assert nid in {row["id"] for row in unmatched_view(conn)}
+    assert schema_state() == schema_before
+
+
+@pytest.mark.parametrize("operation", ["import", "rematch"])
+@pytest.mark.parametrize("choice", [None, True, False, "legacy_false", "legacy_true"])
+def test_shop_match_releases_only_automatic_ignore(web, operation, choice):
+    client, conn, *_ = web
+    title = "【皇家美容院】測試商品"
+    donor = current_activities(conn)[0]
+    html = f"<p>【{donor['title']}】</p><p>活動期間延長。</p>"
+    conn.execute(
+        m.activities.update()
+        .where(m.activities.c.id == donor["id"])
+        .values(title="未收錄名稱")
+    )
+    nid = record_import(
+        conn, URL, FIXED_NOW, {"title": title, "html": html}, None, None
+    )
+    if isinstance(choice, bool):
+        assert (
+            action(client, nid, "ignore" if choice else "unignore").status_code == 303
+        )
+    elif isinstance(choice, str):
+        previous = conn.scalar(
+            sa.select(m.notice_registry.c.result).where(
+                m.notice_registry.c.notice_id == nid
+            )
+        )
+        previous.pop("ignored_by")
+        previous["ignored"] = choice == "legacy_true"
+        conn.execute(
+            m.notice_registry.update()
+            .where(m.notice_registry.c.notice_id == nid)
+            .values(result=previous)
+        )
+    conn.execute(
+        m.activities.update()
+        .where(m.activities.c.id == donor["id"])
+        .values(title=donor["title"])
+    )
+    if operation == "import":
+        html += "<p>新增說明</p>"
+        record_import(
+            conn,
+            URL,
+            FIXED_NOW + timedelta(hours=7),
+            {"title": title, "html": html},
+            None,
+            None,
+        )
+    else:
+        assert action(client, nid, "rematch").status_code == 303
+    result = conn.scalar(
+        sa.select(m.notice_registry.c.result).where(
+            m.notice_registry.c.notice_id == nid
+        )
+    )
+    assert result["outcome"] == "related"
+    assert result["matches"] == related_matches(
+        html, current_activities(conn), title=title
+    )
+    if choice is None:
+        assert "ignored" not in result and "ignored_by" not in result
+    else:
+        assert result["ignored"] is (choice is True or choice == "legacy_true")
+        assert result.get("ignored_by") == (
+            "maintainer" if isinstance(choice, bool) else None
+        )
+
+
+@pytest.mark.parametrize("ignored", [True, False])
+def test_shop_maintainer_choice_survives_cooldown_imports_and_rematch(web, ignored):
+    client, conn, _, http, _ = web
+    title = "【夢境收藏】測試商品"
+    nid = record_import(
+        conn, URL, FIXED_NOW, {"title": title, "html": HTML}, None, None
+    )
+    assert action(client, nid, "ignore" if ignored else "unignore").status_code == 303
+    if ignored:
+        assert "這篇異動公告已忽略，原文仍保留。" in client.get(f"/discover/{nid}").text
+    for html in (HTML, HTML + "<p>新增商品</p>"):
+        http.responses = bulletin(title, html)
+        # A source older than the six-hour cache must actually be fetched again.
+        conn.execute(
+            m.notice_registry.update()
+            .where(m.notice_registry.c.notice_id == nid)
+            .values(checked_at=FIXED_NOW - timedelta(hours=7))
+        )
+        calls = len(http.calls)
+        assert post(client, URL).status_code == 303
+        assert len(http.calls) > calls
+        assert action(client, nid, "rematch").status_code == 303
+        result = conn.scalar(
+            sa.select(m.notice_registry.c.result).where(
+                m.notice_registry.c.notice_id == nid
+            )
+        )
+        assert result["ignored"] is ignored and result["ignored_by"] == "maintainer"
+        assert (nid in {row["id"] for row in unmatched_view(conn)}) is not ignored
+
+
+def test_non_shop_unmatched_remains_visible_without_ignore(web):
+    nid = save_unmatched(web)
+    _, conn, *_ = web
+    result = conn.scalar(
+        sa.select(m.notice_registry.c.result).where(
+            m.notice_registry.c.notice_id == nid
+        )
+    )
+    assert "ignored" not in result and "ignored_by" not in result
+    assert nid in {row["id"] for row in unmatched_view(conn)}
+
+
+@pytest.mark.parametrize("ignored", [None, True, False])
+def test_unchanged_shop_source_applies_rule_only_without_old_choice(web, ignored):
+    _, conn, *_ = web
+    detail = {"title": "【黃金蘋果】測試商品", "html": HTML}
+    nid = record_import(conn, URL, FIXED_NOW, detail, None, None)
+    previous = conn.scalar(
+        sa.select(m.notice_registry.c.result).where(
+            m.notice_registry.c.notice_id == nid
+        )
+    )
+    previous.pop("ignored_by")
+    previous.pop("ignored")
+    if ignored is not None:
+        previous["ignored"] = ignored
+    conn.execute(
+        m.notice_registry.update()
+        .where(m.notice_registry.c.notice_id == nid)
+        .values(result=previous)
+    )
+    record_import(conn, URL, FIXED_NOW + timedelta(hours=7), detail, None, None)
+    result = conn.scalar(
+        sa.select(m.notice_registry.c.result).where(
+            m.notice_registry.c.notice_id == nid
+        )
+    )
+    latest = conn.scalar(
+        sa.select(m.notice_imports.c.result)
+        .where(m.notice_imports.c.notice_id == nid)
+        .order_by(m.notice_imports.c.attempt.desc())
+        .limit(1)
+    )
+    assert result["outcome"] == "unmatched" and latest["outcome"] == "unchanged"
+    for value in (result, latest):
+        assert value["ignored"] is (True if ignored is None else ignored)
+        assert value.get("ignored_by") == ("title_rule" if ignored is None else None)
+
+
 def save_unmatched(web):
     client, connection, _, http, _ = web
     http.responses = bulletin(TITLE, HTML)
@@ -223,6 +481,7 @@ def protected(connection):
             m.split_versions,
             m.correction_versions,
             m.watches,
+            m.model_calls,
         )
     }
 
@@ -290,7 +549,10 @@ def test_ignore_is_reversible_and_survives_unchanged_and_changed_imports(web):
         .mappings()
         .one()
     )
-    assert dict(ignored) == {**entry, "result": {**entry["result"], "ignored": True}}
+    assert dict(ignored) == {
+        **entry,
+        "result": {**entry["result"], "ignored": True, "ignored_by": "maintainer"},
+    }
     assert not any(row["id"] == nid for row in unmatched_view(conn))
     assert (
         conn.scalar(
