@@ -64,6 +64,7 @@ def test_all_prepared_rows_and_report_match_pre_refactor_hash(frozen_backup):
     assert prepared[0].pop("cash_slot_names") == {}
     assert prepared[1]["counts"].pop("cash_slot_names") == 0
     assert "cash_slot_corrections" not in prepared[0]
+    assert "calendar_exports" not in prepared[0]
     assert digest(prepared) == (
         "41a9e8cdfb1dd183e28d4e9bef7e073d0ca9a9ae07911004fa858fdc593ac01b"
     )

@@ -141,6 +141,7 @@ def build_rows(
             "retrieval_vectors",
             "split_versions",
             "infographic_versions",
+            "calendar_exports",
             "method_versions",
             "imported_split_reviews",
             "watch_sources",
