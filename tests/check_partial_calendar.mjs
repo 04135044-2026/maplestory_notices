@@ -16,13 +16,14 @@ const canonical = value => {
 };
 const pages = new Map(await Promise.all(manifest.map(async p => [canonical(p.url), await readFile(resolve(out,p.file),'utf8')])));
 const requests = [], checks = [];
-let mode = 'fast', slowNumber = 0, releaseResponse;
+let mode = 'fast', slowNumber = 0, releaseResponse, iconDelay = 0;
 const server = createServer(async (req,res) => {
   try {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (url.pathname === '/favicon.ico') {res.writeHead(204); res.end(); return;}
     if (url.pathname === '/partial.js' || url.pathname === '/partial.css' || /^\/loading\/[a-z-]+\.svg$/.test(url.pathname)) {
       const file = resolve('app/static', url.pathname.slice(1));
+      if (file.endsWith('.svg') && iconDelay) await new Promise(r => setTimeout(r, iconDelay));
       res.writeHead(200, {'Content-Type': file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'image/svg+xml'});
       res.end(await readFile(file)); return;
     }
@@ -34,6 +35,7 @@ const server = createServer(async (req,res) => {
       if (mode === 'status') { res.writeHead(503); res.end('Failed'); return; }
       if (mode === 'missing') { res.writeHead(200, {'Content-Type':'text/html'}); res.end('<title>Missing</title>'); return; }
       if (mode === 'slow') await new Promise(r => setTimeout(r, 800));
+      if (mode === 'medium') await new Promise(r => setTimeout(r, 400));
       if (mode === 'hold') await new Promise(r => {releaseResponse = r;});
       if (mode === 'race') await new Promise(r => setTimeout(r, ++slowNumber === 1 ? 1000 : 50));
     }
@@ -61,13 +63,13 @@ try {
   await new Promise((r,j) => {socket.onopen = r; socket.onerror = j;});
   let seq = 0; const pending = new Map();
   const send = (method, params = {}, sessionId) => new Promise((r,j) => {
-    const id = ++seq; pending.set(id, {r,j}); socket.send(JSON.stringify({id,method,params,...(sessionId ? {sessionId} : {})}));
+    const id = ++seq; const timeout = setTimeout(() => { pending.delete(id); j(Error('CDP timeout: '+method+' '+JSON.stringify(params))); }, 15000); pending.set(id, {r,j,timeout}); socket.send(JSON.stringify({id,method,params,...(sessionId ? {sessionId} : {})}));
   });
   socket.onmessage = event => {
     const message = JSON.parse(event.data);
     if (message.id) {
       const p = pending.get(message.id); pending.delete(message.id);
-      if (p) message.error ? p.j(Error(JSON.stringify(message.error))) : p.r(message.result);
+      if (p) { clearTimeout(p.timeout); message.error ? p.j(Error(JSON.stringify(message.error))) : p.r(message.result); }
     } else if (message.method === 'Fetch.requestPaused') {
       const req = message.params.request, url = new URL(req.url);
       const allowed = req.method === 'GET' && url.origin === origin;
@@ -198,6 +200,7 @@ try {
   assert.equal(await evaluate(`!!document.querySelector('.partial-overlay:not([hidden])')`),true);
   releaseResponse();
   await waitFor(`location.search === '?month=2030-07'`);
+  await waitFor(`!document.querySelector('main').inert`);
   assert.equal(await evaluate('pageToken'),monthToken);
   assert.equal(await evaluate(`document.querySelector('main').inert`),false);
   assert.equal(await evaluate(`document.activeElement.tagName`),'H1');
@@ -210,6 +213,37 @@ try {
   await waitFor(`document.querySelector('[data-calendar-month]').dataset.calendarMonth === '2030-07'`);
   await assertSame('/calendar?month=2030-07');
   checks.push('slow overlay / inert mouse and keyboard / reduced motion / heading focus / month back-forward');
+
+  await cmd('Network.enable');
+  await cmd('Network.setCacheDisabled',{cacheDisabled:true});
+  mode = 'fast'; iconDelay = 1500; await navigate(); mode = 'medium';
+  await waitFor(`performance.getEntriesByName(location.origin+'/loading/calendar.svg').some(e => e.duration >= 1400)`);
+  await click('[rel=next]');
+  await waitFor(`!!document.querySelector('.partial-overlay:not([hidden])')`);
+  const shown = Date.now();
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.partial-loading-card')).outlineStyle`), 'none');
+  assert.equal(await evaluate(`document.querySelector('.partial-loading-card img').complete && document.querySelector('.partial-loading-card img').naturalWidth > 0`), true);
+  await waitFor(`!document.querySelector('main').inert`);
+  assert.ok(Date.now() - shown >= 450, 'Overlay remains visible for 500ms (50ms polling tolerance)');
+  assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineStyle`), 'none');
+  checks.push('400ms response / minimum overlay duration / preloaded image / no focus outlines');
+  iconDelay = 0;
+  await cmd('Network.setCacheDisabled',{cacheDisabled:false});
+
+  // A second request takes over the existing card without restarting its clock.
+  mode = 'fast'; await navigate(); mode = 'hold';
+  await click('[rel=next]');
+  await waitFor(`!!document.querySelector('.partial-overlay:not([hidden])')`);
+  await evaluate(`window.overlayTransitions = []; new MutationObserver(() => overlayTransitions.push(document.querySelector('.partial-overlay').hidden)).observe(document.querySelector('.partial-overlay'), {attributes:true,attributeFilter:['hidden']})`);
+  const releaseOld = releaseResponse;
+  await new Promise(r => setTimeout(r,350));
+  const takeover = Date.now(); mode = 'fast';
+  await evaluate(`document.querySelector('[rel=next]').href = '/calendar?month=2030-08'; document.querySelector('[rel=next]').click()`);
+  releaseOld();
+  await waitFor(`location.search === '?month=2030-08' && !document.querySelector('main').inert`);
+  assert.ok(Date.now()-takeover < 350, 'Taking over a card does not restart its 500ms clock');
+  assert.deepEqual(await evaluate('overlayTransitions.filter(Boolean)'), [true]);
+  checks.push('overlay handoff has no intermediate hide');
 
   await navigate(); mode = 'race'; slowNumber = 0;
   await click('[rel=next]');
@@ -239,6 +273,18 @@ try {
   }
   mode = 'fast';
   await cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+  mode = 'fast'; await navigate();
+  await evaluate(`window.dayScrolls = []; const originalScroll = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function(options) { dayScrolls.push(options); originalScroll.call(this,options); }`);
+  await click('.calendar-date[data-calendar-day="2030-06-16"]');
+  await waitFor(`document.querySelector('.calendar-details h2').getBoundingClientRect().top >= -1 && document.querySelector('.calendar-details h2').getBoundingClientRect().top < innerHeight`);
+  assert.deepEqual(await evaluate('dayScrolls.map(s => s.behavior)'), ['instant']);
+  await evaluate('history.back()');
+  await waitFor(`location.search.includes('day=2030-06-09')`);
+  assert.equal(await evaluate('dayScrolls.length'), 1, 'History does not scroll to the day');
+  await cmd('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  await click('.calendar-date[data-calendar-day="2030-06-16"]');
+  assert.deepEqual(await evaluate('dayScrolls.map(s => s.behavior)'), ['instant','smooth']);
+  checks.push('single-column day scroll / reduced motion / no history scroll');
   await navigate(); mode = 'hold'; await click('[rel=next]');
   await waitFor(`!!document.querySelector('.partial-overlay:not([hidden])')`);
   assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`),true);

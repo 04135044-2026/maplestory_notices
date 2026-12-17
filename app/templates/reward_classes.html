@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}獎勵分類 · 新楓之谷公告懶人包{% endblock %}
 {% block extra_head %}
+{% include "partial_assets.html" %}
 <style>
 .reward-classes { min-width:0; }
 .reward-class-banner { padding:1rem; border:1px solid #d3dfd6; background:white; border-radius:.5rem; margin-bottom:1rem; }
@@ -23,7 +24,7 @@
 </style>
 {% endblock %}
 {% block content %}
-<section class="reward-classes">
+<section class="reward-classes" id="reward-classes">
 <h1>獎勵分類</h1>
 {% if class_error %}<p class="term-error" role="alert">{{ class_error }}</p>{% endif %}
 {% if not ready %}<p>獎勵分類尚未啟用，請先完成資料更新。</p>{% else %}
@@ -36,7 +37,7 @@
   {% if not key_ready %}<p>尚未設定網站模型金鑰，無法分類新名稱。</p>{% endif %}
 </section>
 {% elif active_job %}<p>分類進行中，<a href="/rewards/classes/runs/{{ active_job.id }}">查看進度</a>。</p>{% endif %}
-<form method="get" action="/rewards/classes" class="reward-class-filters">
+<form method="get" action="/rewards/classes" class="reward-class-filters" data-partial="#reward-classes" data-loading="chest">
   <label>大類<select name="big"><option value="">全部大類</option>{% for value in big_classes %}<option{% if filters.big == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
   <label>來源<select name="source"><option value="">全部來源</option>{% for key,label in sources.items() %}<option value="{{ key }}"{% if filters.source == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   <label>部位<select name="slot"><option value="">全部部位</option>{% for value in slots %}<option{% if filters.slot == value %} selected{% endif %}>{{ value }}</option>{% endfor %}<option{% if filters.slot == '未知' %} selected{% endif %}>未知</option></select></label>
@@ -45,7 +46,7 @@
   <label class="search-field">搜尋<input type="search" name="q" value="{{ filters.q }}" maxlength="500"></label><button type="submit">篩選</button>
 </form>
 <div class="reward-class-review" aria-label="待確認名稱">
-  <a href="/rewards/classes?uncertain=1">待確認 {{ uncertain_count }} 個</a> · <a href="/rewards/classes?source=not-item">不是道具 {{ not_item_count }} 個</a>（待確認名稱優先列出）
+  <a data-partial="#reward-classes" data-loading="chest" href="/rewards/classes?uncertain=1">待確認 {{ uncertain_count }} 個</a> · <a data-partial="#reward-classes" data-loading="chest" href="/rewards/classes?source=not-item">不是道具 {{ not_item_count }} 個</a>（待確認名稱優先列出）
 </div>
 <p>共 {{ total }} 個名稱 · 第 {{ page }}／{{ pages }} 頁，每頁最多 50 個</p>
 <div class="reward-class-table-wrap" role="region" aria-label="獎勵分類表，可左右捲動" tabindex="0">
@@ -70,6 +71,6 @@
 {% if row.cash_slot.method == 'manual' and row.fine == '點裝' and not row.not_item %}<form action="/rewards/classes/slot" method="post"><input type="hidden" name="key" value="{{ row.key }}"><input type="hidden" name="query" value="{{ back_query }}"><button name="action" value="clear">清除部位</button></form>{% endif %}
 </details></td></tr>{% else %}<tr><td colspan="7">沒有符合條件的名稱。</td></tr>{% endfor %}</tbody>
 </table></div>
-<nav class="reward-class-pages" aria-label="分類清單分頁">{% if previous %}<a rel="prev" href="{{ previous }}">上一頁</a>{% endif %}<span>第 {{ page }}／{{ pages }} 頁</span>{% if next %}<a rel="next" href="{{ next }}">下一頁</a>{% endif %}</nav>
+<nav class="reward-class-pages" aria-label="分類清單分頁">{% if previous %}<a data-partial="#reward-classes" data-loading="chest" rel="prev" href="{{ previous }}">上一頁</a>{% endif %}<span>第 {{ page }}／{{ pages }} 頁</span>{% if next %}<a data-partial="#reward-classes" data-loading="chest" rel="next" href="{{ next }}">下一頁</a>{% endif %}</nav>
 {% endif %}</section>
 {% endblock %}

@@ -4,6 +4,7 @@
 {% if not background_enabled %}{% set progress = {'active': false, 'total': 0} %}{% endif %}
 {% block title %}公告 · 新楓之谷公告懶人包{% endblock %}
 {% block extra_head %}
+{% include "partial_assets.html" %}
 {% if progress.active %}<meta http-equiv="refresh" content="2" id="discovery-refresh">{% endif %}
 <style>.discovery-status-line { display:flex;align-items:center;gap:.5rem; } .discovery-status-line[hidden] { display:none; } .discovery-progress progress { width:100%;accent-color:#165d40; } .discovery-progress { padding:1rem;border:1px solid #d3dfd6;border-radius:.5rem;background:white;margin:1rem 0; }</style>
 {% endblock %}
@@ -21,7 +22,7 @@
 <div class="notice-alert-records">{% for row in alert_view.records %}<div class="notice-alert-row"><a class="notice-alert-title" href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{{ row.current_title }}</a><span class="state-badge status-{{ {'sent':'active', 'pending':'upcoming', 'failed':'ended', 'skipped':'unknown'}[row.state] }}">{{ alert_view.labels[row.state] }}</span><time datetime="{{ (row.last_sent_at or row.first_seen_at).isoformat() }}">{{ (row.last_sent_at or row.first_seen_at)|taipei_time }}</time>{% if row.last_error %}<p class="notice-alert-error">{{ row.last_error }}</p>{% endif %}</div>{% else %}<p>尚無通知紀錄。</p>{% endfor %}</div>
 </section>{% endif %}
 <section><h2>檢查官方公告</h2><p>最近 90 天（{{ window.start }} – {{ window.end }}，台北時間）</p>
-<form method="post" action="/discover/check"><input type="hidden" name="action" value="check"><button{% if progress.active %} disabled{% endif %}>檢查官方公告</button>{% if progress.active %}<span>背景處理中</span>{% endif %}</form>
+<form method="post" action="/discover/check" data-loading="notice"><input type="hidden" name="action" value="check"><button{% if progress.active %} disabled{% endif %}>檢查官方公告</button>{% if progress.active %}<span>背景處理中</span>{% endif %}</form>
 {% if run %}<p>{% if run.selected_count == 0 %}沒有需要處理的公告：沒有新公告，追蹤中的公告 {{ recheck_hours|default(6) }} 小時內都檢查過。{% else %}排入 {{ run.selected_count }} 篇處理。{% endif %}</p>{% endif %}
 {% if run %}<p>{% if run.pages == 0 and not run.error_type %}上次排入導覽列公告：{{ run.checked_at|taipei_time }} · 選擇 {{ run.selected_count }} 篇 · 保存 {{ run.saved_count }} 篇{% else %}上次檢查：{{ run.checked_at|taipei_time }} · 讀取 {{ run.pages }} 頁 · 範圍內 {{ run.candidate_count }} 篇 · 新增或更新 {{ run.changed_count }} 篇 · 保存 {{ run.saved_count }} 篇{% endif %}</p>
 {% if run.error_type %}<p role="alert">列表檢查未完成：{{ run.public_message }}</p><details><summary>技術細節</summary><p>{{ run.error_type }}</p><pre>{{ run.error_message }}</pre><pre>{{ run.traceback }}</pre></details>{% endif %}{% endif %}</section>

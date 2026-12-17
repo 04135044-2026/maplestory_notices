@@ -2,6 +2,7 @@
 .partial-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: rgb(20 40 30 / 45%); padding: 1rem; }
 .partial-loading-card { width: min(19rem, 100%); box-sizing: border-box; border-radius: 1rem; background: #fff; color: #234d39; padding: 2rem 1rem; text-align: center; box-shadow: 0 1rem 3rem #132c3850; }
 .partial-loading-card img { display: block; width: 6rem; height: 6rem; margin: 0 auto 1rem; }
+.partial-loading-card:focus, :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; }
 .partial-dots { display: flex; justify-content: center; gap: .65rem; margin: 1rem; }
 .partial-dots span { width: .65rem; height: .65rem; border-radius: 50%; background: #38845a; animation: partial-bounce 1s infinite ease-in-out; }
 .partial-dots span:nth-child(2) { animation-delay: .15s; }

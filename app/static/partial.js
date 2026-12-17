@@ -6,6 +6,10 @@
   let overlay;
   let activeOverlay;
   let inertElements = [];
+  let shownAt = 0;
+  // Start downloads while the page is idle, before a slow request needs a card.
+  const icons = [...new Set([...document.querySelectorAll('[data-loading]')].map(e => e.dataset.loading))]
+    .map(kind => { const img = new Image(); img.src = `/loading/${kind}.svg`; return img; });
 
   function loadingCopy(kind, url) {
     const month = Number(url.searchParams.get('month')?.split('-')[1]);
@@ -25,6 +29,7 @@
       document.body.append(overlay);
     }
     if (!activeOverlay) {
+      shownAt = performance.now();
       inertElements = [...document.body.children].filter(e => e !== overlay && !e.inert);
       inertElements.forEach(e => { e.inert = true; });
     }
@@ -35,21 +40,28 @@
     overlay.querySelector('[tabindex]').focus({preventScroll: true});
   }
 
-  function finish(job) {
+  async function finish(job) {
     clearTimeout(job.delay);
     clearTimeout(job.timeout);
     if (activeOverlay === job) {
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, 500 - (performance.now() - shownAt))));
+      if (activeOverlay !== job) return false;
       overlay.hidden = true;
       inertElements.forEach(e => { e.inert = false; });
       inertElements = [];
       activeOverlay = null;
     }
     if (pending.get(job.selector) === job) pending.delete(job.selector);
+    return true;
   }
 
-  function cancel(selector) {
+  function cancel(selector, successor) {
     const job = pending.get(selector);
-    if (job) { pending.delete(selector); job.controller.abort(); finish(job); }
+    if (job) {
+      pending.delete(selector); job.cancelled = true; job.controller?.abort();
+      if (successor && activeOverlay === job) showLoading(successor);
+      finish(job);
+    }
   }
 
   function focusHeading(region) {
@@ -105,12 +117,17 @@
     }
     setURL(url, '#calendar-content', 'calendar', push);
     focusHeading(region.querySelector('.calendar-details'));
+    if (push && matchMedia('(max-width: 900px)').matches) {
+      region.querySelector('.calendar-details h2').scrollIntoView({
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start',
+      });
+    }
     return true;
   }
 
   async function update(url, selector, kind, push = true) {
-    cancel(selector);
     const job = {url, selector, kind, controller: new AbortController()};
+    cancel(selector, job);
     pending.set(selector, job);
     job.delay = setTimeout(() => showLoading(job), 300);
     // The deadline includes response body transfer, not just response headers.
@@ -127,14 +144,57 @@
       current.replaceWith(region);
       document.title = page.title;
       setURL(url, selector, kind, push);
-      finish(job);
-      focusHeading(region);
+      if (await finish(job)) focusHeading(region);
     } catch {
       if (pending.get(selector) === job) {
-        finish(job);
+        await finish(job);
+        if (job.cancelled) return;
         location.assign(url.href);
       }
-    } finally { finish(job); }
+    }
+  }
+
+  async function toggleWatch(form, event) {
+    const controls = form.closest('[data-watch-id]');
+    if (!controls || location.pathname !== '/') return false;
+    event.preventDefault();
+    const key = controls.dataset.watchId;
+    const peers = [...document.querySelectorAll('[data-watch-id]')].filter(e => e.dataset.watchId === key);
+    if (peers.some(e => e.dataset.busy)) return true;
+    const body = new URLSearchParams(new FormData(form, event.submitter));
+    // Unwatching in "only watched" still needs the server's unsaved controls.
+    const back = new URL(location.href); back.searchParams.delete('watched');
+    body.set('back', back.pathname + back.search);
+    peers.forEach(e => { e.querySelector('[data-watch-error]')?.remove(); });
+    const originals = peers.map(e => e.innerHTML);
+    peers.forEach(e => {
+      e.dataset.busy = '1';
+      e.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      e.querySelector(`form[action="${form.getAttribute('action')}"] button`).textContent = '處理中…';
+    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(new URL(form.getAttribute('action'), document.baseURI), {method: 'POST', body, signal: controller.signal});
+      if (response.status !== 200 || new URL(response.url).origin !== location.origin) throw Error('Watch failed');
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const fresh = [...page.querySelectorAll('[data-watch-id]')].find(e => e.dataset.watchId === key);
+      if (!fresh) throw Error('Missing watch controls');
+      peers.forEach(e => {
+        e.innerHTML = fresh.innerHTML;
+        e.querySelectorAll('[name=back]').forEach(input => { input.value = location.pathname + location.search; });
+        e.closest('.result-with-watch').classList.toggle('has-watch-updates', !!e.querySelector('form[action="/watch/seen"]'));
+      });
+    } catch {
+      peers.forEach((e, i) => {
+        e.innerHTML = originals[i];
+        const error = document.createElement('p'); error.dataset.watchError = '';
+        error.setAttribute('role', 'alert'); error.textContent = '沒有更新成功，請重新整理頁面'; e.append(error);
+      });
+    } finally {
+      clearTimeout(timeout); peers.forEach(e => { delete e.dataset.busy; });
+    }
+    return true;
   }
 
   document.addEventListener('click', event => {
@@ -153,8 +213,22 @@
 
   document.addEventListener('submit', event => {
     const form = event.target;
+    if (event.defaultPrevented) return;
+    if (form.closest('[data-watch-id]') && location.pathname === '/') {
+      toggleWatch(form, event); return;
+    }
+    if (form.matches('form[data-loading]:not([data-partial])')) {
+      if (form.dataset.submitting) { event.preventDefault(); return; }
+      form.dataset.submitting = '1';
+      // Named controls (for example discover's input[name=action]) can shadow
+      // HTMLFormElement.action, so read the attribute rather than that property.
+      const job = {selector: 'submission', url: new URL(form.getAttribute('action'), document.baseURI), kind: form.dataset.loading};
+      pending.set(job.selector, job);
+      job.delay = setTimeout(() => showLoading(job), 300);
+      return; // Preserve the browser's ordinary POST and redirect flow.
+    }
     if (event.defaultPrevented || !form.matches('form[data-partial]') || form.method !== 'get') return;
-    const url = new URL(form.action);
+    const url = new URL(form.getAttribute('action'), document.baseURI);
     if (url.origin !== location.origin) return;
     event.preventDefault();
     url.search = new URLSearchParams(new FormData(form, event.submitter)).toString();
@@ -171,5 +245,6 @@
   });
   addEventListener('pageshow', event => {
     if (event.persisted) for (const selector of [...pending.keys()]) cancel(selector);
+    document.querySelectorAll('[data-submitting]').forEach(e => { delete e.dataset.submitting; });
   });
 })();

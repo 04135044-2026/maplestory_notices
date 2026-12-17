@@ -24,7 +24,7 @@
     {% endif %}
   </article>
   {% if missing %}</div>{% else %}</a>{% endif %}
-  {% if card_controls %}<div class="card-watch-controls">{{ watch_controls(row.watch, back|default('/'), read_only, compact=true) }}</div>{% endif %}
+  {% if card_controls %}<div class="card-watch-controls" data-watch-id="{{ row.watch.id }}">{{ watch_controls(row.watch, back|default('/'), read_only, compact=true) }}</div>{% endif %}
   </div>
 {% endfor %}
 </div>
