@@ -100,18 +100,19 @@ def test_parse_all_five_kinds_utc_date_only_escaping_and_folding():
     assert b"\r\n " in raw
 
 
-def test_selected_recurrences_have_utc_until_zero_alarm_and_stable_uids():
+def test_selected_occurrences_have_zero_alarm_and_stable_uids():
     records = export_records()
     activities, content, events = parsed(
         records, {"a": ["WEEKLY", "DAILY"], "b": ["WEEKLY"]}
     )
-    reminders = [e for e in events if "RRULE" in e]
-    assert len(reminders) == 3
-    assert sum(str(e["SUMMARY"]).startswith("每週增加") for e in reminders) == 2
+    reminders = [e for e in events if e.walk("VALARM")]
+    assert len(reminders) == 36
+    assert sum(str(e["SUMMARY"]).startswith("每週增加") for e in reminders) == 8
+    assert all("RRULE" not in e for e in events)
     for event in reminders:
         (alarm,) = event.walk("VALARM")
         assert alarm.decoded("TRIGGER").total_seconds() == 0
-        assert event["RRULE"]["UNTIL"][0] == datetime(2030, 7, 1, 15, 59, tzinfo=UTC)
+        assert event.decoded("DTSTART") <= datetime(2030, 7, 1, 15, 59, tzinfo=UTC)
         assert "任務甲" in str(event["SUMMARY"])
         assert "#weekly" in str(event["DESCRIPTION"])
     first_uids = [str(e["UID"]) for e in events]
@@ -125,7 +126,7 @@ def test_selected_recurrences_have_utc_until_zero_alarm_and_stable_uids():
     )
     assert first_uids == [str(e["UID"]) for e in second.walk("VEVENT")]
     assert len(set(first_uids)) == len(first_uids)
-    assert content.count("BEGIN:VALARM") == 3
+    assert content.count("BEGIN:VALARM") == 36
 
 
 def test_incomplete_period_no_reminder_non_reset_excluded_and_fallback_shared():
@@ -265,8 +266,9 @@ def test_reminder_title_deduplicates_activity_and_method_names():
     records = export_records()[:1]
     records[0]["activity_title"] = records[0]["methods"][0]["title"] = "同名活動"
     _, _, events = parsed(records, {"a": ["WEEKLY"]})
-    (reminder,) = [event for event in events if "RRULE" in event]
-    assert str(reminder["SUMMARY"]) == "每週增加 · 同名活動"
+    reminders = [event for event in events if event.walk("VALARM")]
+    assert len(reminders) == 4
+    assert all(str(event["SUMMARY"]) == "每週增加 · 同名活動" for event in reminders)
 
 
 @pytest.mark.parametrize(
@@ -286,11 +288,13 @@ def test_merged_reminder_is_increase_only_when_every_detail_increases(extra, lab
         rule for rule in activities[0]["reminders"] if rule["frequency"] == "WEEKLY"
     ]
     assert len(weekly["details"]) == 2
-    (reminder,) = [event for event in events if "RRULE" in event]
-    assert str(reminder["SUMMARY"]).startswith(label + " · ")
-    assert extra in str(reminder["DESCRIPTION"])
-    (alarm,) = reminder.walk("VALARM")
-    assert str(alarm["DESCRIPTION"]) == str(reminder["SUMMARY"])
+    reminders = [event for event in events if event.walk("VALARM")]
+    assert len(reminders) == 4
+    for reminder in reminders:
+        assert str(reminder["SUMMARY"]).startswith(label + " · ")
+        assert extra in str(reminder["DESCRIPTION"])
+        (alarm,) = reminder.walk("VALARM")
+        assert str(alarm["DESCRIPTION"]) == str(reminder["SUMMARY"])
 
 
 @pytest.fixture
@@ -336,7 +340,7 @@ def test_route_download_writes_only_history_reexport_changes_and_filter(export_w
     )
     assert response.headers["x-content-type-options"] == "nosniff"
     events = Calendar.from_ical(response.content).walk("VEVENT")
-    assert len(events) == 7
+    assert len(events) == 37
     assert len(saved_exports(conn)) == 1
     assert set(saved_exports(conn)[aid]["reminder_versions"]) == {"WEEKLY", "DAILY"}
     assert inventory(conn, protected) == before

@@ -2,8 +2,9 @@
 
 import hashlib
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
+from app.periods import TAIPEI
 from app.resets import method_reset_rules
 
 KINDS = (
@@ -144,6 +145,81 @@ def export_changed(activity, previous):
     )
 
 
+def clip_export_activity(activity, start=None, end=None):
+    """Project inclusive Taipei dates without mutating the full-activity versions.
+
+    Bounds are dates or None. Reminder occurrences always follow the original
+    first occurrence, so overlapping exports share both their times and UIDs.
+    Keep the original activity for history updates using export_record.
+    """
+    if start is not None and end is not None and start > end:
+        raise ValueError("開始日期不能晚於結束日期。")
+
+    def included(day):
+        return (start is None or day >= start) and (end is None or day <= end)
+
+    dates = []
+    for entry in activity["dates"]:
+        point = entry["point"]
+        day = (
+            datetime.fromtimestamp(point["exact"] / 1000, TAIPEI).date()
+            if point.get("exact") is not None
+            else date.fromisoformat(point["date"])
+        )
+        if included(day):
+            dates.append(entry)
+
+    reminders, seen = [], set()
+    for rule in activity["reminders"]:
+        occurrence = rule["first"].astimezone(TAIPEI)
+        step = timedelta(days=7 if rule["frequency"] == "WEEKLY" else 1)
+        if start is not None and occurrence.date() < start:
+            # Jump by whole periods, preserving the rule's weekday and time.
+            days = (start - occurrence.date()).days
+            jump = ((days + step.days - 1) // step.days) * step.days
+            if jump > (date.max - occurrence.date()).days:
+                continue
+            occurrence += timedelta(days=jump)
+        candidates = rule.get("occurrences")
+        if candidates is None:
+            candidates = []
+            while occurrence <= rule["until"] and (
+                end is None or occurrence.date() <= end
+            ):
+                candidates.append(occurrence)
+                # Avoid overflowing when the final occurrence is at date.max.
+                if (date.max - occurrence.date()).days < step.days:
+                    break
+                occurrence += step
+        occurrences = []
+        for candidate in candidates:
+            key = (rule["method_id"], rule["frequency"], candidate)
+            if included(candidate.date()) and key not in seen:
+                occurrences.append(candidate)
+                seen.add(key)
+        if occurrences:
+            reminders.append({**rule, "occurrences": occurrences})
+
+    return {
+        **activity,
+        "dates": dates,
+        "reminders": reminders,
+        "options": [
+            {
+                "frequency": frequency,
+                "label": label,
+                "count": sum(
+                    len(rule["occurrences"])
+                    for rule in reminders
+                    if rule["frequency"] == frequency
+                ),
+            }
+            for frequency, label in FREQUENCIES
+            if any(rule["frequency"] == frequency for rule in reminders)
+        ],
+    }
+
+
 def export_record(activity, selected, previous, now):
     available = {r["frequency"] for r in activity["reminders"]}
     versions = {
@@ -194,7 +270,7 @@ def _fold(line):
     return "\r\n".join([*parts, current])
 
 
-def export_calendar(activities, now, origin, options):
+def export_calendar(activities, now, origin, options, *, start=None, end=None):
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
@@ -202,6 +278,7 @@ def export_calendar(activities, now, origin, options):
         "CALSCALE:GREGORIAN",
     ]
     for activity in activities:
+        activity = clip_export_activity(activity, start, end)
         aid = activity["activity_id"]
 
         def event(identity, title, description, start, extra=()):
@@ -249,7 +326,7 @@ def export_calendar(activities, now, origin, options):
                 )
             )
             title = entry["label"] + " · " + " › ".join(names)
-            start = (
+            dtstart = (
                 "DTSTART:" + _utc(datetime.fromtimestamp(point["exact"] / 1000, UTC))
                 if point.get("exact") is not None
                 else "DTSTART;VALUE=DATE:" + point["date"].replace("-", "")
@@ -258,7 +335,7 @@ def export_calendar(activities, now, origin, options):
                 [aid, mid, entry["kind"], entry["phase"]],
                 title,
                 description(mid, entry["source"], entry["source"].get("text", "")),
-                start,
+                dtstart,
             )
         for rule in activity["reminders"]:
             if rule["frequency"] not in options.get(aid, []):
@@ -279,24 +356,24 @@ def export_calendar(activities, now, origin, options):
                     ]
                 )
             )
-            event(
-                [
-                    aid,
-                    rule["method_id"],
-                    "reset",
-                    rule["frequency"],
-                    rule["first"].isoformat(),
-                ],
-                title,
-                description(rule["method_id"], {}, text),
-                "DTSTART:" + _utc(rule["first"]),
-                [
-                    "RRULE:FREQ=" + rule["frequency"] + ";UNTIL=" + _utc(rule["until"]),
-                    "BEGIN:VALARM",
-                    "TRIGGER:PT0M",
-                    "ACTION:DISPLAY",
-                    "DESCRIPTION:" + _text(title),
-                    "END:VALARM",
-                ],
-            )
+            for occurrence in rule["occurrences"]:
+                event(
+                    [
+                        aid,
+                        rule["method_id"],
+                        "reset-occurrence",
+                        rule["frequency"],
+                        occurrence.isoformat(),
+                    ],
+                    title,
+                    description(rule["method_id"], {}, text),
+                    "DTSTART:" + _utc(occurrence),
+                    [
+                        "BEGIN:VALARM",
+                        "TRIGGER:PT0M",
+                        "ACTION:DISPLAY",
+                        "DESCRIPTION:" + _text(title),
+                        "END:VALARM",
+                    ],
+                )
     return "\r\n".join(_fold(line) for line in [*lines, "END:VCALENDAR", ""])

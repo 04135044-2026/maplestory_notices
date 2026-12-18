@@ -1,0 +1,75 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Maple Notices//Calendar//ZH-TW
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:81617b9680c3eabb6fecf25b2e304927@maplestory-notices
+DTSTAMP:20300531T180000Z
+SUMMARY:開始 · 測試公告 › 測試\;活動\,\\椅子\n開始
+DESCRIPTION:活動筆記 https://calendar.invalid/activities/a\n官方來
+ 源 https://official.invalid/activity\n
+DTSTART:20300603T010000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:b06c70dc9fc80e9825b7b3f2d3f6760f@maplestory-notices
+DTSTAMP:20300531T180000Z
+SUMMARY:截止 · 測試公告 › 測試\;活動\,\\椅子\n開始
+DESCRIPTION:活動筆記 https://calendar.invalid/activities/a\n官方來
+ 源 https://official.invalid/activity\n
+DTSTART:20300701T155900Z
+END:VEVENT
+BEGIN:VEVENT
+UID:60d1e9ecd2f8a174590652c7378e2ec6@maplestory-notices
+DTSTAMP:20300531T180000Z
+SUMMARY:開始領獎 · 測試公告 › 測試\;活動\,\\椅子\n開始
+DESCRIPTION:活動筆記 https://calendar.invalid/activities/a\n官方來
+ 源 https://official.invalid/activity\n官方期間
+DTSTART;VALUE=DATE:20300701
+END:VEVENT
+BEGIN:VEVENT
+UID:0aaf952f0e49abbaaaa488c7cd4594ae@maplestory-notices
+DTSTAMP:20300531T180000Z
+SUMMARY:領獎截止 · 測試公告 › 測試\;活動\,\\椅子\n開始
+DESCRIPTION:活動筆記 https://calendar.invalid/activities/a\n官方來
+ 源 https://official.invalid/activity\n官方期間
+DTSTART;VALUE=DATE:20300704
+END:VEVENT
+BEGIN:VEVENT
+UID:ae12ee76ff52ba9a191ccba27b37bb23@maplestory-notices
+DTSTAMP:20300531T180000Z
+SUMMARY:效果到期 · 測試公告 › 測試\;活動\,\\椅子\n開始
+DESCRIPTION:活動筆記 https://calendar.invalid/activities/a\n官方來
+ 源 https://official.invalid/activity\n官方期間
+DTSTART;VALUE=DATE:20300705
+END:VEVENT
+BEGIN:VEVENT
+UID:95ad7027e9fa4f1af6ccd4acee16684f@maplestory-notices
+DTSTAMP:20300531T180000Z
+SUMMARY:每週增加 · 測試\;活動\,\\椅子\n開始 › 任務甲
+DESCRIPTION:活動筆記 https://calendar.invalid/activities/a#weekly\n官
+ 方來源 https://official.invalid/activity\n可購買次數會在每週
+ 四0:00增加10個(可累積)\n首週：公告未寫
+DTSTART:20300605T160000Z
+RRULE:FREQ=WEEKLY;UNTIL=20300701T155900Z
+BEGIN:VALARM
+TRIGGER:PT0M
+ACTION:DISPLAY
+DESCRIPTION:每週增加 · 測試\;活動\,\\椅子\n開始 › 任務甲
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:c253edddb3caaac636c6dbaf8c4be0ad@maplestory-notices
+DTSTAMP:20300531T180000Z
+SUMMARY:每日重置 · 測試\;活動\,\\椅子\n開始 › 任務甲
+DESCRIPTION:活動筆記 https://calendar.invalid/activities/a#weekly\n官
+ 方來源 https://official.invalid/activity\n每天上午9:00初始化\n
+ 首週：公告未寫
+DTSTART:20300604T010000Z
+RRULE:FREQ=DAILY;UNTIL=20300701T155900Z
+BEGIN:VALARM
+TRIGGER:PT0M
+ACTION:DISPLAY
+DESCRIPTION:每日重置 · 測試\;活動\,\\椅子\n開始 › 任務甲
+END:VALARM
+END:VEVENT
+END:VCALENDAR
