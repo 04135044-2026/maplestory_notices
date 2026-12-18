@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 import sqlalchemy as sa
 
 from app import models as m
-from app.error_redaction import redact_error_message
 from app.qa_index import IndexCancelled, build_index, index_plan
 
 logger = logging.getLogger(__name__)
@@ -71,7 +70,14 @@ class IndexUpdater:
         except IndexCancelled:
             return False
         except Exception as error:
-            self.error = redact_error_message(error)
+            self.error = (
+                "資料庫暫時無法使用"
+                if isinstance(error, sa.exc.SQLAlchemyError)
+                else "找不到本機模型"
+                if isinstance(error, (FileNotFoundError, ValueError))
+                and ("快取" in str(error) or "cache" in str(error).lower())
+                else "更新未完成"
+            )
             self.next_check_at = self.clock() + timedelta(minutes=30)
             logger.exception("Search index update failed; retry delayed for 30 minutes")
             return False

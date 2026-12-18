@@ -24,6 +24,7 @@ from app.hidden_notice_actions import (
 )
 from app.images import official_image_url
 from app.node_backup.html import review_blocks
+from app.notice_changes import recent_changes
 from app.notice_jobs import (
     DiscoveryBusy,
     MissingJob,
@@ -169,6 +170,8 @@ def install_discovery(app, templates, clock, connection_dependency):
                 ),
                 "recheck_hours": app.state.notice_recheck_hours,
                 "unmatched_notices": unmatched_view(connection),
+                "recent_changes": recent_changes(connection, clock()),
+                "auto_check": app.state.notice_schedule.view(connection, clock()),
             },
         )
 

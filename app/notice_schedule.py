@@ -85,6 +85,8 @@ class NoticeSchedule:
         self.thread = None
         self.ready_at = None
         self.retry_at = None
+        self.start_error = None
+        self.last_error = None
 
     def start(self):
         if self.thread or not self.check_time or self.read_only or self.engine is None:
@@ -101,14 +103,21 @@ class NoticeSchedule:
                 for table in m.metadata.tables.values():
                     actual = {c["name"] for c in columns.get((schema, table.name), [])}
                     if not set(table.c.keys()) <= actual:
+                        self.start_error = (
+                            "資料表尚未升級，請先完成資料庫升級後重新啟動網站。"
+                        )
                         logger.warning(
                             "Daily notice check disabled; database upgrade required"
                         )
                         return
         except Exception:
+            self.start_error = (
+                "資料庫暫時無法使用，背景檢查未啟動，請恢復連線後重新啟動網站。"
+            )
             logger.exception("Daily notice check unavailable at startup")
             return
         self.ready_at = self.clock() + STARTUP_DELAY
+        self.start_error = None
         if self.autostart:
             self.thread = threading.Thread(
                 target=self._loop, name="notice-schedule", daemon=True
@@ -162,6 +171,8 @@ class NoticeSchedule:
                     nullcontext,
                     recheck_hours=self.recheck_hours,
                 )
+                self.last_error = None
+                self.retry_at = None
             if self.worker:
                 self.worker.enqueue()
             return True
@@ -170,6 +181,7 @@ class NoticeSchedule:
         except Exception:
             # Covers failures that could not even save a discovery_runs record.
             self.retry_at = self.clock() + RETRY_DELAY
+            self.last_error = "背景檢查未完成，將在至少 30 分鐘後重試。"
             logger.exception("Daily notice check failed; retry delayed for 30 minutes")
             return False
 
@@ -182,3 +194,64 @@ class NoticeSchedule:
         self.stop_event.set()
         if self.thread:
             self.thread.join(timeout=1)
+
+    def view(self, connection, now=None):
+        """Read-only display; never start work while rendering a page."""
+        now = now or self.clock()
+        runs = (
+            list(
+                connection.execute(
+                    sa.select(m.discovery_runs).where(
+                        m.discovery_runs.c.checked_at <= now
+                    )
+                ).mappings()
+            )
+            if connection is not None
+            else []
+        )
+        success = [
+            r for r in runs if r["pages"] > 0 and not any(r[k] for k in ERROR_FIELDS)
+        ]
+        reason = (
+            "唯讀模式不啟用自動檢查。"
+            if self.read_only
+            else "尚未設定每日檢查時間。"
+            if not self.check_time
+            else "尚未設定公告資料庫。"
+            if self.engine is None
+            else self.start_error
+            or ("背景檢查尚未啟動。" if self.ready_at is None else None)
+        )
+        enabled = reason is None and not self.stop_event.is_set()
+        next_at, failure = None, self.last_error
+        if self.check_time:
+            slot = latest_slot(now, self.check_time)
+            recent = [r for r in runs if r["checked_at"] >= slot]
+            errors = [r for r in recent if any(r[k] for k in ERROR_FIELDS)]
+            if errors and not any(r["checked_at"] >= slot for r in success):
+                latest_error = max(errors, key=lambda r: r["checked_at"])
+                failure = (
+                    failure
+                    or latest_error.get("public_message")
+                    or "官網列表檢查未完成。"
+                )
+                if len(errors) >= 3:
+                    failure += "本次已嘗試 3 次，等下一個每日檢查時點。"
+            if enabled:
+                if any(r["checked_at"] >= slot for r in success) or len(errors) >= 3:
+                    next_at = slot + timedelta(days=1)
+                else:
+                    next_at = max(
+                        [now, slot] + [r["checked_at"] + RETRY_DELAY for r in errors]
+                    )
+                next_at = max(
+                    t for t in (next_at, self.ready_at, self.retry_at) if t is not None
+                )
+        return dict(
+            enabled=enabled,
+            check_time=self.check_time,
+            reason=reason,
+            last_success=max((r["checked_at"] for r in success), default=None),
+            next_check_at=next_at,
+            failure=failure,
+        )

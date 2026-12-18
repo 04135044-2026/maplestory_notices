@@ -171,8 +171,10 @@ def test_rule_counts_warning_body_and_fixed_list_query_count(web):
     sa.event.listen(conn, "before_cursor_execute", capture)
     try:
         response = client.get("/discover")
-        assert response.status_code == 200 and len(statements) == 29
-        assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
+        assert response.status_code == 200 and len(statements) == 31
+        assert all(
+            s.lstrip().upper().startswith(("SELECT", "WITH")) for s in statements
+        )
     finally:
         sa.event.remove(conn, "before_cursor_execute", capture)
     page = BeautifulSoup(response.text, "html.parser")

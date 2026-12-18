@@ -607,7 +607,7 @@ def test_fixed_select_counts_and_recent_limit(web):
             for path, expected in (
                 (
                     "/discover?kind=all",
-                    30 if count else 29,
+                    32 if count else 31,
                 ),  # At most two unmatched/source reads.
                 (response.headers["location"], 3),
                 (response.headers["location"] + "/original", 1),
@@ -616,7 +616,8 @@ def test_fixed_select_counts_and_recent_limit(web):
                 page = client.get(path)
                 assert page.status_code == 200
                 assert len(statements) == expected and all(
-                    s.lstrip().upper().startswith("SELECT") for s in statements
+                    s.lstrip().upper().startswith(("SELECT", "WITH"))
+                    for s in statements
                 )
                 if path == "/discover?kind=all":
                     entries = BeautifulSoup(page.text, "html.parser").select(

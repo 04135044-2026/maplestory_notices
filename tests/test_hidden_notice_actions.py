@@ -320,7 +320,7 @@ def test_fixed_select_count_zero_one_many_candidates_and_readonly_template(hidde
         statements = []
 
         def capture(c, cursor, statement, *args, statements=statements):
-            assert statement.lstrip().upper().startswith("SELECT")
+            assert statement.lstrip().upper().startswith(("SELECT", "WITH"))
             statements.append(statement)
 
         sa.event.listen(conn, "before_cursor_execute", capture)
@@ -335,7 +335,7 @@ def test_fixed_select_count_zero_one_many_candidates_and_readonly_template(hidde
         )
         assert bool(page.select(".hidden-notices")) == bool(count)
         counts_seen.append(len(statements))
-    assert counts_seen == [29, 29, 29]  # Includes unmatched notices and slots.
+    assert counts_seen == [31, 31, 31]  # Includes the two fixed schedule/change reads.
     context = hidden_notice_view(conn, NOW)
     html = templates.get_template("discover.html").render(
         **discovery_view(conn),

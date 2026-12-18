@@ -193,7 +193,7 @@ def test_index_failure_delays_retry_and_recovers_without_touching_imports(
     real = b.updater.loader
     b.updater.loader = Mock(side_effect=ValueError("local cache missing"))
     assert not b.updater.run_once()
-    assert b.updater.error == "local cache missing"
+    assert b.updater.error == "找不到本機模型"
     assert caplog.records[-1].exc_info
     b.now[0] += timedelta(minutes=29)
     assert not b.updater.run_once()
@@ -312,6 +312,21 @@ def test_qa_get_only_reports_status_and_does_not_build_or_load(web):
     assert "搜尋索引更新失敗：找不到本機快取" in page.text
     assert "app.qa_index --apply" in page.text
     assert not stored(web.conn)
+
+
+def test_index_database_error_is_logged_but_never_rendered_as_sql(web, caplog):
+    web.conn.execute(m.retrieval_vectors.delete())
+    error = sa.exc.OperationalError(
+        "SELECT private_table", {}, Exception("private database detail")
+    )
+    web.worker.indexer.loader = Mock(side_effect=error)
+    assert not web.worker.indexer.run_once()
+    page = web.client.get("/qa")
+    assert "資料庫暫時無法使用" in page.text
+    assert "SELECT private_table" not in page.text
+    assert "private database detail" not in page.text
+    assert "SELECT private_table" in caplog.text
+    assert caplog.records[-1].exc_info
 
 
 def test_manual_split_creates_missing_vectors_and_idle_worker_fills_them(indexing):
