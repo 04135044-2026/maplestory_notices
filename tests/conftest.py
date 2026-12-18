@@ -48,6 +48,9 @@ def _initialized_templates():
 
 @pytest.fixture(autouse=True)
 def block_real_network(monkeypatch):
+    # Production may enable daily imports in .env; tests opt in explicitly.
+    monkeypatch.setenv("NOTICE_AUTO_CHECK_TIME", "")
+
     def blocked(*args, **kwargs):
         raise AssertionError(
             "Real network is disabled in pytest; inject a fake HTTP client"

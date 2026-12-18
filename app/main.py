@@ -42,6 +42,7 @@ from app.manage import apply_edit
 from app.model_stats import install_model_stats
 from app.notes import activity_note
 from app.notice_alert_service import NoticeAlerts
+from app.notice_schedule import NoticeSchedule
 from app.official_http import OfficialHTTP
 from app.overview import present_overview, reward_context
 from app.qa_routes import install_qa
@@ -128,6 +129,7 @@ def create_app(
     discord_http=None,
     class_worker=None,
     discovery_worker=None,
+    notice_schedule=None,
 ):
     settings = settings if settings is not None else Settings()
     if database is None:
@@ -147,9 +149,12 @@ def create_app(
                 app.state.class_worker.start()
             if app.state.discovery_worker and not app.state.read_only:
                 app.state.discovery_worker.start()
+            if not app.state.read_only:
+                app.state.notice_schedule.start()
             app.state.notice_alerts.start()
             yield
         finally:
+            app.state.notice_schedule.close()
             app.state.notice_alerts.close()
             if app.state.qa_worker:
                 app.state.qa_worker.close()
@@ -177,6 +182,19 @@ def create_app(
         app.state.discovery_worker = DiscoveryWorker(
             database.engine, app.state.official_http, clock=clock
         )
+    app.state.notice_schedule = (
+        notice_schedule
+        if notice_schedule is not None
+        else NoticeSchedule(
+            database.engine,
+            app.state.official_http,
+            app.state.discovery_worker,
+            check_time=settings.notice_auto_check_time,
+            read_only=settings.maple_py_read_only,
+            recheck_hours=settings.notice_recheck_hours,
+            clock=clock,
+        )
+    )
     app.state.notice_alerts = (
         notice_alerts
         if notice_alerts is not None

@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from pydantic import Field, SecretStr, field_validator
@@ -42,6 +43,16 @@ class Settings(BaseSettings):
     discord_webhook_url: SecretStr | None = None
     notice_alert_interval_minutes: int = Field(default=30, ge=10)
     notice_recheck_hours: int = Field(default=6, ge=1)
+    notice_auto_check_time: str = ""
+
+    @field_validator("notice_auto_check_time")
+    @classmethod
+    def auto_check_time(cls, value):
+        if value and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+            raise ValueError(
+                "NOTICE_AUTO_CHECK_TIME must be blank or Taipei HH:MM (00:00–23:59)"
+            )
+        return value
 
     @field_validator("discord_webhook_url", mode="before")
     @classmethod
