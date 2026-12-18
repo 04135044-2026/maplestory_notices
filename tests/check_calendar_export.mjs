@@ -16,6 +16,7 @@ const canonical = path => {
 };
 const manifest = JSON.parse(await readFile(resolve(out, 'preview-manifest.json'), 'utf8'));
 const pages = new Map(await Promise.all(manifest.map(async p => [canonical(p.url), await readFile(resolve(out,p.file),'utf8')])));
+const statuses = new Map(manifest.map(p => [canonical(p.url), p.status || 200]));
 const forms = []; let completedGuid;
 const server = createServer(async (req,res) => {
   try {
@@ -37,7 +38,7 @@ const server = createServer(async (req,res) => {
     }
     const html = pages.get(canonical(req.url));
     if (!html) throw Error('Missing fixture ' + req.url);
-    res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'}); res.end(html);
+    res.writeHead(statuses.get(canonical(req.url)), {'Content-Type':'text/html; charset=utf-8'}); res.end(html);
   } catch (error) {res.writeHead(500); res.end(String(error));}
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -107,6 +108,11 @@ try {
     await cmd('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
   };
   const monthQuery = 'month=2030-06&export_range=month&export_open=1';
+  const space = async () => {
+    await cmd('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+    await cmd('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+  };
+  const focusedError = `document.activeElement?.matches('[data-calendar-export-error]') && (()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight;})()`;
   await navigate('month=2030-06');
   assert.equal(await evaluate(`document.querySelector('.calendar-export').open`),false);
   assert.equal(await evaluate(`document.querySelector('.export-shortcuts [aria-current=true]').textContent`),'今天以後');
@@ -128,12 +134,21 @@ try {
   await cmd('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
   await cmd('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
   assert.equal(await evaluate(`document.querySelector('.export-download input[name=activity]').checked`),true);
-  await evaluate(`document.querySelector('.calendar-select-all').focus()`);
-  await enter();
+  assert.equal(await evaluate(`document.querySelector('[data-calendar-select-all]').indeterminate`),true);
+  await evaluate(`document.querySelector('[data-calendar-select-all]').focus()`);
+  await space();
   assert.equal(await evaluate(`[...document.querySelectorAll('.export-download input[name=activity]')].every(e=>e.checked)`),true);
   assert.equal(await evaluate(`[...document.querySelectorAll('.export-reminders input')].some(e=>e.checked)`),false);
-  await click('.export-rows > li:nth-child(2) input[name=activity]');
+  assert.equal(await evaluate(`document.querySelector('[data-calendar-select-all]').checked && !document.querySelector('[data-calendar-select-all]').indeterminate`),true);
   await click('.export-download input[name=weekly]');
+  // Restore keyboard focus after checking a reminder; clear all activities only.
+  await evaluate(`document.querySelector('[data-calendar-select-all]').focus()`);
+  await space();
+  assert.equal(await evaluate(`[...document.querySelectorAll('.export-download input[name=activity]')].some(e=>e.checked)`),false);
+  assert.equal(await evaluate(`document.querySelector('.export-download input[name=weekly]').checked`),true);
+  await space();
+  await click('.export-rows > li:nth-child(2) input[name=activity]');
+  assert.equal(await evaluate(`!document.querySelector('[data-calendar-select-all]').checked && document.querySelector('[data-calendar-select-all]').indeterminate`),true);
   await click('.export-download input[name=daily]');
   await click('.export-download button[type=submit]');
   for (let i=0;i<200 && !completedGuid;i++) await new Promise(r=>setTimeout(r,50));
@@ -146,14 +161,24 @@ try {
   assert.equal(submitted.get('export_end'),'2030-06-30');
   assert.equal(submitted.get('day'),'2030-06-06');
   assert.ok(submitted.has('activity') && submitted.has('weekly') && submitted.has('daily'));
-  checks.push('keyboard details, active shortcut, local day updates all range links/forms, select-all excludes reminders, actual bounded ICS download');
+  checks.push('keyboard details, local day state, tri-state select-all can select and clear activities while preserving reminders, bounded download');
 
   await navigate(monthQuery);
   await click('.export-download button[type=submit]');
   await waitFor(`location.pathname === '/calendar/export' && !!document.querySelector('.calendar-export [role=alert]')`);
   assert.equal(await evaluate(`document.querySelector('.calendar-export').open`),true);
   assert.equal(await evaluate(`document.querySelector('.calendar-export [role=alert]').textContent`),'請勾選至少一個在區段內有日期的活動，或同時勾選它的重置提醒。');
-  checks.push('empty POST returns expanded 422 page with range and calendar');
+  await waitFor(focusedError);
+  await shot('export-empty-error.png');
+  checks.push('empty POST 422 scrolls to and focuses the visible error while preserving calendar and range');
+
+  await navigate(monthQuery);
+  await evaluate(`document.querySelector('.export-range [name=export_start]').value='2030-06-30';document.querySelector('.export-range [name=export_end]').value='2030-06-01';`);
+  await click('.export-range button');
+  await waitFor(`document.querySelector('[data-calendar-export-error]')?.textContent === '開始日期不能晚於結束日期。'`);
+  await waitFor(focusedError);
+  await shot('export-range-error.png');
+  checks.push('invalid range partial request falls back to full 422 page and focuses the visible error');
 
   await navigate(monthQuery);
   await evaluate(`document.querySelector('.export-range [name=export_start]').value='2030-06-10';document.querySelector('.export-range [name=export_end]').value='2030-06-15';`);
@@ -207,6 +232,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('.calendar-export').open`),true);
   await click('.export-download button[type=submit]');
   await waitFor(`location.pathname === '/calendar/export' && !!document.querySelector('.calendar-export [role=alert]')`);
+  assert.equal(await evaluate(`document.activeElement?.matches('[data-calendar-export-error]')`),false);
   await navigate(monthQuery);
   await evaluate(`document.querySelector('.export-range [name=export_start]').value='2030-06-10';document.querySelector('.export-range [name=export_end]').value='2030-06-15';`);
   await click('.export-range button');

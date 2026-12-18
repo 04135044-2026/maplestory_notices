@@ -7,8 +7,26 @@
   let activeOverlay;
   let inertElements = [];
   let shownAt = 0;
+  function syncCalendarSelection(form) {
+    const toggle = form.querySelector('[data-calendar-select-all]');
+    if (!toggle) return;
+    const activities = [...form.querySelectorAll('input[name="activity"]')];
+    const count = activities.filter(input => input.checked).length;
+    toggle.checked = activities.length > 0 && count === activities.length;
+    toggle.indeterminate = count > 0 && count < activities.length;
+    toggle.disabled = activities.length === 0;
+  }
   function enhanceCalendar() {
-    document.querySelectorAll('.calendar-select-all').forEach(button => { button.hidden = false; });
+    document.querySelectorAll('.calendar-select-all').forEach(label => {
+      label.hidden = false;
+      syncCalendarSelection(label.closest('form'));
+    });
+  }
+  function focusCalendarExportError() {
+    const error = document.querySelector('[data-calendar-export-error]');
+    if (!error) return;
+    error.focus({preventScroll: true});
+    error.scrollIntoView({block: 'center', behavior: 'instant'});
   }
   enhanceCalendar();
   // Start downloads while the page is idle, before a slow request needs a card.
@@ -208,11 +226,6 @@
 
   document.addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const selectAll = event.target.closest('.calendar-select-all');
-    if (selectAll) {
-      selectAll.closest('form').querySelectorAll('input[name="activity"]').forEach(input => { input.checked = true; });
-      return;
-    }
     const link = event.target.closest('a');
     if (!link || link.target || link.hasAttribute('download')) return;
     const url = new URL(link.href);
@@ -223,6 +236,16 @@
     if (!link.dataset.partial) return;
     event.preventDefault();
     update(url, link.dataset.partial, link.dataset.loading || 'calendar');
+  });
+
+  document.addEventListener('change', event => {
+    const input = event.target;
+    if (!input.matches('.export-download input')) return;
+    const form = input.closest('form');
+    if (input.matches('[data-calendar-select-all]')) {
+      form.querySelectorAll('input[name="activity"]').forEach(activity => { activity.checked = input.checked; });
+    }
+    if (input.matches('[data-calendar-select-all], [name="activity"]')) syncCalendarSelection(form);
   });
 
   document.addEventListener('submit', event => {
@@ -260,5 +283,7 @@
   addEventListener('pageshow', event => {
     if (event.persisted) for (const selector of [...pending.keys()]) cancel(selector);
     document.querySelectorAll('[data-submitting]').forEach(e => { delete e.dataset.submitting; });
+    enhanceCalendar();
+    focusCalendarExportError();
   });
 })();

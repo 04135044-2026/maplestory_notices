@@ -2,7 +2,7 @@
 {% for key, value in [('month', calendar.month), ('day', calendar.day), ('watched', '1' if calendar.watched else ''), ('notice', calendar.notice), ('expanded', calendar.expanded)] %}{% if value %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
 {% endmacro %}
 <details class="calendar-export"{% if export_open %} open{% endif %}><summary>匯出 .ics</summary>
-{% if export_error %}<p role="alert">{{ export_error }}</p>{% endif %}
+{% if export_error %}<p role="alert" data-calendar-export-error tabindex="-1">{{ export_error }}</p>{% endif %}
 <form method="get" action="/calendar" class="export-range" data-partial="#calendar-content" data-loading="filter">
 {{ calendar_fields() }}
 <input type="hidden" name="export_range" value="custom"><input type="hidden" name="export_open" value="1">
@@ -18,7 +18,7 @@
 <form action="/calendar/export" method="post" class="export-download">
 {{ calendar_fields() }}
 <input type="hidden" name="export_start" value="{{ export_bounds.start_text }}"><input type="hidden" name="export_end" value="{{ export_bounds.end_text }}">
-<div class="export-list-bar"><span>共 {{ export_view.rows|length }} 個活動</span><button type="button" class="calendar-select-all" hidden>全選活動</button></div>
+<div class="export-list-bar"><span>共 {{ export_view.rows|length }} 個活動</span><label class="calendar-select-all" hidden><input type="checkbox" data-calendar-select-all>全選活動</label></div>
 <ul class="export-rows">{% for activity in export_view.rows %}<li data-export-activity="{{ activity.activity_id }}">
 <label><input type="checkbox" name="activity" value="{{ activity.activity_id }}"{% if activity.activity_id in export_selected %} checked{% endif %}>{{ activity.activity_title }}</label>
 <span class="export-dates">{{ activity.date_label if activity.dates else ('只有重置提醒' if activity.reminders else '沒有確定日期') }}</span>

@@ -102,6 +102,8 @@ def test_sorted_dates_reminders_only_and_ongoing_explanation(export_web):
         "另有 1 個活動進行中，但開始與截止都在區段外，沒有日期可匯出。"
     )
     assert soup.select_one(".calendar-select-all").has_attr("hidden")
+    toggle = soup.select_one(".calendar-select-all input")
+    assert toggle["type"] == "checkbox" and not toggle.has_attr("name")
 
 
 def test_taipei_exact_dates_cross_year_and_zero_ongoing(export_web):
@@ -141,6 +143,7 @@ def test_invalid_get_and_post_keep_calendar_selection_and_do_not_write(
     assert response.status_code == 422
     assert soup.select_one(".calendar-grid")
     assert soup.select_one(".calendar-export [role=alert]").text == error
+    assert soup.select_one("[data-calendar-export-error]")["tabindex"] == "-1"
     form = {
         "month": "2030-06",
         "day": "2030-06-06",
@@ -342,6 +345,14 @@ def test_export_range_browser_fixtures(export_web):
         assert response.status_code == 200
         (out / filename).write_text(response.text, encoding="utf-8")
         pages.append({"url": url, "file": filename})
+    invalid_url = (
+        "/calendar?month=2030-06&export_range=custom"
+        "&export_start=2030-06-30&export_end=2030-06-01&export_open=1"
+    )
+    invalid = client.get(invalid_url)
+    assert invalid.status_code == 422
+    (out / "range-error.html").write_text(invalid.text, encoding="utf-8")
+    pages.append({"url": invalid_url, "file": "range-error.html", "status": 422})
     aid = records[0]["activity_id"]
     (out / "error.html").write_text(
         client.post(
