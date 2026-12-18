@@ -393,7 +393,7 @@ def test_route_empty_unknown_filtered_and_read_only_write_guards(
         soup = BeautifulSoup(response.text, "html.parser")
         assert (
             soup.select_one("details[open] [role=alert]").text
-            == "請勾選至少一個有確定日期的活動。"
+            == "請勾選至少一個在區段內有日期的活動，或同時勾選它的重置提醒。"
         )
     records[0]["timeline"] = {}
     records[0]["methods"] = []
@@ -433,7 +433,7 @@ def test_export_ui_options_and_filters_preserve_state(export_web):
     form = soup.select_one('form[action="/calendar/export"]')
     assert not soup.select_one("details.calendar-export").has_attr("open")
     assert len(form.select("input[name=activity]")) == 1
-    assert "每週重置提醒（1 條）" in form.text and "每日重置提醒（1 條）" in form.text
+    assert "每週重置提醒（4 次）" in form.text and "每日重置提醒（28 次）" in form.text
     assert form.select_one("input[name=day]")["value"] == "2030-06-06"
     assert form.select_one("input[name=expanded]")["value"] == "2030-06-03"
     assert form.select_one("input[name=activity]")["value"] == records[0]["activity_id"]

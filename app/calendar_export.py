@@ -15,7 +15,7 @@ KINDS = (
     ("effect", "效果到期", "effect", "end"),
 )
 FREQUENCIES = (("WEEKLY", "每週重置提醒"), ("DAILY", "每日重置提醒"))
-EMPTY_SELECTION = "請勾選至少一個有確定日期的活動。"
+EMPTY_SELECTION = "請勾選至少一個在區段內有日期的活動，或同時勾選它的重置提醒。"
 
 
 def _hash(value):
@@ -145,6 +145,15 @@ def export_changed(activity, previous):
     )
 
 
+def export_point_day(point):
+    """Use the same Taipei date for export filtering and presentation."""
+    return (
+        datetime.fromtimestamp(point["exact"] / 1000, TAIPEI).date()
+        if point.get("exact") is not None
+        else date.fromisoformat(point["date"])
+    )
+
+
 def clip_export_activity(activity, start=None, end=None):
     """Project inclusive Taipei dates without mutating the full-activity versions.
 
@@ -160,12 +169,7 @@ def clip_export_activity(activity, start=None, end=None):
 
     dates = []
     for entry in activity["dates"]:
-        point = entry["point"]
-        day = (
-            datetime.fromtimestamp(point["exact"] / 1000, TAIPEI).date()
-            if point.get("exact") is not None
-            else date.fromisoformat(point["date"])
-        )
+        day = export_point_day(entry["point"])
         if included(day):
             dates.append(entry)
 

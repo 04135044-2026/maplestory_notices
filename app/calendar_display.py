@@ -29,7 +29,9 @@ def calendar_selection(month, day, *, now):
     return first.strftime("%Y-%m"), selected.isoformat() if selected else ""
 
 
-def present_calendar(data, *, day="", watched=False, notice="", expanded=""):
+def present_calendar(
+    data, *, day="", watched=False, notice="", expanded="", export_state=None
+):
     first = date.fromisoformat(data["month"] + "-01")
     weeks = calendar.Calendar(firstweekday=0).monthdayscalendar(first.year, first.month)
     week_ids = [
@@ -46,6 +48,7 @@ def present_calendar(data, *, day="", watched=False, notice="", expanded=""):
             notice=notice,
             expanded=",".join(sorted(opened)),
         )
+        state.update(export_state or {})
         state.update(changes)
         return "/calendar?" + urlencode({k: v for k, v in state.items() if v})
 
@@ -173,4 +176,11 @@ def present_calendar(data, *, day="", watched=False, notice="", expanded=""):
         "watched": watched,
         "notice": notice,
         "expanded": ",".join(sorted(opened)),
+        "export_state": export_state or {},
+        "export_urls": {
+            mode: url(
+                export_range=mode, export_start="", export_end="", export_open="1"
+            )
+            for mode in ("today", "month", "all")
+        },
     }

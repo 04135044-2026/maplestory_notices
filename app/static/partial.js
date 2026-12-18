@@ -7,6 +7,10 @@
   let activeOverlay;
   let inertElements = [];
   let shownAt = 0;
+  function enhanceCalendar() {
+    document.querySelectorAll('.calendar-select-all').forEach(button => { button.hidden = false; });
+  }
+  enhanceCalendar();
   // Start downloads while the page is idle, before a slow request needs a card.
   const icons = [...new Set([...document.querySelectorAll('[data-loading]')].map(e => e.dataset.loading))]
     .map(kind => { const img = new Image(); img.src = `/loading/${kind}.svg`; return img; });
@@ -103,7 +107,7 @@
     region.querySelectorAll('.calendar-date').forEach(link => {
       link.closest('.calendar-cell').classList.toggle('is-selected', link.dataset.calendarDay === day);
     });
-    region.querySelectorAll('.calendar-more').forEach(link => {
+    region.querySelectorAll('.calendar-more, [data-calendar-export-link]').forEach(link => {
       const target = new URL(link.href);
       if (day) target.searchParams.set('day', day); else target.searchParams.delete('day');
       link.setAttribute('href', target.pathname + target.search);
@@ -143,6 +147,7 @@
       const current = document.querySelector(selector);
       if (!region || !current) throw Error('Missing page region');
       current.replaceWith(region);
+      enhanceCalendar();
       document.title = page.title;
       setURL(url, selector, kind, push);
       if (await finish(job)) focusHeading(region);
@@ -203,6 +208,11 @@
 
   document.addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const selectAll = event.target.closest('.calendar-select-all');
+    if (selectAll) {
+      selectAll.closest('form').querySelectorAll('input[name="activity"]').forEach(input => { input.checked = true; });
+      return;
+    }
     const link = event.target.closest('a');
     if (!link || link.target || link.hasAttribute('download')) return;
     const url = new URL(link.href);

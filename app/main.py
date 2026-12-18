@@ -18,7 +18,16 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import models as m
 from app.calendar import calendar_month
 from app.calendar_display import calendar_selection, present_calendar
-from app.calendar_export import EMPTY_SELECTION, export_calendar, export_changed
+from app.calendar_export import EMPTY_SELECTION, clip_export_activity, export_calendar
+from app.calendar_export_display import (
+    empty_changed,
+    has_export_events,
+    present_export,
+    range_query,
+)
+from app.calendar_export_display import (
+    export_range as resolve_export_range,
+)
 from app.calendar_export_store import record_exports, saved_exports
 from app.config import Settings, postgres_url
 from app.corrections import ACTIONS, ORIGINS
@@ -555,6 +564,9 @@ def create_app(
         connection,
         data,
         *,
+        now,
+        bounds,
+        export_open="",
         day="",
         watched="",
         notice="",
@@ -566,6 +578,10 @@ def create_app(
     ):
         previous = {} if app.state.read_only else saved_exports(connection)
         activities = data.get("export_activities", [])
+        export_view = present_export(activities, previous, bounds, now=now)
+        export_state = range_query(bounds)
+        if export_open or error:
+            export_state["export_open"] = "1"
         return templates.TemplateResponse(
             request=request,
             name="calendar.html",
@@ -577,12 +593,11 @@ def create_app(
                     watched=watched == "1",
                     notice=notice,
                     expanded=expanded,
+                    export_state=export_state,
                 ),
-                "export_changed": [
-                    a
-                    for a in activities
-                    if export_changed(a, previous.get(a["activity_id"]))
-                ],
+                "export_view": export_view,
+                "export_bounds": bounds,
+                "export_open": export_open or bool(error),
                 "export_error": error,
                 "export_selected": selected,
                 "export_options": options or {},
@@ -598,6 +613,10 @@ def create_app(
         watched: str = "",
         notice: str = "",
         expanded: str = "",
+        export_range: str = "",
+        export_start: str = "",
+        export_end: str = "",
+        export_open: str = "",
     ):
         if connection is None:
             raise HTTPException(503, "尚未設定日曆資料庫")
@@ -606,10 +625,18 @@ def create_app(
         data = calendar_month(
             connection, month, now=now, watched=watched == "1", notice=notice
         )
+        bounds = resolve_export_range(
+            export_range, export_start, export_end, month=month, now=now
+        )
         return calendar_response(
             request,
             connection,
             data,
+            now=now,
+            bounds=bounds,
+            export_open=export_open,
+            error=bounds["error"],
+            status_code=422 if bounds["error"] else 200,
             day=day,
             watched=watched,
             notice=notice,
@@ -648,26 +675,74 @@ def create_app(
                 for f, key in (("WEEKLY", "weekly"), ("DAILY", "daily"))
                 if a["activity_id"] in form.get(key, [])
             ]
-            for a in activities
+            for a in data.get("export_activities", [])
         }
-        if not any(a["dates"] for a in activities):
+        # Always validate the actual POST bounds, even if a shortcut was sent.
+        bounds = resolve_export_range(
+            "custom",
+            form.get("export_start", [""])[0],
+            form.get("export_end", [""])[0],
+            month=month,
+            now=now,
+        )
+        for mode in ("today", "month", "all"):
+            candidate = resolve_export_range(mode, month=month, now=now)
+            if not bounds["error"] and all(
+                bounds[key] == candidate[key] for key in ("start", "end")
+            ):
+                bounds["mode"] = mode
+                break
+        actual = []
+        if not bounds["error"]:
+            actual = [
+                a
+                for a in activities
+                if has_export_events(
+                    clip_export_activity(a, bounds["start"], bounds["end"]),
+                    options.get(a["activity_id"], []),
+                )
+            ]
+        if bounds["error"] or not actual:
             return calendar_response(
                 request,
                 connection,
                 data,
+                now=now,
+                bounds=bounds,
                 day=day,
                 watched=watched,
                 notice=notice,
                 expanded=expanded,
-                error=EMPTY_SELECTION,
+                error=bounds["error"] or EMPTY_SELECTION,
                 selected=selected,
                 options=options,
                 status_code=422,
             )
         content = export_calendar(
-            activities, now, str(request.base_url).rstrip("/"), options
+            actual,
+            now,
+            str(request.base_url).rstrip("/"),
+            options,
+            start=bounds["start"],
+            end=bounds["end"],
         )
-        record_exports(connection, activities, options, now)
+        if bounds["start"] is None and bounds["end"] is None:
+            previous = saved_exports(connection)
+            actual.extend(a for a in activities if empty_changed(a, previous))
+        recorded_options = {
+            a["activity_id"]: [
+                frequency
+                for frequency in options.get(a["activity_id"], [])
+                if any(
+                    r["frequency"] == frequency
+                    for r in clip_export_activity(a, bounds["start"], bounds["end"])[
+                        "reminders"
+                    ]
+                )
+            ]
+            for a in actual
+        }
+        record_exports(connection, actual, recorded_options, now)
         connection.commit()
         return Response(
             content,
