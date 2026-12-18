@@ -1,5 +1,6 @@
 """One-page official alert discovery and literal, non-AI time extraction."""
 
+import logging
 import re
 import unicodedata
 from urllib.parse import urljoin
@@ -7,6 +8,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 from app.discovery import published_date
+from app.error_redaction import redact_error_message
 from app.official_http import (
     ORIGIN,
     OfficialFormatError,
@@ -27,6 +29,7 @@ ALERT_TERMS = (
     "補償",
 )
 TIME_LIMIT = 3
+logger = logging.getLogger(__name__)
 DATE = (
     r"(?:(?:[0-9]{4}[/年.-])?[0-9]{1,2}[/月.-][0-9]{1,2}日?(?:\s*\([^()\n]{1,9}\))?\s*)"
 )
@@ -57,7 +60,7 @@ def extract_times(html):
     return found
 
 
-def first_page(http):
+def first_page(http, *, secrets=()):
     post = official_session(http, "/main")
     dataset = post(
         "/main?handler=BulletinProxy",
@@ -86,11 +89,21 @@ def first_page(http):
         )
         if day is None:
             raise OfficialFormatError("官網公告列表缺少公告日。")
-        url = announcement_url(
-            urljoin(
-                ORIGIN,
-                row.get("urlLink") or "/bulletin?bid=" + str(row.get("bullentinId")),
-            )
+        link = urljoin(
+            ORIGIN,
+            row.get("urlLink") or "/bulletin?bid=" + str(row.get("bullentinId")),
         )
+        try:
+            url = announcement_url(link)
+        except ValueError:
+            if should_alert(row["title"]):
+                logger.warning(
+                    "Skipped unsupported notice alert link: title=%s url=%s",
+                    redact_error_message(row["title"].strip(), secrets),
+                    redact_error_message(link, secrets),
+                )
+            continue
         result[url] = {"url": url, "title": row["title"].strip(), "published_date": day}
+    if rows and not result:
+        raise OfficialFormatError("官網公告列表連結格式已變更。")
     return list(result.values())

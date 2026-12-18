@@ -172,7 +172,7 @@ def check_once(
                 raise ValueError("Notice alerts require a timezone-aware clock")
             with transactions() as connection:
                 state, rows = load(connection)
-            candidates = first_page(official_http)
+            candidates = first_page(official_http, secrets=secrets)
             for candidate in candidates:
                 candidate["title"] = redact_error_message(candidate["title"], secrets)
             baseline = not state.get("initialized_at")

@@ -160,6 +160,22 @@ def client_app(core, runner):
     return app
 
 
+def test_successful_partial_list_clears_previous_error_from_notice_page(core, runner):
+    core.run()
+    bad = dict(row(20), urlLink="https://example.invalid/promo")
+    runner.official_http.responses.extend([bulletin()[0], page([bad])])
+    assert runner.run_once()["error"]
+    assert runner.last_error
+    with TestClient(client_app(core, runner)) as client:
+        assert "官網公告列表連結格式已變更。" in client.get("/discover").text
+        runner.official_http.responses.extend([bulletin()[0], page([bad, row(21)])])
+        assert not runner.run_once()["error"]
+        assert runner.last_error is None
+        assert core.conn.scalar(sa.select(m.notice_alert_state.c.last_error)) is None
+        assert "官網公告列表連結格式已變更。" not in client.get("/discover").text
+    assert not core.discord.calls
+
+
 def test_notice_page_status_recent_ten_and_successful_test_without_baseline_write(
     core, runner
 ):

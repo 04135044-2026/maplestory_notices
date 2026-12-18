@@ -7,6 +7,53 @@ from test_notice_list import page, row
 from test_official_http import FakeHTTP, bulletin
 
 from app.notice_alert_rules import extract_times, first_page, should_alert
+from app.official_http import OfficialFormatError
+
+
+@pytest.mark.parametrize("title,warning", [("緊急維護", True), ("一般活動", False)])
+def test_unsupported_link_is_skipped_with_selective_redacted_warning(
+    caplog, title, warning
+):
+    bad = dict(
+        row(20, title=title + " api_key=title-secret"),
+        urlLink="https://example.invalid/promo?api_key=link-secret",
+    )
+    result = first_page(FakeHTTP(bulletin()[0], page([row(19), bad, row(21)])))
+    assert [item["url"].split("=")[-1] for item in result] == ["19", "21"]
+    records = [r for r in caplog.records if r.name == "app.notice_alert_rules"]
+    assert len(records) == int(warning)
+    if warning:
+        assert records[0].levelname == "WARNING"
+        assert title in caplog.text and "https://example.invalid/promo" in caplog.text
+        assert "[已遮蔽]" in caplog.text
+    assert "title-secret" not in caplog.text and "link-secret" not in caplog.text
+
+
+def test_all_unsupported_links_fail_but_empty_list_is_valid():
+    bad = dict(row(20), urlLink="https://example.invalid/promo")
+    with pytest.raises(OfficialFormatError, match="^官網公告列表連結格式已變更。$"):
+        first_page(FakeHTTP(bulletin()[0], page([bad, dict(bad, bullentinId=21)])))
+    assert first_page(FakeHTTP(bulletin()[0], page([]))) == []
+
+
+@pytest.mark.parametrize(
+    "rows,message",
+    [
+        ({}, "列表格式"),
+        (
+            [dict(row(20, title=""), urlLink="https://example.invalid/promo")],
+            "缺少標題",
+        ),
+        (
+            [dict(row(20, date=None), urlLink="https://example.invalid/promo")],
+            "缺少公告日",
+        ),
+        ([None], "缺少標題"),
+    ],
+)
+def test_invalid_list_metadata_still_fails(rows, message):
+    with pytest.raises(OfficialFormatError, match=message):
+        first_page(FakeHTTP(bulletin()[0], page(rows)))
 
 
 @pytest.mark.parametrize(

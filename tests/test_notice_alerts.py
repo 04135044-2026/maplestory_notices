@@ -86,6 +86,29 @@ def stored(core):
     ]
 
 
+def test_skipped_link_preserves_recorded_notices_and_sends_neighbors_once(core):
+    old = row(10, title="緊急維護舊公告")
+    core.run([old])
+    core.discord.responses.append(reply(b"", 204))
+    sent = row(11, title="補償舊公告")
+    core.run([old, sent], details=["無時間"])
+    before = stored(core)
+    bad = dict(row(20, title="緊急維護入口"), urlLink="https://example.invalid/promo")
+    rows = [row(19, title="異常說明"), bad, row(21, title="補償說明"), old, sent]
+    core.discord.responses.extend([reply(b"", 204), reply(b"", 204)])
+    result, _ = core.run(rows, details=["無時間", "無時間"])
+    assert not result["error"] and result["sent"] == 2
+    after = stored(core)
+    assert after[:2] == before
+    assert len(after) == 4 and not any(r["url"].endswith("=20") for r in after)
+    content = [json.loads(c[2]["data"])["content"] for c in core.discord.calls[1:]]
+    assert any("異常說明" in c for c in content) and any(
+        "補償說明" in c for c in content
+    )
+    core.run(rows)
+    assert stored(core) == after and len(core.discord.calls) == 3
+
+
 @pytest.mark.parametrize("table", ["notice_alerts", "notice_alert_state"])
 def test_source_import_cannot_write_notification_state(core, table):
     before = snapshot(core.conn, core.schema)
