@@ -13,6 +13,18 @@ def recent_changes(connection, now):
         now.astimezone(TAIPEI).date() - timedelta(days=6), time(), TAIPEI
     )
     imports = m.notice_imports
+    first_success = (
+        sa.select(
+            imports.c.notice_id,
+            sa.func.min(imports.c.checked_at).label("first_success_at"),
+        )
+        .where(
+            imports.c.result["outcome"].astext != "failed",
+            imports.c.checked_at <= now,
+        )
+        .group_by(imports.c.notice_id)
+        .cte("first_success")
+    )
     history = (
         sa.select(
             imports,
@@ -30,9 +42,7 @@ def recent_changes(connection, now):
     changes = (
         sa.select(
             history,
-            sa.func.bool_or(history.c.previous_snapshot.is_(None))
-            .over(partition_by=history.c.notice_id)
-            .label("is_new"),
+            (first_success.c.first_success_at >= start).label("is_new"),
             sa.func.row_number()
             .over(
                 partition_by=history.c.notice_id,
@@ -40,6 +50,7 @@ def recent_changes(connection, now):
             )
             .label("latest"),
         )
+        .join(first_success, first_success.c.notice_id == history.c.notice_id)
         .where(
             history.c.checked_at >= start,
             history.c.result["outcome"].astext != "unchanged",

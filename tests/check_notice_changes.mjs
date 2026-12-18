@@ -58,6 +58,14 @@ try {
   const waitFor=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,50));}throw Error('Timeout '+expression);};
   const navigate=async path=>{await cmd('Page.navigate',{url:origin+path});await waitFor(`document.readyState==='complete' && location.pathname === ${JSON.stringify(path.split('?')[0])} && !!document.querySelector('.recent-notice-changes')`);};
   const shot=async file=>{const r=await cmd('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});await writeFile(resolve(out,file),Buffer.from(r.data,'base64'));};
+  const checkIgnoredPadding=async ()=>{
+    assert.equal(await evaluate(`(() => {
+      const link = document.querySelector('.recent-notice-changes a[href*="ignored=1"]');
+      const padding = parseFloat(getComputedStyle(link.parentElement).paddingLeft);
+      const cardPadding = parseFloat(getComputedStyle(document.querySelector('.recent-notice-card')).paddingLeft);
+      return padding > 0 && padding === cardPadding;
+    })()`),true);
+  };
   await cmd('Page.enable');await cmd('Fetch.enable',{patterns:[{urlPattern:'http://*'},{urlPattern:'https://*'}]});
   await cmd('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await navigate('/discover');
@@ -77,10 +85,12 @@ try {
   await navigate('/discover?empty=1');
   await waitFor(`document.querySelector('.recent-notice-changes').textContent.includes('最近 7 天沒有新增或變更的公告。')`);
   checks.push('Empty state is visible');
-  await navigate('/discover');await shot('notices-desktop.png');
+  await navigate('/discover');await checkIgnoredPadding();await shot('notices-desktop.png');
   await cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await navigate('/discover');
   assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`),true);
+  await checkIgnoredPadding();
+  checks.push('Ignored count has the same inset as card content at desktop and 390px');
   const columns=await evaluate(`getComputedStyle(document.querySelector('.recent-notice-changes .card-list-grid')).gridTemplateColumns`);
   assert.equal(columns.trim().split(/\s+/).length,1);
   await shot('notices-narrow.png');

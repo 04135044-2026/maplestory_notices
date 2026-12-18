@@ -39,7 +39,7 @@
 <p><span class="badge">{{ '新公告' if entry.is_new else '有更新' }}</span></p><p{% if entry.needs_action %} class="notice-needs-action"{% endif %}>{{ entry.label }}</p>
 <p><time datetime="{{ entry.checked_at.isoformat() }}">{{ entry.checked_at|taipei_time }}</time></p>
 </article></li>{% endfor %}{% endcall %}{% else %}<p>最近 7 天沒有新增或變更的公告。</p>{% endif %}
-{% if recent_changes.ignored %}<p><a href="/discover?kind=related&amp;ignored=1#saved-related">另有 {{ recent_changes.ignored }} 篇已忽略 ▸</a></p>{% endif %}
+{% if recent_changes.ignored %}<p class="list-group-body"><a href="/discover?kind=related&amp;ignored=1#saved-related">另有 {{ recent_changes.ignored }} 篇已忽略 ▸</a></p>{% endif %}
 </section>{% endif %}
 {% if navigation_candidates or navigation_skipped %}<section class="hidden-notices"><h2>官網列表沒有的公告（{{ navigation_candidates|length }}）</h2><p>從已保存的活動頁導覽列找到</p>
 {% if navigation_candidates %}{% if not read_only %}<form id="navigation-import" method="post" action="/discover/navigation/queue" hidden></form>{% endif %}<ul class="navigation-candidates">

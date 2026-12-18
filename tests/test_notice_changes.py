@@ -115,6 +115,54 @@ def test_taipei_seven_dates_exclude_future_and_include_midnight(summary_db):
     assert [r["notice_id"] for r in recent_changes(conn, NOW)["entries"]] == ["edge-in"]
 
 
+def test_new_label_uses_first_success_even_without_snapshot(summary_db):
+    conn, *_ = summary_db
+    old = NOW - timedelta(days=9)
+    first_snapshot = NOW - timedelta(days=2)
+    notice(
+        conn,
+        "old-no-source",
+        [
+            (old, None, "unmatched"),
+            (first_snapshot, "a", "related"),
+            (NOW, "a", "related"),
+        ],
+        kind="related",
+    )
+    notice(
+        conn,
+        "new-no-source",
+        [
+            (NOW - timedelta(days=3), None, "unmatched"),
+            (first_snapshot, "a", "related"),
+        ],
+        kind="related",
+    )
+    notice(
+        conn,
+        "failed-before",
+        [(old, None, "failed"), (first_snapshot, "a", "related")],
+        kind="related",
+    )
+    notice(conn, "no-source-only", [(NOW, None, "unmatched")], kind="related")
+    queries = []
+
+    def capture(conn, cursor, statement, *args):
+        queries.append(statement)
+
+    sa.event.listen(conn, "before_cursor_execute", capture)
+    try:
+        rows = {r["notice_id"]: r for r in recent_changes(conn, NOW)["entries"]}
+    finally:
+        sa.event.remove(conn, "before_cursor_execute", capture)
+    assert len(queries) == 1
+    assert set(rows) == {"old-no-source", "new-no-source", "failed-before"}
+    assert not rows["old-no-source"]["is_new"]
+    assert rows["new-no-source"]["is_new"]
+    assert rows["failed-before"]["is_new"]
+    assert all(r["checked_at"] == first_snapshot for r in rows.values())
+
+
 def test_new_unrecognized_source_does_not_count_activities_from_old_snapshot(
     summary_db,
 ):
