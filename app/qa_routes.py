@@ -56,6 +56,9 @@ def install_qa(app, templates, clock, connection_dependency, settings):
             if ready
             else 0,
             "qa_history": records,
+            "qa_index_status": app.state.qa_worker.indexer.view()
+            if app.state.qa_worker is not None
+            else {"error": None},
         }
 
     @app.get(

@@ -9,12 +9,20 @@ import sqlalchemy as sa
 from pydantic import ValidationError
 from test_discovery_worker import background as background
 from test_notice_jobs import event_row
+from test_official_http import reply
+from test_retrieval import FakeEmbeddings
+from test_summary_apply import HTML, URL
 from test_summary_apply import summary_db as summary_db
 
 from app import models as m
 from app.config import Settings
+from app.discovery import record_import
+from app.embedding_models import DEFAULT_E5_REVISION
+from app.node_backup.html import fingerprint
 from app.notice_jobs import DiscoveryBusy, check_notices
 from app.notice_schedule import TAIPEI, NoticeSchedule, check_due, latest_slot
+from app.periods import FIXED_NOW
+from app.qa_index import build_index
 
 
 def at(day, hour=14, minute=10):
@@ -79,6 +87,112 @@ def scheduler(b, now):
     return service
 
 
+def seed_preserved_data(b):
+    """Use populated history on the same notice that will be reimported."""
+    conn = b.conn
+    nid = record_import(
+        conn, URL, FIXED_NOW, {"title": "Summary", "html": HTML}, None, None
+    )
+    activity = (
+        conn.execute(sa.select(m.activities).where(m.activities.c.notice_id == nid))
+        .mappings()
+        .first()
+    )
+    aid, sid = activity["id"], activity["snapshot_id"]
+    method = (
+        conn.execute(
+            sa.select(m.method_versions).where(m.method_versions.c.activity_id == aid)
+        )
+        .mappings()
+        .first()
+    )
+    mid, vid = method["method_id"], method["activity_version_id"]
+    conn.execute(
+        m.rewards.insert().values(
+            id="kept-reward",
+            activity_id=aid,
+            method_id=mid,
+            activity_version_id=vid,
+            snapshot_id=sid,
+            name="Saved reward",
+        )
+    )
+    conn.execute(
+        m.correction_versions.insert().values(
+            activity_id=aid,
+            method_id=mid,
+            method_title="Personal method",
+            field="steps",
+            text="Personal edit",
+            action="save",
+            baseline={},
+            origin="web",
+        )
+    )
+    conn.execute(
+        m.watches.insert().values(
+            id=aid,
+            kind="activity",
+            label="Saved watch",
+            version="old",
+            seen_version="old",
+        )
+    )
+    conn.execute(
+        m.split_versions.insert().values(
+            notice_id=nid,
+            snapshot_id=sid,
+            fingerprint="saved",
+            entries=[],
+            action="add",
+            created_at=FIXED_NOW,
+        )
+    )
+    conn.execute(
+        m.infographic_versions.insert().values(
+            activity_id=aid,
+            big_number="1",
+            number_label="Saved",
+            advice="Personal advice",
+            selected_rewards=[],
+        )
+    )
+    conn.execute(
+        m.calendar_exports.insert().values(
+            activity_id=aid,
+            version="saved",
+            reminder_versions={"kept": "old"},
+            exported_at=FIXED_NOW,
+        )
+    )
+    ignored_url = "https://maplestory.beanfun.com/bulletin?bid=999999"
+    ignored = fingerprint(ignored_url)[:24]
+    conn.execute(
+        m.notices.insert().values(
+            id=ignored, url=ignored_url, title="Ignored notice", kind="related"
+        )
+    )
+    conn.execute(
+        m.notice_registry.insert().values(
+            notice_id=ignored,
+            checked_at=FIXED_NOW,
+            attempts=1,
+            result={"outcome": "unmatched", "ignored": True},
+        )
+    )
+    build_index(b.transactions, FakeEmbeddings(), DEFAULT_E5_REVISION)
+    return nid, sid
+
+
+def nonempty_snapshot(connection, tables):
+    result = {}
+    for table in tables:
+        rows = list(connection.execute(sa.select(table)).mappings())
+        assert rows, f"Protection test must populate {table.name}"
+        result[table.name] = sorted(repr(dict(row)) for row in rows)
+    return result
+
+
 def test_missed_days_startup_grace_manual_check_and_sleep_resume(background):
     b, now = background, [at(20, 10)]
     b.http.candidates = [event_row(1)]
@@ -104,8 +218,9 @@ def test_missed_days_startup_grace_manual_check_and_sleep_resume(background):
 
 def test_failures_survive_restart_and_do_not_modify_existing_activities(background):
     b, now = background, [at(20)]
-    before = list(b.conn.execute(sa.select(m.activities)).mappings())
-    before_rewards = list(b.conn.execute(sa.select(m.rewards)).mappings())
+    seed_preserved_data(b)
+    tables = [m.activities, m.rewards, m.notices, m.notice_registry]
+    before = nonempty_snapshot(b.conn, tables)
     b.http.request = Mock(side_effect=TimeoutError("fake official outage"))
     service = scheduler(b, now)
     now[0] += timedelta(minutes=5)
@@ -123,8 +238,7 @@ def test_failures_survive_restart_and_do_not_modify_existing_activities(backgrou
     assert b.http.request.call_count == 3
     now[0] = at(21)
     assert service.run_once()
-    assert list(b.conn.execute(sa.select(m.activities)).mappings()) == before
-    assert list(b.conn.execute(sa.select(m.rewards)).mappings()) == before_rewards
+    assert nonempty_snapshot(b.conn, tables) == before
 
 
 def test_busy_gate_is_not_failure_and_unrecorded_exception_backs_off(
@@ -158,7 +272,9 @@ def test_automatic_check_wakes_existing_import_worker_and_preserves_other_tables
     background,
 ):
     b, now = background, [at(20)]
-    b.http.candidates = [event_row(1, date="2026/12/20")]
+    nid, old_snapshot = seed_preserved_data(b)
+    b.http.candidates = [{**event_row(1, "Summary", date="2026/12/20"), "urlLink": URL}]
+    b.http.responses[URL] = [reply(HTML.replace("測試幣十枚", "測試幣二十枚"))]
     protected = [
         t
         for t in m.metadata.tables.values()
@@ -170,10 +286,15 @@ def test_automatic_check_wakes_existing_import_worker_and_preserves_other_tables
             "calendar_exports",
             "infographic_versions",
             "retrieval_vectors",
-            "model_calls",
         }
     ]
-    before = {t.name: list(b.conn.execute(sa.select(t)).mappings()) for t in protected}
+    before = nonempty_snapshot(b.conn, protected)
+    ignored_before = b.conn.scalar(
+        sa.select(m.notice_registry.c.result).where(
+            m.notice_registry.c.notice_id != nid
+        )
+    )
+    calls_before = b.conn.scalar(sa.select(sa.func.count()).select_from(m.model_calls))
     service = scheduler(b, now)
     service.worker = Mock(wraps=b.worker)
     now[0] += timedelta(minutes=5)
@@ -181,10 +302,28 @@ def test_automatic_check_wakes_existing_import_worker_and_preserves_other_tables
     service.worker.enqueue.assert_called_once()
     assert b.worker.run_once()
     assert not b.worker.run_once()
-    assert b.conn.scalar(sa.select(sa.func.count()).select_from(m.notice_imports)) == 1
-    assert {
-        t.name: list(b.conn.execute(sa.select(t)).mappings()) for t in protected
-    } == before
+    assert (
+        b.conn.scalar(
+            sa.select(m.notice_registry.c.snapshot_id).where(
+                m.notice_registry.c.notice_id == nid
+            )
+        )
+        != old_snapshot
+    )
+    assert nonempty_snapshot(b.conn, protected) == before
+    assert (
+        b.conn.scalar(
+            sa.select(m.notice_registry.c.result).where(
+                m.notice_registry.c.notice_id != nid
+            )
+        )
+        == ignored_before
+    )
+    assert ignored_before["ignored"] is True
+    assert (
+        b.conn.scalar(sa.select(sa.func.count()).select_from(m.model_calls))
+        == calls_before
+    )
 
 
 def test_startup_disabled_missing_database_schema_and_read_only(monkeypatch):

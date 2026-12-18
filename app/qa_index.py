@@ -7,13 +7,14 @@ import time
 from pathlib import Path
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
 from app.config import Settings, postgres_url
 from app.db import create_database
 from app.embedding_models import MODEL_NAMES
 from app.notice_jobs import write_lock
-from app.retrieval import build_vectors, document_identity, documents
+from app.retrieval import document_identity, documents, sha, vector
 from app.site_embeddings import load_site_embeddings
 
 
@@ -53,11 +54,58 @@ def public_plan(plan):
     return {key: value for key, value in plan.items() if key != "pending"}
 
 
-def build_index(transactions, embeddings, revision, *, batch_size=64, progress=None):
+class IndexCancelled(Exception):
+    """A batch was stopped before committing; completed batches remain usable."""
+
+
+def build_index(
+    transactions,
+    embeddings,
+    revision,
+    *,
+    batch_size=64,
+    progress=None,
+    cancelled=lambda: False,
+    max_batches=None,
+):
+    if batch_size < 1 or (max_batches is not None and max_batches < 1):
+        raise ValueError("Index batch limits must be positive")
     with transactions() as connection:
         plan = index_plan(connection, revision)
     embedded = 0
-    for start in range(0, plan["new"], batch_size):
+    lock_seconds = []
+    for number, start in enumerate(range(0, plan["new"], batch_size)):
+        if max_batches is not None and number >= max_batches:
+            break
+        if cancelled():
+            raise IndexCancelled()
+        batch = plan["pending"][start : start + batch_size]
+        # All inference and validation happen outside the transaction/write lock.
+        values = embeddings.embed_documents([doc.text for doc in batch])
+        if len(values) != len(batch):
+            raise ValueError("Embedding response count differs from input")
+        vectors = [vector(value) for value in values]
+        if len({len(value) for value in vectors}) != 1:
+            raise ValueError("Embedding dimensions differ")
+        records = [
+            dict(
+                id=document_identity(doc, MODEL_NAMES["e5-small"], revision, "block"),
+                method_id=doc.method_id,
+                activity_id=doc.activity_id,
+                activity_version_id=doc.version_id,
+                block_id=doc.block_id,
+                model_name=MODEL_NAMES["e5-small"],
+                model_revision=revision,
+                composition="block",
+                text_hash=sha(doc.text),
+                fallback=doc.fallback,
+                document_order=doc.order,
+                embedding=value,
+            )
+            for doc, value in zip(batch, vectors, strict=True)
+        ]
+        if cancelled():
+            raise IndexCancelled()
         with transactions() as connection:
             if (
                 connection.engine.url.database not in {"maple_py", "maple_test"}
@@ -66,21 +114,29 @@ def build_index(transactions, embeddings, revision, *, batch_size=64, progress=N
             ):
                 raise ValueError("Index writes require maple_py or maple_test")
             write_lock(connection)
-            result = build_vectors(
-                connection,
-                plan["pending"][start : start + batch_size],
-                embeddings,
-                MODEL_NAMES["e5-small"],
-                revision,
-                "block",
-                retain_history=True,
+            locked_at = time.perf_counter()
+            result = connection.execute(
+                insert(m.retrieval_vectors)
+                .values(records)
+                .on_conflict_do_nothing(index_elements=["id"])
+                .returning(m.retrieval_vectors.c.id)
             )
-        embedded += result["embedded"]
+            added = len(result.scalars().all())
+            if cancelled():
+                raise IndexCancelled()
+        lock_seconds.append(time.perf_counter() - locked_at)
+        embedded += added
         if progress:
-            progress({"embedded": embedded, "planned": plan["new"]})
+            progress(
+                {
+                    "embedded": embedded,
+                    "planned": plan["new"],
+                    "lock_seconds": lock_seconds[-1],
+                }
+            )
     with transactions() as connection:
         after = index_plan(connection, revision)
-    return {**public_plan(after), "embedded": embedded}
+    return {**public_plan(after), "embedded": embedded, "lock_seconds": lock_seconds}
 
 
 def main(argv=None):

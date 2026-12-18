@@ -12,9 +12,10 @@ from app.error_redaction import redact_error_message
 from app.notice_jobs import write_lock
 from app.player_qa import GenerationFailed, MethodRetriever, PlayerQA
 from app.qa_call_store import QuestionCalls
+from app.qa_index_worker import IndexUpdater
 from app.qa_keys import protect_payload, question_generator, site_key_source
 from app.qa_store import available, candidate_links
-from app.site_embeddings import load_site_embeddings
+from app.site_embeddings import SharedEmbeddings, load_site_embeddings
 
 logger = logging.getLogger(__name__)
 QA_GATE = 160039
@@ -64,7 +65,18 @@ class QAWorker:
         self.autostart = autostart
         self._sources, self._lock = {}, threading.Lock()
         self._stop, self._wake = threading.Event(), threading.Event()
-        self._thread, self._embeddings, self._recovered = None, None, False
+        self._thread, self._recovered = None, False
+        self.embeddings = SharedEmbeddings(
+            lambda revision: self.embedding_loader(revision)
+        )
+        self.indexer = IndexUpdater(
+            self.transactions,
+            self.embeddings.load,
+            revision,
+            self.gate,
+            clock=self.clock,
+            stop=self._stop,
+        )
 
     def enqueue(self, question_id, source):
         with self._lock:
@@ -103,6 +115,7 @@ class QAWorker:
             try:
                 if self.run_once():
                     continue
+                self.indexer.run_once()
             except Exception:
                 logger.warning("Question processing unavailable; waiting to retry")
             self._wake.wait(1)
@@ -169,9 +182,7 @@ class QAWorker:
                 )
                 if source is None:
                     raise ValueError("尚未設定 Gemini 金鑰，請重試並指定金鑰來源。")
-                if self._embeddings is None:
-                    self._embeddings = self.embedding_loader(self.revision)
-                embeddings, spec = self._embeddings
+                embeddings, spec = self.embeddings.load(self.revision)
                 generator = self.generator_factory(
                     source, QuestionCalls(self.transactions, row["id"], source)
                 )

@@ -171,7 +171,7 @@ def test_pipeline_scoped_answers_citations_invalid_facts_and_refresh(web, caplog
 def test_refusal_lists_related_activities_and_missing_index_still_accepts(web):
     web.conn.execute(m.retrieval_vectors.delete())
     home = web.client.get("/qa")
-    assert "搜尋索引未更新" in home.text and "仍可提問" in home.text
+    assert "搜尋索引更新中，還有" in home.text and "仍可提問" in home.text
     web.model.outputs.append(answer(None))
     response = post(web, "Alpha")
     assert response.status_code == 303 and web.worker.run_once()

@@ -2,10 +2,44 @@
 
 import os
 import re
+import threading
 from pathlib import Path
 
 from app.config import Settings
 from app.embedding_models import MODEL_NAMES, ModelSpec
+
+
+class SharedEmbeddings:
+    """Serialize both lazy loading and inference for the site's single model."""
+
+    def __init__(self, loader):
+        self.loader = loader
+        self.lock = threading.RLock()
+        self.loaded = None
+
+    def load(self, revision):
+        with self.lock:
+            if self.loaded is None:
+                embeddings, spec = self.loader(revision)
+                self.loaded = (LockedEmbeddings(embeddings, self.lock), spec)
+            if self.loaded[1].revision != revision:
+                raise ValueError(
+                    "The site embedding revision cannot change while running"
+                )
+            return self.loaded
+
+
+class LockedEmbeddings:
+    def __init__(self, embeddings, lock):
+        self.embeddings, self.lock = embeddings, lock
+
+    def embed_documents(self, texts):
+        with self.lock:
+            return self.embeddings.embed_documents(texts)
+
+    def embed_query(self, text):
+        with self.lock:
+            return self.embeddings.embed_query(text)
 
 
 def cached_snapshot(revision=None):
