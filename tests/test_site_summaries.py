@@ -998,6 +998,20 @@ def test_summary_pages_get_is_free_and_private(store, settings, tmp_path):
         service.run_once()
         page = client.get(response.url).text
         assert "summary-columns" in page and "apply-summary" in page
+        from bs4 import BeautifulSoup
+
+        rendered = BeautifulSoup(page, "html.parser")
+        for draft in jobs.progress(conn, str(response.url).rsplit("/", 1)[-1])[
+            "drafts"
+        ]:
+            own = draft["context"]["own_source_ids"]
+            first = next(
+                (b["id"] for b in draft["context"]["blocks"] if b["id"] in own), ""
+            )
+            assert (
+                rendered.find(id=f"method-{draft['id']}")["data-start-source"]
+                == f"source-{draft['id']}-{first}"
+            )
         import os
         from pathlib import Path
 
@@ -1035,6 +1049,107 @@ def test_summary_pages_get_is_free_and_private(store, settings, tmp_path):
         assert client.post(
             "/summaries/action", data={"action": "submit", "id": nid}
         ).status_code in {403, 404}
+
+
+def test_review_layout_synthetic_page(tmp_path):
+    import os
+    from pathlib import Path
+
+    from bs4 import BeautifulSoup
+
+    from app.main import templates
+
+    drafts = []
+    for index in range(3):
+        blocks = [
+            {"id": "shared", "text": "共用條款\n" * 100},
+            {"id": "own", "text": "方法自己的標題"},
+            {"id": "body", "text": "方法限制\n" * 180},
+        ]
+        if index == 1:
+            blocks = [{"id": "own", "text": "短原文"}]
+        if index == 0:
+            blocks.append(
+                {
+                    "id": "table",
+                    "text": "表格",
+                    "original_structure": {"rows": [["欄位" for _ in range(40)]]},
+                }
+            )
+        name = f"方法 {index}"
+        drafts.append(
+            dict(
+                id=str(index),
+                status="ready",
+                checks=[{}] if index == 0 else [],
+                context=dict(
+                    activity_name=name if index == 1 else "活動",
+                    method_name=name,
+                    blocks=blocks,
+                    own_source_ids=["own", "body"] if index != 2 else [],
+                ),
+                start_source="own" if index != 2 else "",
+                hints=[],
+                diff="",
+                record=dict(status="ok"),
+                numbers={"body": 3},
+                fact_groups=[
+                    (
+                        "limits",
+                        [
+                            dict(
+                                text=f"草稿限制 {number}，逐項核對官方說明。",
+                                block_ids=["own" if index == 1 else "body"],
+                            )
+                            for number in range(80)
+                        ],
+                    )
+                ],
+            )
+        )
+    page = templates.env.get_template("summary_review.html").render(
+        notice_title="合成公告",
+        attention=1,
+        drafts=drafts,
+        job=dict(id="synthetic", status="done", processed=3, total=3, message=""),
+    )
+    soup = BeautifulSoup(page, "html.parser")
+    assert len(soup.select(".summary-methods a")) == 3
+    assert len(soup.select(".summary-heading small")) == 2
+    assert len(soup.select("input[name=draft]:checked")) == 2
+    assert len(soup.select("details[open]")) == 1
+    assert [
+        b["id"] for b in soup.select(".summary-card")[0].select(".summary-original")
+    ] == ["source-0-shared", "source-0-own", "source-0-body", "source-0-table"]
+    assert soup.select_one(".summary-card")["data-start-source"] == "source-0-own"
+    assert soup.select_one(".summary-columns a")["href"] == "#source-0-body"
+    output = Path(os.environ.get("SITE_SUMMARY_PREVIEW_DIR", str(tmp_path)))
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "layout.html").write_text(page, encoding="utf8")
+    from copy import deepcopy
+
+    short_drafts = deepcopy(drafts)
+    short_drafts[0]["fact_groups"][0][1][:] = short_drafts[0]["fact_groups"][0][1][:1]
+    (output / "layout-short.html").write_text(
+        templates.env.get_template("summary_review.html").render(
+            notice_title="短草稿尾端回歸",
+            attention=1,
+            drafts=short_drafts,
+            job=dict(id="synthetic", status="done", processed=3, total=3, message=""),
+        ),
+        encoding="utf8",
+    )
+    (output / "layout-running.html").write_text(
+        page.replace('data-summary-status="done"', 'data-summary-status="running"'),
+        encoding="utf8",
+    )
+    single = templates.env.get_template("summary_review.html").render(
+        notice_title="合成公告",
+        attention=1,
+        drafts=drafts[:1],
+        job=dict(id="synthetic", status="done", processed=1, total=1, message=""),
+    )
+    assert not BeautifulSoup(single, "html.parser").select(".summary-methods")
 
 
 def test_web_and_cli_write_identical_summary_tables(store):

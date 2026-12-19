@@ -172,6 +172,13 @@ def install_summaries(app, templates, clock, connection_dependency):
         for draft in drafts:
             blocks = draft["context"]["blocks"]
             draft["numbers"] = {b["id"]: i + 1 for i, b in enumerate(blocks)}
+            own = [
+                b
+                for b in blocks
+                if b["id"] in draft["context"].get("own_source_ids", [])
+            ]
+            # Own evidence keeps announcement order, including its leading title.
+            draft["start_source"] = own[0]["id"] if own else ""
             old = previous.get(draft["method_id"])
             draft["diff"] = changed_lines(old, draft["record"]["input"]) if old else ""
             draft["fact_groups"] = fact_groups(draft["record"].get("facts", []))
