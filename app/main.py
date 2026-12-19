@@ -51,6 +51,7 @@ from app.reward_class_routes import install_reward_classes
 from app.reward_class_worker import ClassWorker
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
+from app.summary_worker import SummaryWorker
 from app.term_routes import install_terms
 from app.watch import bind_watch, current_targets, saved_watches, watch_view
 from app.writes import (
@@ -130,6 +131,7 @@ def create_app(
     class_worker=None,
     discovery_worker=None,
     notice_schedule=None,
+    summary_worker=None,
 ):
     settings = settings if settings is not None else Settings()
     if database is None:
@@ -147,6 +149,8 @@ def create_app(
                 app.state.qa_worker.start()
             if app.state.class_worker and not app.state.read_only:
                 app.state.class_worker.start()
+            if app.state.summary_worker and not app.state.read_only:
+                app.state.summary_worker.start()
             if app.state.discovery_worker and not app.state.read_only:
                 app.state.discovery_worker.start()
             if not app.state.read_only:
@@ -160,6 +164,8 @@ def create_app(
                 app.state.qa_worker.close()
             if app.state.class_worker:
                 app.state.class_worker.close()
+            if app.state.summary_worker:
+                app.state.summary_worker.close()
             if app.state.discovery_worker:
                 app.state.discovery_worker.close()
             database.close()
@@ -228,6 +234,13 @@ def create_app(
     ):
         app.state.class_worker = ClassWorker(database.engine, clock=clock)
     install_reward_classes(app, templates, clock, search_connection)
+    app.state.summary_worker = summary_worker
+    if (
+        summary_worker is None
+        and database.engine is not None
+        and not settings.maple_py_read_only
+    ):
+        app.state.summary_worker = SummaryWorker(database.engine, clock=clock)
 
     def error_response(request, status_code, detail, headers=None):
         if app.state.read_only and (

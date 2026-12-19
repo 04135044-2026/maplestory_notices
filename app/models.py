@@ -8,6 +8,7 @@ from app.cash_slot_schema import correction_table, reference_table
 from app.reward_class_schema import job_table
 from app.reward_class_schema import tables as reward_class_tables
 from app.reward_classes import FINE_CLASSES
+from app.summary_job_schema import tables as summary_job_tables
 
 metadata = sa.MetaData(
     naming_convention={
@@ -25,6 +26,7 @@ def identifier(name="id", **kwargs):
 
 reward_class_models, reward_class_corrections = reward_class_tables(metadata)
 reward_class_jobs = job_table(metadata)
+summary_jobs, summary_drafts = summary_job_tables(metadata)
 cash_slot_names = reference_table(metadata)
 cash_slot_corrections = correction_table(metadata)
 

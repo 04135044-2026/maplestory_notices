@@ -59,6 +59,10 @@ class TransientFailure(RuntimeError):
     pass
 
 
+class GenerationInterrupted(RuntimeError):
+    """A caller cancelled before the next provider request."""
+
+
 class RateLimiter:
     def __init__(self, interval=15.0, sleep=time.sleep, clock=time.monotonic):
         self.interval, self.sleep, self.clock = interval, sleep, clock
@@ -123,11 +127,13 @@ class Generator:
         retries=2,
         redaction_secrets=(),
         on_attempt=None,
+        before_request=None,
     ):
         self.models = models
         self.limiter = limiter or RateLimiter()
         self.sleep, self.retries = sleep, retries
         self.redaction_secrets, self.on_attempt = redaction_secrets, on_attempt
+        self.before_request = before_request
 
     def generate(self, messages, *, schema=Answer):
         attempts = []
@@ -147,6 +153,8 @@ class Generator:
             def invoke(value):
                 for retry in range(self.retries + 1):
                     self.limiter.wait()
+                    if self.before_request is not None:
+                        self.before_request()
                     started = time.perf_counter()
                     attempt = {
                         "started_at": datetime.now(UTC).isoformat(),

@@ -1,5 +1,7 @@
 """Read current v2 method evidence without summaries or personal corrections."""
 
+from copy import deepcopy
+
 import sqlalchemy as sa
 
 from app import models as m
@@ -61,6 +63,8 @@ def contexts_from_rows(notices, activities, versions, methods, links, blocks):
                         "kind": block["kind"],
                         "images": structure.get("images", []),
                         "image": structure.get("image"),
+                        "original_structure": deepcopy(structure),
+                        "original_text": block["text"],
                     }
                 )
             result.append(
@@ -75,6 +79,9 @@ def contexts_from_rows(notices, activities, versions, methods, links, blocks):
                     "snapshot_id": activity["snapshot_id"],
                     "rule_version": "v2",
                     "blocks": source,
+                    "own_source_ids": [
+                        r["source_id"] for r in selected if r["role"] == "own"
+                    ],
                 }
             )
     for context in result:
