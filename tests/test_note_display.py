@@ -302,3 +302,39 @@ def test_no_accepted_facts_keeps_pending_message_and_fallback_originals():
     blocks = page.select("article details")
     assert len(blocks) == 1 and blocks[0].summary.text == "官方原文"
     assert [s["data-source-id"] for s in blocks[0].select("section")] == ["B", "A"]
+
+
+def test_eligibility_covered_sources():
+    blocks = [
+        {"id": "B64", "text": "活動資格："},
+        {"id": "B65", "text": "(1) 創建角色時，指定為究極燃燒MAX的角色"},
+        {
+            "id": "B66",
+            "text": (
+                "(2) 參加挑戰連接，並利用活動左側星星指定為"
+                "究極燃燒MAX或究極燃燒MAX安可的角色"
+            ),
+        },
+        {"id": "B67", "text": "(3) 究極燃燒MAX安可的角色"},
+        {"id": "B68", "text": "(4) 究極燃燒MAX加速器效果套用中的角色"},
+        {
+            "id": "B69",
+            "text": (
+                "※在角色選單中，指定Lv200~258的角色使用究極燃燒MAX時，"
+                "無法參加燃燒衝刺班。"
+            ),
+        },
+    ]
+    sources = [{"source_id": b["id"], "text": b["text"]} for b in blocks]
+    facts = [
+        fact(
+            b["id"],
+            "參加資格",
+            "摘要改寫：" + b["text"],
+            kind="eligibility",
+            evidences=[sources[i]],
+        )
+        for i, b in enumerate(blocks[1:], 1)
+    ]
+    view = present_note(note_with(facts, rule_sources=sources), [])["methods"]["method"]
+    assert [f["id"] for g in view["groups"] for f in g["facts"] if "id" in f] == ["B69"]

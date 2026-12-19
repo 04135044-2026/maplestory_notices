@@ -510,6 +510,7 @@ def test_filter_pagination_fixed_queries_private_data_and_read_only(queue_web):
         list(connection.execute(sa.select(t)).mappings())
         for t in (m.watches, m.correction_versions)
     ] == private_before
+    # Issue 67: fixed summary inventory reads, independent of row count.
     statements = []
 
     def capture(conn, cursor, statement, *args):
@@ -556,7 +557,7 @@ def test_filter_pagination_fixed_queries_private_data_and_read_only(queue_web):
             statements.clear()
             result = client.get("/discover")
             # Existing page reads plus one fixed changes query and one schedule read.
-            assert result.status_code == 200 and len(statements) == 33
+            assert result.status_code == 200 and len(statements) == 46
             assert all(
                 s.lstrip().upper().startswith(("SELECT", "WITH")) for s in statements
             )
@@ -775,6 +776,7 @@ def test_related_expand_labels_pagination_and_read_only_fixed_queries(queue_web)
         for table in m.metadata.sorted_tables
     ]
     calls = list(http.calls)
+    # Issue 67: fixed summary inventory reads, independent of row count.
     statements = []
 
     def capture(conn, cursor, statement, *args):

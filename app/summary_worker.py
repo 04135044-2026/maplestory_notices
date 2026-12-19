@@ -17,7 +17,14 @@ from app.qa_keys import protect_payload, question_generator, site_key_source
 from app.summary_checks import check_draft
 from app.summary_content import PROMPT_FROZEN_SHA256, prepare_input, summarize_method
 from app.summary_generate import failure_row
-from app.summary_jobs import available, completed, context_key, inventory, matches
+from app.summary_jobs import (
+    available,
+    completed,
+    context_key,
+    inventory,
+    matches,
+    pending_drafts,
+)
 from eval.qa_recovery import quota_failure, service_failure
 
 
@@ -55,6 +62,7 @@ class SummaryWorker:
         self.read_only, self.autostart = read_only, autostart
         self._stop, self._wake = threading.Event(), threading.Event()
         self._thread = None
+        self._recovered = False
 
     def recover(self):
         """Startup only: interrupt even queued jobs; never resume automatically."""
@@ -65,16 +73,20 @@ class SummaryWorker:
                 return
             with self.transactions() as connection:
                 if available(connection):
-                    write_lock(connection)
-                    connection.execute(
-                        m.summary_jobs.update()
-                        .where(m.summary_jobs.c.status.in_(["queued", "running"]))
-                        .values(
-                            status="interrupted",
-                            message="網站重新啟動，工作已中斷；請按繼續。",
-                            updated_at=self.clock(),
-                        )
-                    )
+                    self._recover(connection)
+
+    def _recover(self, connection):
+        write_lock(connection)
+        connection.execute(
+            m.summary_jobs.update()
+            .where(m.summary_jobs.c.status.in_(["queued", "running"]))
+            .values(
+                status="interrupted",
+                message="網站重新啟動，工作已中斷；請按繼續。",
+                updated_at=self.clock(),
+            )
+        )
+        self._recovered = True
 
     def start(self):
         if self.read_only or not self.autostart or self._thread is not None:
@@ -113,6 +125,7 @@ class SummaryWorker:
             self._wake.clear()
 
     def _control(self, job_id):
+        waited = False
         while True:
             with self.transactions() as connection:
                 stopped = connection.scalar(
@@ -128,7 +141,8 @@ class SummaryWorker:
             if self._stop.is_set() or stopped:
                 raise GenerationInterrupted()
             if not questions:
-                return
+                return waited
+            waited = True
             self._stop.wait(0.1)
 
     def _state(self, job_id, status, message="", **values):
@@ -152,6 +166,8 @@ class SummaryWorker:
                 if not available(connection):
                     return False
                 write_lock(connection)
+                if not self._recovered:
+                    self._recover(connection)
                 job = (
                     connection.execute(
                         sa.select(m.summary_jobs)
@@ -166,6 +182,7 @@ class SummaryWorker:
                     return False
                 job = dict(job)
                 saved = completed(connection, job["id"])
+                saved.update(pending_drafts(connection))
                 history = [
                     r["record"]
                     for r in connection.execute(
@@ -178,10 +195,16 @@ class SummaryWorker:
             try:
                 # The queue may outlive an import or another summary application.
                 with self.transactions() as connection:
+                    scope = {c["method_id"] for c in job["contexts"]}
+                    targets = {
+                        c["method_id"] for c in job["contexts"] if c.get("regenerate")
+                    }
                     job["contexts"] = [
-                        c
+                        {**c, "regenerate": c["method_id"] in targets}
                         for c in inventory(connection, [job["notice_id"]])
                         if c["category"] != "not_needed"
+                        and c["method_id"] in scope
+                        and (not targets or c["method_id"] in targets)
                     ]
                 self._state(job["id"], "running", contexts=job["contexts"])
                 self._generate(job, saved, history)
@@ -203,7 +226,9 @@ class SummaryWorker:
         processed, tail = 0, job["quota_tail"]
         source = None
         for context in job["contexts"]:
-            if matches(saved.get(context_key(context)), context):
+            if not context.get("regenerate") and matches(
+                saved.get(context_key(context)), context
+            ):
                 processed += 1
                 continue
             # Recheck cancellation even for no-text drafts, without waiting for QA.
@@ -247,7 +272,7 @@ class SummaryWorker:
                     def before_request(recording_failed=recording_failed):
                         if recording_failed:
                             raise RuntimeError("Call recording failed")
-                        self._control(job["id"])
+                        return self._control(job["id"])
 
                     generator.before_request = before_request
                 result = summarize_method(generator, context)
@@ -298,6 +323,16 @@ class SummaryWorker:
                 checks = check_draft(result)
                 with self.transactions() as connection:
                     write_lock(connection)
+                    connection.execute(
+                        m.summary_drafts.update()
+                        .where(
+                            m.summary_drafts.c.method_id == context["method_id"],
+                            m.summary_drafts.c.status.in_(
+                                ["ready", "failed", "rejected"]
+                            ),
+                        )
+                        .values(status="superseded")
+                    ) if not is_failed else None
                     connection.execute(
                         m.summary_drafts.insert().values(
                             id=uuid4().hex,

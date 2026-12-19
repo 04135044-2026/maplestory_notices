@@ -153,8 +153,8 @@ class Generator:
             def invoke(value):
                 for retry in range(self.retries + 1):
                     self.limiter.wait()
-                    if self.before_request is not None:
-                        self.before_request()
+                    while self.before_request is not None and self.before_request():
+                        self.limiter.wait()
                     started = time.perf_counter()
                     attempt = {
                         "started_at": datetime.now(UTC).isoformat(),

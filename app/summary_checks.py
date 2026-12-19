@@ -55,6 +55,12 @@ def check_draft(record):
         if not ids or any(bid not in blocks for bid in ids):
             hints.append({"code": "citation", "fact_index": index})
     for bid, text in blocks.items():
+        title = text.strip()
+        if re.fullmatch(r"【[^【】]*】", title) or title in {
+            record["input"].get("method_name"),
+            record["input"].get("activity_name"),
+        }:
+            continue
         if bid not in used and re.search("限|每|次|無法|不可|僅", text):
             hints.append({"code": "restriction", "block_id": bid})
     if record.get("missing_information"):

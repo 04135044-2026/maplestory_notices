@@ -116,6 +116,7 @@ def check_revision(connection, schema):
         "0026_cash_slot_corrections",
         "0027_infographic_versions",
         "0028_calendar_exports",
+        "0029_site_summaries",
     }:
         raise ValueError(
             "Apply migration 0023_reward_classes in the selected database first"

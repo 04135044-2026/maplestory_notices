@@ -52,16 +52,19 @@ def rule_eligibility(sources, prefix="活動資格", preferred_source_ids=()):
     for index, (line, source) in candidates:
         if re.match(rf"^{prefix}[：:]", line):
             selected = [line]
+            covered = {source["source_id"]}
             if re.fullmatch(rf"{prefix}[：:]\s*", line):
-                for following, _ in lines[index + 1 :]:
+                for following, following_source in lines[index + 1 :]:
                     if not NUMBERED.match(following):
                         break
                     selected.append(following)
+                    covered.add(following_source["source_id"])
             return {
                 "text": "\n".join(selected),
                 "label": "參加資格",
                 "evidence": source,
                 "manual": False,
+                "covered_source_ids": covered,
             }
     return None
 
@@ -226,7 +229,17 @@ def present_note(note, source_order, period_sources=None):
                     return re.sub(r"[\s。；;]", "", text)
 
                 value = normalize(fact["text"])
-                if value and any(value in normalize(q["text"]) for q in qualifications):
+                cited = {
+                    s["source_id"]
+                    for s in fact.get("evidences", [fact.get("evidence")])
+                    if s
+                }
+                covered = set().union(
+                    *(q.get("covered_source_ids", set()) for q in qualifications)
+                )
+                if (cited and cited <= covered) or (
+                    value and any(value in normalize(q["text"]) for q in qualifications)
+                ):
                     duplicates.append(fact)
                     continue
             if fact["label"] == "待確認":

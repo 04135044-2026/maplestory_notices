@@ -34,6 +34,7 @@
 {% if run.error_type %}<p role="alert">列表檢查未完成：{{ run.public_message }}</p><details><summary>技術細節</summary><p>{{ run.error_type }}</p><pre>{{ run.error_message }}</pre><pre>{{ run.traceback }}</pre></details>{% endif %}{% endif %}</section>
 {% if recent_changes is defined %}<section class="overview-group recent-notice-changes" aria-labelledby="recent-notice-heading">
 {% call group_heading('最近 7 天的變化（' ~ recent_changes.entries|length ~ '）', 'recent-notice-heading') %}含今天共 7 個台北日期，需要處理的公告排在前面{% endcall %}
+{% if not read_only and summary_count|default(0) %}<p><a href="/summaries">{{ summary_count }} 個方法可以產生摘要 ▸</a></p>{% endif %}
 {% if recent_changes.entries %}{% call card_grid(3) %}{% for entry in recent_changes.entries %}<li><article class="activity-row list-card-content recent-notice-card" data-notice-id="{{ entry.notice_id }}">
 <h3><a class="list-card-title" href="/discover/{{ entry.notice_id }}" title="{{ entry.title }}">{{ entry.title }}</a></h3>
 <p><span class="badge">{{ '新公告' if entry.is_new else '有更新' }}</span></p><p{% if entry.needs_action %} class="notice-needs-action"{% endif %}>{{ entry.label }}</p>

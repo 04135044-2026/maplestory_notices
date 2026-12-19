@@ -1,0 +1,2 @@
+{% extends "base.html" %}
+{% block content %}<h1>套用結果</h1>{% for row in results %}<p><a href="/activities/{{ row.activity_id }}">{{ row.activity_name }}</a> · {{ row.method_name }}：{% if row.applied %}已套用{% elif row.reason == 'failed' %}套用失敗，該活動已回復，草稿保留，請稍後再試。{% elif row.reason == 'already_has_summary' %}已有摘要，已略過{% else %}官方原文又更新了，請重新產生{% endif %}</p>{% else %}<p>未勾選方法。</p>{% endfor %}<a href="/summaries">返回活動摘要</a>{% endblock %}

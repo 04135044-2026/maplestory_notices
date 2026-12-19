@@ -66,6 +66,7 @@ def create_worker(store, outputs=None, *, models=None, after_attempt=None):
         clock=lambda: FIXED_NOW,
         autostart=False,
     )
+    service._recovered = True
     return service, models, seen
 
 
@@ -84,6 +85,40 @@ def outputs_for(conn, nid):
         for c in load_contexts(conn, [nid])
         if not prepare_input(c)["no_text"]
     ]
+
+
+def test_pending_drafts_survive_partial_inventory_change(store, monkeypatch):
+    conn, nid, *_ = store
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    service, models, _ = create_worker(store, outputs_for(conn, nid))
+    service.run_once()
+    contexts = load_contexts(conn, [nid])
+    remaining = [c for c in contexts if not prepare_input(c)["no_text"]][-1:]
+    monkeypatch.setattr(jobs, "load_contexts", lambda *_: remaining)
+    items = jobs.inventory(conn, [nid])
+    assert all(c["category"] == "pending_review" for c in items)
+    assert sum(c["estimated_calls"] for c in items) == 0
+    assert jobs.submit(conn, nid, FIXED_NOW) == ident
+    assert not service.run_once()
+
+
+def test_only_changed_method_is_generated_again(store, monkeypatch):
+    conn, nid, *_ = store
+    first = jobs.submit(conn, nid, FIXED_NOW)
+    service, _, _ = create_worker(store, outputs_for(conn, nid))
+    service.run_once()
+    contexts = deepcopy(load_contexts(conn, [nid]))
+    changed = next(c for c in contexts if not prepare_input(c)["no_text"])
+    changed["blocks"][-1]["text"] += " 新增限制"
+    monkeypatch.setattr(jobs, "load_contexts", lambda *_: contexts)
+    items = jobs.inventory(conn, [nid])
+    assert sum(c["estimated_calls"] for c in items) == 1
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    assert ident != first
+    resumed, models, _ = create_worker(store, outputs_for(conn, nid))
+    resumed.run_once()
+    assert jobs.progress(conn, ident)["status"] == "done"
+    assert len(models[0].calls) == 1
 
 
 def table_rows(conn, table):
@@ -270,8 +305,9 @@ def test_generation_checkpoints_and_never_changes_activity_content(store):
     assert (
         len(seen)
         == len(models[0].calls)
-        == sum(c["estimated_calls"] for c in jobs.inventory(conn, [nid]))
+        == sum(not prepare_input(c)["no_text"] for c in contexts)
     )
+    assert sum(c["estimated_calls"] for c in jobs.inventory(conn, [nid])) == 0
     calls = table_rows(conn, m.model_calls)
     assert len(calls) == len(seen) and all(c["purpose"] == "摘要產生" for c in calls)
     assert all(c["key_source"] == "網站" for c in calls)
@@ -706,6 +742,13 @@ def test_inventory_query_count_stays_fixed_with_more_notices_and_methods(store):
         assert len(expanded) > len(initial)
         assert {c["notice_id"] for c in expanded} == {nid, extra}
         assert len(queries) == first
+        jobs.submit(conn, nid, FIXED_NOW)
+        service, _, _ = create_worker(store, outputs_for(conn, nid))
+        service.run_once()
+        assert conn.scalar(sa.select(sa.func.count()).select_from(m.summary_drafts))
+        queries.clear()
+        jobs.inventory(conn)
+        assert len(queries) == first
     finally:
         sa.event.remove(conn, "before_cursor_execute", count)
 
@@ -742,3 +785,382 @@ def test_agent_activity_with_current_methods_is_excluded(store):
     assert (
         contexts_from_rows(notices, [activity], [version], methods, links, blocks) == []
     )
+
+
+@pytest.mark.parametrize("initial_failure", [False, True])
+def test_regenerate_one_method_preserves_old_until_success(store, initial_failure):
+    conn, nid, *_ = store
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    service, _, _ = create_worker(
+        store, [{"bad": "invalid"}] * 20 if initial_failure else outputs_for(conn, nid)
+    )
+    service.run_once()
+    old = next(
+        d
+        for d in jobs.progress(conn, ident)["drafts"]
+        if d["status"] == ("failed" if initial_failure else "ready")
+        and d["record"]["status"] != "no_text"
+    )
+    retry = jobs.regenerate(conn, old["id"], FIXED_NOW)
+    assert retry != ident
+    failed, _, _ = create_worker(store, [{"bad": "invalid"}] * 2)
+    failed.run_once()
+    assert (
+        conn.scalar(
+            sa.select(m.summary_drafts.c.status).where(
+                m.summary_drafts.c.id == old["id"]
+            )
+        )
+        == old["status"]
+    )
+    new_failed = next(
+        d for d in jobs.progress(conn, retry)["drafts"] if d["status"] == "failed"
+    )
+    retry2 = jobs.regenerate(conn, new_failed["id"], FIXED_NOW)
+    success, models, _ = create_worker(store, outputs_for(conn, nid))
+    success.run_once()
+    assert len(models[0].calls) == 1
+    assert (
+        conn.scalar(
+            sa.select(m.summary_drafts.c.status).where(
+                m.summary_drafts.c.id == old["id"]
+            )
+        )
+        == "superseded"
+    )
+    assert jobs.progress(conn, retry2)["status"] == "done"
+
+
+def test_regeneration_resume_preserves_scope_and_marker(store):
+    conn, nid, *_ = store
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    service, _, _ = create_worker(store, outputs_for(conn, nid))
+    service.run_once()
+    drafts = jobs.progress(conn, ident)["drafts"]
+    old = next(d for d in drafts if d["record"]["status"] == "generated")
+    retry = jobs.regenerate(conn, old["id"], FIXED_NOW)
+    expected = conn.scalar(
+        sa.select(m.summary_jobs.c.contexts).where(m.summary_jobs.c.id == retry)
+    )
+    jobs.stop(conn, retry, FIXED_NOW)
+    jobs.resume(conn, retry, FIXED_NOW)
+    actual = conn.scalar(
+        sa.select(m.summary_jobs.c.contexts).where(m.summary_jobs.c.id == retry)
+    )
+    assert actual == expected
+    service, models, _ = create_worker(store, outputs_for(conn, nid))
+    service.run_once()
+    assert len(models[0].calls) == 1
+
+
+def test_apply_failure_isolated_to_activity(store, monkeypatch, caplog):
+    from app import summary_review
+
+    conn, nid, *_ = store
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    service, _, _ = create_worker(store, outputs_for(conn, nid))
+    service.run_once()
+    drafts = jobs.progress(conn, ident)["drafts"]
+    aids = {d["record"]["activity_id"] for d in drafts}
+    assert len(aids) > 1
+    failed = sorted(aids)[0]
+    original = summary_review.apply_activity
+
+    def apply(connection, aid, records, now):
+        result = original(connection, aid, records, now)
+        if aid == failed:
+            raise RuntimeError("database failure api_key=secret-test-key")
+        return result
+
+    monkeypatch.setattr(summary_review, "apply_activity", apply)
+    results = summary_review.apply_selected(conn, [d["id"] for d in drafts], FIXED_NOW)
+    assert any(r["applied"] for r in results)
+    assert any(r["reason"] == "failed" for r in results)
+    assert "Summary activity" in caplog.text and failed in caplog.text
+    assert "database failure" in caplog.text
+    assert "secret-test-key" not in caplog.text
+    assert not conn.scalar(
+        sa.select(sa.func.count())
+        .select_from(m.method_summaries)
+        .where(m.method_summaries.c.activity_id == failed)
+    )
+    assert all(
+        conn.scalar(
+            sa.select(m.summary_drafts.c.status).where(m.summary_drafts.c.id == d["id"])
+        )
+        == "ready"
+        for d in drafts
+        if d["record"]["activity_id"] == failed
+    )
+
+
+def test_control_rechecks_interval_after_question_wait():
+    events = []
+    model = FakeChat(outputs=[answer()], calls=[])
+    gen = generator(model)
+
+    class Limiter:
+        def wait(self):
+            events.append("interval")
+
+    gen.limiter = Limiter()
+
+    def control():
+        events.append("control")
+        return len(events) == 2
+
+    gen.before_request = control
+    gen.generate([HumanMessage(content="test")])
+    assert events == ["interval", "control", "interval", "control"]
+
+
+def test_first_acquired_gate_recovers_jobs_after_startup_contention(store):
+    conn, nid, *_ = store
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    service, models, _ = create_worker(store, outputs_for(conn, nid))
+    original = service.gate
+
+    @contextmanager
+    def busy():
+        yield False
+
+    service.gate = busy
+    service._recovered = False
+    service.recover()
+    assert jobs.progress(conn, ident)["status"] == "queued"
+    service.gate = original
+    assert not service.run_once()
+    assert jobs.progress(conn, ident)["status"] == "interrupted"
+    assert not models[0].calls
+
+
+def test_queued_stop_is_immediate_and_resume_clears_request(store):
+    conn, nid, *_ = store
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    jobs.stop(conn, ident, FIXED_NOW)
+    assert jobs.progress(conn, ident)["status"] == "stopped"
+    assert jobs.resume(conn, ident, FIXED_NOW) == ident
+    state = jobs.progress(conn, ident)
+    assert state["status"] == "queued" and not state["stop_requested"]
+
+
+def test_review_apply_and_stale_results(store):
+    from test_summary_apply import HTML, reimport
+
+    from app.summary_review import apply_selected, reject
+
+    conn, nid, *_ = store
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    service, _, _ = create_worker(store, outputs_for(conn, nid))
+    service.run_once()
+    drafts = jobs.progress(conn, ident)["drafts"]
+    chosen = next(d for d in drafts if d["context"]["method_name"] == "Alpha")
+    result = apply_selected(conn, [chosen["id"]], FIXED_NOW)
+    assert result[0]["applied"]
+    assert conn.scalar(sa.select(sa.func.count()).select_from(m.method_summaries)) > 0
+    assert (
+        conn.scalar(
+            sa.select(m.summary_drafts.c.status).where(
+                m.summary_drafts.c.id == chosen["id"]
+            )
+        )
+        == "applied"
+    )
+    remaining = next(d for d in drafts if d["context"]["method_name"] == "Beta")
+    reimport(conn, HTML.replace("每週領取一次", "每週領取兩次"))
+    result = apply_selected(conn, [remaining["id"]], FIXED_NOW)
+    assert not result[0]["applied"]
+    reject(conn, remaining["id"])
+    with pytest.raises(ValueError):
+        apply_selected(conn, [remaining["id"]], FIXED_NOW)
+
+
+def test_summary_pages_get_is_free_and_private(store, settings, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.db import Database
+    from app.main import create_app, search_connection
+    from app.summary_routes import summary_transactions
+
+    conn, nid, _, _, transactions, _ = store
+    service, models, _ = create_worker(store, outputs_for(conn, nid))
+    app = create_app(settings, database=Database(), summary_worker=service)
+    app.dependency_overrides[search_connection] = lambda: conn
+    app.dependency_overrides[summary_transactions] = lambda: transactions
+    with TestClient(app) as client:
+        initial = client.get("/summaries")
+        assert initial.status_code == 200
+        response = client.post(
+            "/summaries/action", data={"action": "submit", "id": nid}
+        )
+        assert response.status_code == 200
+        assert not models[0].calls
+        service.run_once()
+        page = client.get(response.url).text
+        assert "summary-columns" in page and "apply-summary" in page
+        import os
+        from pathlib import Path
+
+        browser_output = Path(os.environ.get("SITE_SUMMARY_PREVIEW_DIR", str(tmp_path)))
+        browser_output.mkdir(parents=True, exist_ok=True)
+        (browser_output / "review.html").write_text(page, encoding="utf-8")
+        (browser_output / "home.html").write_text(initial.text, encoding="utf-8")
+        (browser_output / "pending.html").write_text(
+            client.get("/summaries").text, encoding="utf-8"
+        )
+        assert "更新進度" in page and "個要注意" in page
+        assert client.get("/summary-review.js").status_code == 200
+        for status, label in [
+            ("running", "停止"),
+            ("stopped", "繼續"),
+            ("interrupted", "繼續"),
+            ("failed", "繼續"),
+        ]:
+            conn.execute(
+                m.summary_jobs.update()
+                .where(m.summary_jobs.c.id == str(response.url).rsplit("/", 1)[-1])
+                .values(status=status)
+            )
+            state_page = client.get(response.url).text
+            assert label in state_page
+            (browser_output / (status + ".html")).write_text(
+                state_page, encoding="utf8"
+            )
+        assert not models[0].calls or len(models[0].calls) == sum(
+            not prepare_input(c)["no_text"] for c in load_contexts(conn, [nid])
+        )
+        assert "site-secret-test" not in page
+        app.state.read_only = True
+        assert client.get("/summaries").status_code == 404
+        assert client.post(
+            "/summaries/action", data={"action": "submit", "id": nid}
+        ).status_code in {403, 404}
+
+
+def test_web_and_cli_write_identical_summary_tables(store):
+    from app.summary_apply import apply_activity
+    from app.summary_review import apply_selected
+
+    conn, nid, *_ = store
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    service, _, _ = create_worker(store, outputs_for(conn, nid))
+    service.run_once()
+    drafts = jobs.progress(conn, ident)["drafts"]
+    names = ["processing_runs", "facts", "fact_sources", "method_summaries"]
+    with conn.begin_nested() as savepoint:
+        for aid in {d["record"]["activity_id"] for d in drafts}:
+            apply_activity(
+                conn,
+                aid,
+                [d["record"] for d in drafts if d["record"]["activity_id"] == aid],
+                FIXED_NOW,
+            )
+        expected = {n: table_rows(conn, m.metadata.tables[n]) for n in names}
+        assert all(expected.values())
+        savepoint.rollback()
+    apply_selected(conn, [d["id"] for d in drafts], FIXED_NOW)
+    assert {n: table_rows(conn, m.metadata.tables[n]) for n in names} == expected
+
+
+def test_web_apply_preserves_populated_personal_and_official_data(store):
+    from app.corrections import append_version
+    from app.summary_review import apply_selected
+    from app.watch import current_targets
+
+    conn, nid, *_ = store
+    context = load_contexts(conn, [nid])[0]
+    aid, mid = context["activity_id"], context["method_id"]
+    conn.execute(
+        m.rewards.insert().values(
+            id="preserved-rule-reward",
+            activity_id=aid,
+            method_id=mid,
+            activity_version_id=context["activity_version_id"],
+            snapshot_id=context["snapshot_id"],
+            name="Rule reward",
+        )
+    )
+    conn.execute(
+        m.watches.insert().values(
+            id=aid,
+            kind="activity",
+            label="Saved",
+            version="official",
+            seen_version="official",
+        )
+    )
+    append_version(conn, aid, mid, "rewards", "save", "Personal reward", {}, "Alpha")
+    conn.execute(
+        m.infographic_versions.insert().values(
+            activity_id=aid,
+            big_number="1",
+            number_label="test",
+            advice="test",
+            selected_rewards=[],
+            selected_methods=[],
+        )
+    )
+    conn.execute(
+        m.split_versions.insert().values(
+            notice_id=nid,
+            snapshot_id=context["snapshot_id"],
+            fingerprint="test",
+            entries=[],
+            action="remove",
+            created_at=FIXED_NOW,
+        )
+    )
+    names = [
+        "periods",
+        "activities",
+        "rewards",
+        "watches",
+        "correction_versions",
+        "split_versions",
+        "infographic_versions",
+    ]
+    before = {n: table_rows(conn, m.metadata.tables[n]) for n in names}
+    assert all(before.values())
+    targets = current_targets(conn)
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    service, _, _ = create_worker(store, outputs_for(conn, nid))
+    service.run_once()
+    results = apply_selected(
+        conn, [d["id"] for d in jobs.progress(conn, ident)["drafts"]], FIXED_NOW
+    )
+    assert any(r["applied"] for r in results)
+    assert {n: table_rows(conn, m.metadata.tables[n]) for n in names} == before
+    assert current_targets(conn) == targets
+
+
+def test_regenerate_active_notice_explains_refusal(store):
+    conn, nid, *_ = store
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    service, _, _ = create_worker(store, outputs_for(conn, nid))
+    service.run_once()
+    draft = next(
+        d
+        for d in jobs.progress(conn, ident)["drafts"]
+        if d["context"]["method_name"] == "Alpha"
+    )
+    retry = jobs.regenerate(conn, draft["id"], FIXED_NOW)
+    with pytest.raises(ValueError, match="這篇公告正在產生，完成後再重新產生"):
+        jobs.regenerate(conn, draft["id"], FIXED_NOW)
+    assert jobs.progress(conn, retry)["status"] == "queued"
+
+
+def test_restriction_hints_ignore_only_whole_headings():
+    record = {
+        "input": {
+            "method_name": "每週任務",
+            "activity_name": "每月活動",
+            "blocks": [
+                {"id": "A", "text": "【每週任務】"},
+                {"id": "B", "text": "每週任務"},
+                {"id": "C", "text": "每月活動"},
+                {"id": "D", "text": "【每週任務】每週限一次"},
+            ],
+        },
+        "facts": [],
+    }
+    assert [h["block_id"] for h in check_draft(record)] == ["D"]

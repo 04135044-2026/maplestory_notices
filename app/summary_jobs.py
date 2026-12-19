@@ -49,6 +49,7 @@ def inventory(connection, notice_ids=None, *, read_only=False):
         )
     )
     result = []
+    drafts = pending_drafts(connection)
     for context in contexts:
         if context["has_summary"]:
             continue
@@ -70,16 +71,34 @@ def inventory(connection, notice_ids=None, *, read_only=False):
                 "official_updated" if context["method_id"] in old else "not_generated"
             )
         )
+        pending = drafts.get(context_key(context)) if not dated else None
+        if pending:
+            reason = "pending_review"
         result.append(
             {
                 **context,
                 "category": reason,
+                "draft_id": pending["id"] if pending else None,
+                "draft_job_id": pending["job_id"] if pending else None,
                 "estimated_calls": int(
-                    not dated and not prepare_input(context)["no_text"]
+                    not dated and not pending and not prepare_input(context)["no_text"]
                 ),
             }
         )
     return result
+
+
+def pending_drafts(connection):
+    return {
+        (r["method_id"], r["record"]["split_hash"], r["record"]["input_hash"]): r
+        for r in connection.execute(
+            sa.select(m.summary_drafts)
+            .where(m.summary_drafts.c.status == "ready")
+            .order_by(m.summary_drafts.c.created_at, m.summary_drafts.c.id)
+        ).mappings()
+        if r["record"].get("terminal")
+        and r["record"]["status"] in {"generated", "no_text"}
+    }
 
 
 def require_writable(read_only):
@@ -129,6 +148,8 @@ def submit(connection, notice_id, now, *, read_only=False):
     ]
     if not contexts:
         raise ValueError("目前沒有需要產生摘要的方法。")
+    if all(c["category"] == "pending_review" for c in contexts):
+        return contexts[0]["draft_job_id"]
     # A repeated click after completion still opens the saved drafts, without cost.
     for previous in connection.execute(
         sa.select(m.summary_jobs)
@@ -161,7 +182,14 @@ def stop(connection, job_id, now, *, read_only=False):
             m.summary_jobs.c.id == job_id,
             m.summary_jobs.c.status.in_(["queued", "running"]),
         )
-        .values(stop_requested=True, updated_at=now)
+        .values(
+            stop_requested=True,
+            updated_at=now,
+            status=sa.case(
+                (m.summary_jobs.c.status == "queued", "stopped"),
+                else_=m.summary_jobs.c.status,
+            ),
+        )
     )
 
 
@@ -185,10 +213,15 @@ def resume(connection, job_id, now, *, read_only=False):
     )
     if active:
         return active
+    current = {c["method_id"]: c for c in inventory(connection, [job["notice_id"]])}
     contexts = [
-        c
-        for c in inventory(connection, [job["notice_id"]])
-        if c["category"] != "not_needed"
+        {
+            **current[c["method_id"]],
+            **({"regenerate": True} if c.get("regenerate") else {}),
+        }
+        for c in job["contexts"]
+        if c["method_id"] in current
+        and current[c["method_id"]]["category"] != "not_needed"
     ]
     saved = completed(connection, job_id)
     done = sum(matches(saved.get(context_key(c)), c) for c in contexts)
@@ -242,3 +275,47 @@ def progress(connection, job_id, *, read_only=False):
             ).mappings()
         ],
     }
+
+
+def regenerate(connection, draft_id, now, *, read_only=False):
+    """Explicitly retry one current method, preserving drafts until success."""
+    require_writable(read_only)
+    write_lock(connection)
+    draft = (
+        connection.execute(
+            sa.select(m.summary_drafts).where(m.summary_drafts.c.id == draft_id)
+        )
+        .mappings()
+        .one()
+    )
+    context = next(
+        (
+            c
+            for c in inventory(connection, [draft["context"]["notice_id"]])
+            if c["method_id"] == draft["method_id"] and c["category"] != "not_needed"
+        ),
+        None,
+    )
+    if context is None:
+        raise ValueError("目前無法重新產生這個方法。")
+    active = connection.scalar(
+        sa.select(m.summary_jobs.c.id).where(
+            m.summary_jobs.c.notice_id == context["notice_id"],
+            m.summary_jobs.c.status.in_(["queued", "running"]),
+        )
+    )
+    if active:
+        raise ValueError("這篇公告正在產生，完成後再重新產生")
+    ident = uuid4().hex
+    connection.execute(
+        m.summary_jobs.insert().values(
+            id=ident,
+            notice_id=context["notice_id"],
+            status="queued",
+            contexts=[{**context, "regenerate": True}],
+            processed=0,
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    return ident

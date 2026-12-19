@@ -317,6 +317,7 @@ def test_fixed_select_count_zero_one_many_candidates_and_readonly_template(hidde
             f'<a href="?eventadid={i + 100}">候選{i}</a>' for i in range(count)
         )
         save_source(conn, nav=nav)
+        # Issue 67: fixed summary inventory reads, independent of row count.
         statements = []
 
         def capture(c, cursor, statement, *args, statements=statements):
@@ -335,7 +336,7 @@ def test_fixed_select_count_zero_one_many_candidates_and_readonly_template(hidde
         )
         assert bool(page.select(".hidden-notices")) == bool(count)
         counts_seen.append(len(statements))
-    assert counts_seen == [31, 31, 31]  # Includes the two fixed schedule/change reads.
+    assert counts_seen == [47, 47, 47]  # Includes the two fixed schedule/change reads.
     context = hidden_notice_view(conn, NOW)
     html = templates.get_template("discover.html").render(
         **discovery_view(conn),

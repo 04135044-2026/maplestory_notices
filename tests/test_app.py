@@ -74,6 +74,7 @@ def test_mid_query_database_failure_logs_original_traceback_and_safe_response(
     settings,
     caplog,
     path,
+    monkeypatch,
 ):
     engine = MagicMock(spec=Engine)
     connection = MagicMock(spec=Connection)
@@ -90,6 +91,7 @@ def test_mid_query_database_failure_logs_original_traceback_and_safe_response(
     ]
     internal = "private query failure postgresql://private:secret@localhost/private"
     error = OperationalError("SELECT methods", {}, RuntimeError(internal))
+    monkeypatch.setattr("app.main.SummaryWorker.start", lambda self: None)
     connection.execute.side_effect = [first_select, error]
     with TestClient(create_app(settings, database=Database(engine))) as client:
         response = client.get(path, params={"q": "椅子"})

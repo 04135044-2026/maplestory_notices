@@ -51,6 +51,7 @@ from app.reward_class_routes import install_reward_classes
 from app.reward_class_worker import ClassWorker
 from app.search import search_catalog
 from app.search_terms import REWARD_TYPES, STATUSES, trim_query
+from app.summary_routes import install_summaries
 from app.summary_worker import SummaryWorker
 from app.term_routes import install_terms
 from app.watch import bind_watch, current_targets, saved_watches, watch_view
@@ -234,6 +235,7 @@ def create_app(
     ):
         app.state.class_worker = ClassWorker(database.engine, clock=clock)
     install_reward_classes(app, templates, clock, search_connection)
+    install_summaries(app, templates, clock, search_connection)
     app.state.summary_worker = summary_worker
     if (
         summary_worker is None

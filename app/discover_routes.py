@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Connection
 
 from app import models as m
+from app import summary_jobs
 from app.discovery import (
     CHANGES,
     OUTCOMES,
@@ -40,6 +41,15 @@ from app.official_http import announcement_url
 from app.periods import TAIPEI
 from app.unmatched_notices import UnmatchedError, rematch, set_ignored, unmatched_view
 from app.writes import require_private_page, require_write, safe_back, watch_form
+
+
+def summary_count(connection, read_only):
+    if read_only or not summary_jobs.available(connection):
+        return 0
+    return sum(
+        c["category"] in {"official_updated", "not_generated"}
+        for c in summary_jobs.inventory(connection)
+    )
 
 
 def discover_transactions(request: Request):
@@ -170,6 +180,7 @@ def install_discovery(app, templates, clock, connection_dependency):
                 ),
                 "recheck_hours": app.state.notice_recheck_hours,
                 "unmatched_notices": unmatched_view(connection),
+                "summary_count": summary_count(connection, request.app.state.read_only),
                 "recent_changes": recent_changes(connection, clock()),
                 "auto_check": app.state.notice_schedule.view(connection, clock()),
             },

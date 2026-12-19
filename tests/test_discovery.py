@@ -556,6 +556,7 @@ def test_fixed_select_counts_and_recent_limit(web):
     fake.responses = [reply(HTML)]
     response = post(client)
     entry = latest(connection)
+    # Issue 67: fixed summary inventory reads, independent of row count.
     statements = []
 
     def capture(conn, cursor, statement, *args):
@@ -607,7 +608,7 @@ def test_fixed_select_counts_and_recent_limit(web):
             for path, expected in (
                 (
                     "/discover?kind=all",
-                    32 if count else 31,
+                    48 if count else 47,
                 ),  # At most two unmatched/source reads.
                 (response.headers["location"], 3),
                 (response.headers["location"] + "/original", 1),

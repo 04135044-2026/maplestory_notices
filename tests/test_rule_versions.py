@@ -163,6 +163,7 @@ def test_rule_counts_warning_body_and_fixed_list_query_count(web):
     body = "https://maplestory.beanfun.com/bulletin?bid=999998"
     fake.responses = bulletin("V283 改版內容", "<p>版本公告正文</p>")
     assert post(client, body).status_code == 303
+    # Issue 67: fixed summary inventory reads, independent of row count.
     statements = []
 
     def capture(conn, cursor, statement, *args):
@@ -171,7 +172,7 @@ def test_rule_counts_warning_body_and_fixed_list_query_count(web):
     sa.event.listen(conn, "before_cursor_execute", capture)
     try:
         response = client.get("/discover")
-        assert response.status_code == 200 and len(statements) == 31
+        assert response.status_code == 200 and len(statements) == 47
         assert all(
             s.lstrip().upper().startswith(("SELECT", "WITH")) for s in statements
         )
