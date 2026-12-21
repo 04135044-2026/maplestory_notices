@@ -53,8 +53,12 @@ function Stop-DeploySite($Root) {
         if ((Get-Date) -ge $deadline) { throw 'Target task did not stop.' }
         Start-Sleep -Milliseconds 250
     }
-    if (Get-NetTCPConnection -LocalPort 3221 -State Listen -ErrorAction SilentlyContinue) {
-        throw 'Port 3221 remains occupied; no process was forcibly terminated.'
+    $deadline = (Get-Date).AddSeconds(15)
+    while (Get-NetTCPConnection -LocalPort 3221 -State Listen -ErrorAction SilentlyContinue) {
+        if ((Get-Date) -ge $deadline) {
+            throw 'Port 3221 remains occupied after 15 seconds; no process was forcibly terminated.'
+        }
+        Start-Sleep -Milliseconds 250
     }
 }
 function Restart-DeploySite($Root) {
@@ -116,7 +120,10 @@ finally: db.close()
 function Sync-DeployEnvironment($Root) {
     $script:DeployExit = 'n/a'
     $script:DeployStep = 'sync'
-    Invoke-DeployNative $Root uv @('sync','--frozen','--extra','retrieval','--extra','qa') | Out-Null
+    Invoke-DeployNative $Root uv @('sync','--frozen','--link-mode','copy','--extra','retrieval','--extra','qa') | Out-Null
+    Assert-DeployImports $Root
+}
+function Assert-DeployImports($Root) {
     $script:DeployExit = 'n/a'
     $script:DeployStep = 'imports'
     Invoke-DeployNative $Root (Join-Path $Root '.venv/Scripts/python.exe') @('-c','import torch, langchain_huggingface, langchain_google_genai') | Out-Null
@@ -148,6 +155,8 @@ function Invoke-SiteDeploy {
     if ($Operation -eq 'Prepare') {
         Invoke-DeployNative $TargetRoot git @('rev-parse','--verify',($Revision + '^{commit}')) | Out-Null
         if ($old -ne $Revision -or -not (Test-Path -LiteralPath (Join-Path $TargetRoot '.venv/Scripts/python.exe'))) { throw 'Existing target does not match prepared revision/environment; no overwrite.' }
+        try { Assert-DeployImports $TargetRoot }
+        catch { throw 'Existing target environment is incomplete; import check failed; no overwrite. Diagnostic output withheld.' }
         return 'Existing target verified; no changes.'
     }
     if (-not (Test-Path -LiteralPath (Join-Path $TargetRoot '.env') -PathType Leaf)) { throw 'Target .env missing; no change made.' }

@@ -32,12 +32,13 @@ function Invoke-DeployNative($Root, $Program, $Arguments) {
             if ($Scenario -eq 'checkout' -and $Arguments[-1] -eq $script:new) { throw 'checkout failed' } $script:head = $Arguments[-1] }
     }
     if ($Program -eq 'uv') {
-        Assert ($line -eq 'sync --frozen --extra retrieval --extra qa') 'Wrong extras'
+        Assert ($line -eq 'sync --frozen --link-mode copy --extra retrieval --extra qa') 'Wrong extras'
         if ($script:head -eq $script:new -and $Scenario -in 'sync','rollback') { throw 'sync failed never-print-this' }
         if ($script:head -like 'aaaa*' -and $Scenario -eq 'rollback') { throw 'rollback failed' }
     }
     if ($Program -like '*python.exe') {
         Assert ($line -like '*import torch, langchain_huggingface, langchain_google_genai*') 'Missing import check'
+        if ($Scenario -eq 'existingincomplete') { throw 'import failed never-print-this' }
         if ($script:head -eq $script:new -and $Scenario -eq 'imports') { throw 'imports failed' }
     }
 }
@@ -65,11 +66,17 @@ $failed = $false
 $display = ''
 try {
     $op = 'Deploy'
-    if ($Scenario -in 'prepare','existing') { $op = 'Prepare' }
+    if ($Scenario -in 'prepare','existing','existingincomplete') { $op = 'Prepare' }
     if ($Scenario -eq 'status') { $op = 'Status' }
-    Invoke-SiteDeploy -Operation $op -SourceRoot $source -TargetRoot $TargetRoot -Revision $(if ($Scenario -eq 'existing') { $script:head } else { $script:new }) -WhatIf:($Scenario -eq 'whatif') | ForEach-Object { $display += $_ }
+    Invoke-SiteDeploy -Operation $op -SourceRoot $source -TargetRoot $TargetRoot -Revision $(if ($Scenario -in 'existing','existingincomplete') { $script:head } else { $script:new }) -WhatIf:($Scenario -eq 'whatif') | ForEach-Object { $display += $_ }
 } catch { $failed = $true; $display += $_.Exception.Message }
-if ($Scenario -in 'missing','dirty','env','schema') {
+if ($Scenario -in 'existing','existingincomplete') {
+    Assert ($failed -eq ($Scenario -eq 'existingincomplete')) 'Existing environment validation incorrect'
+    Assert (@($script:calls | Where-Object { $_ -like '*python.exe*' }).Count -eq 1) 'Existing environment imports not checked'
+    Assert (-not ($script:calls -match 'checkout|restart|^uv|clone|enabled:|^stop$')) 'Existing Prepare mutated state'
+    Assert ($script:head -like 'aaaa*') 'Existing HEAD changed'
+    if ($failed) { Assert ($display -like '*incomplete*no overwrite*') 'Incomplete environment not explained' }
+} elseif ($Scenario -in 'missing','dirty','env','schema') {
     Assert $failed 'Preflight accepted invalid state'
     Assert (-not ($script:calls -match 'checkout|restart|^uv')) 'Preflight changed running site'
 } elseif ($Scenario -in 'sync','imports','health','rollback','checkout','start') {

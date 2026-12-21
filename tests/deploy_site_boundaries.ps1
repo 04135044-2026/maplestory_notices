@@ -3,13 +3,19 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../scripts/deploy-site.ps1') -Library
 function Assert($Condition, $Message) { if (-not $Condition) { throw $Message } }
 New-Item -ItemType Directory -Path $Root | Out-Null
-if ($Scenario -in 'lifecycle','portbusy') {
+if ($Scenario -in 'lifecycle','portbusy','portrelease') {
     $script:task = [pscustomobject]@{ Enabled=$true; State=4; Stopped=0; Started=0 }
     $script:task | Add-Member ScriptMethod Stop { param($flags) $this.Stopped++; $this.State=3 }
     $script:task | Add-Member ScriptMethod Run { param($args) $this.Started++; $this.State=4 }
     function Get-DeployTask { return $script:task }
+    $script:elapsed = 0
+    $script:queries = 0
+    function Get-Date { return ([datetime]'2026-01-01').AddMilliseconds($script:elapsed) }
+    function Start-Sleep { param($Milliseconds) $script:elapsed += $Milliseconds }
     function Get-NetTCPConnection { param($LocalPort,$State,$ErrorAction)
         Assert ($LocalPort -eq 3221 -and $State -eq 'Listen') 'Incorrect port query'
+        $script:queries++
+        if ($Scenario -eq 'portrelease' -and $script:elapsed -lt 1600) { return @{OwningProcess=123} }
         if ($Scenario -eq 'portbusy') { return @{OwningProcess=123} }
     }
     Set-DeployTaskEnabled $false
@@ -17,6 +23,8 @@ if ($Scenario -in 'lifecycle','portbusy') {
     $failed = $false
     try { Stop-DeploySite $Root } catch { $failed = $true }
     Assert ($failed -eq ($Scenario -eq 'portbusy')) 'Port check failed'
+    if ($Scenario -eq 'portrelease') { Assert ($script:elapsed -ge 1600 -and $script:elapsed -le 15000) 'Did not wait for release' }
+    if ($Scenario -eq 'portbusy') { Assert ($script:elapsed -eq 15000 -and $script:queries -gt 1) 'Incorrect port timeout' }
     Assert ($script:task.Stopped -eq 1) 'Target task not stopped'
     Set-DeployTaskEnabled $true
     Assert $script:task.Enabled 'Enable failed'
