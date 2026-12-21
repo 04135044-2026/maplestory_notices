@@ -320,6 +320,7 @@ def test_two_workers_cannot_run_simultaneously_and_running_page_refreshes(web):
 def test_activity_question_form_and_unmigrated_page(web):
     page = web.client.get("/activities/" + web.context["activity_id"])
     soup = BeautifulSoup(page.text, "html.parser")
+    assert not soup.select(".qa-purpose, [data-qa-example]")
     assert (
         "問這個活動" in page.text
         and soup.select_one('form[action="/qa"] input[name=activity_id]')["value"]
@@ -327,7 +328,37 @@ def test_activity_question_form_and_unmigrated_page(web):
     )
     command.downgrade(web.config, "0018_model_calls")
     assert "請先升級至 0020_qa_scope_and_progress" in web.client.get("/qa").text
+    assert not BeautifulSoup(web.client.get("/qa").text, "html.parser").select(
+        ".qa-purpose, [data-qa-example]"
+    )
     assert post(web).status_code == 503
+
+
+def test_examples_remain_available_without_key_or_daily_allowance(web, monkeypatch):
+    for missing_key in (False, True):
+        monkeypatch.setattr(
+            qa_routes,
+            "site_key_source",
+            lambda missing_key=missing_key: None if missing_key else web.source,
+        )
+        web.settings.qa_daily_limit = 0 if not missing_key else 50
+        page = web.client.get("/qa")
+        soup = BeautifulSoup(page.text, "html.parser")
+        examples = soup.select('[data-qa-example][type="button"]')
+        assert [button.text for button in examples] == [
+            "椅子要從哪些活動取得？",
+            "達到超級挑戰者的條件？",
+        ]
+        assert all(not button.has_attr("disabled") for button in examples)
+        assert soup.select_one("#qa-question")["placeholder"] == examples[0].text
+        assert not soup.select_one("#qa-question").has_attr("disabled")
+        assert soup.select_one(".qa-form button").has_attr("disabled")
+        from test_partial_pages import export
+
+        export("qa-no-key" if missing_key else "qa-exhausted", [("/qa", page.text)])
+    assert used_today(web.conn, NOW) == 0
+    assert web.conn.scalar(sa.select(sa.func.count()).select_from(m.qa_questions)) == 0
+    assert not web.model.calls
 
 
 def test_background_loop_completes_pending_question(web, monkeypatch):

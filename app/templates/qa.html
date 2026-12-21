@@ -1,12 +1,15 @@
 {% extends "base.html" %}
 {% from "list_cards.html" import group_heading, card_grid %}
 {% block title %}問答 · 新楓之谷公告懶人包{% endblock %}
-{% block extra_head %}{% include "partial_assets.html" %}{% endblock %}
+{% block extra_head %}{% include "partial_assets.html" %}<style>.qa-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .qa-examples button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; background: white; border-color: #165d40; color: #165d40; } .qa-examples button:hover { background: #e8f2ec; } .qa-examples button:focus-visible { outline: 3px solid #165d40; outline-offset: 2px; }</style>{% endblock %}
 {% block content %}<section class="qa-page"><h1>問答</h1>
 {% if not qa_available %}<p role="status">問答尚未啟用，請先升級至 0020_qa_scope_and_progress。</p>{% else %}
+{% set examples = ['椅子要從哪些活動取得？', '達到超級挑戰者的條件？'] %}
+<div class="qa-purpose"><p>查一件事，答案附官方原文可核對。<br>要比較多個活動或安排順序，請用 AI 助理（MCP，設定見 README）。</p>
+<p class="qa-examples">試試：{% for example in examples %}<button type="button" data-qa-example>{{ example }}</button>{% endfor %}</p></div>
 {% if qa_missing %}<p role="status">{% if qa_index_status.error %}搜尋索引更新失敗：{{ qa_index_status.error }}。可執行 <code>uv run python -m app.qa_index --apply</code>。{% else %}搜尋索引更新中，還有 {{ qa_missing }} 個原文區塊。{% endif %}仍可提問。</p>{% endif %}
 {% if not qa_key_ready %}<p role="status">尚未設定 Gemini 金鑰</p>{% endif %}
-<form method="post" action="/qa" class="qa-form" data-loading="chat-search"><label for="qa-question">問題</label><textarea id="qa-question" name="question" maxlength="300" rows="3" required placeholder="椅子要去哪裡拿？"></textarea><label><input type="checkbox" name="include_all" value="1"> 也找已結束與尚未開始的活動</label><button{% if not qa_key_ready or qa_used >= qa_limit %} disabled{% endif %}>發問</button></form>
+<form method="post" action="/qa" class="qa-form" data-loading="chat-search"><label for="qa-question">問題</label><textarea id="qa-question" name="question" maxlength="300" rows="3" required placeholder="{{ examples[0] }}"></textarea><label><input type="checkbox" name="include_all" value="1"> 也找已結束與尚未開始的活動</label><button{% if not qa_key_ready or qa_used >= qa_limit %} disabled{% endif %}>發問</button></form>
 <p>今日 {{ qa_used }}／{{ qa_limit }} 題 · 一般題約 1.5 萬 token，問類別（例如外觀、椅子）時可能多 3～4 倍 · 使用網站金鑰</p><p>每題獨立。失敗與重試均計入每日題數，刪除問題不會退回已用題數。</p>
 {% if qa_history is defined and qa_history %}
 <section class="qa-history" id="qa-history" aria-labelledby="qa-history-heading"><h2 id="qa-history-heading">提問紀錄（{{ qa_history.total }}）</h2>
@@ -32,4 +35,5 @@
 </section>{% else %}<p class="qa-history-empty">{{ qa_history.empty_message }}</p>{% endfor %}
 <nav class="qa-history-pages" aria-label="提問紀錄換頁">{% if qa_history.previous_url %}<a data-partial="#qa-history" data-loading="chat" rel="prev" href="{{ qa_history.previous_url }}">‹ 上一頁</a>{% endif %}<span>第 {{ qa_history.page }}／共 {{ qa_history.pages }} 頁</span>{% if qa_history.next_url %}<a data-partial="#qa-history" data-loading="chat" rel="next" href="{{ qa_history.next_url }}">下一頁 ›</a>{% endif %}</nav>
 </section>{% endif %}
+{% include "qa_examples_script.html" %}
 {% endif %}</section>{% endblock %}

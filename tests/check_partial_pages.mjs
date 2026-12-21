@@ -19,6 +19,7 @@ const requests = [], checks = [];
 let mode = 'fast', slowNumber = 0, releaseResponse;
 let watchState = false, postCount = 0;
 let submitSnapshot;
+let postedFields;
 const server = createServer(async (req,res) => {
   try {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -35,6 +36,9 @@ const server = createServer(async (req,res) => {
     const background = req.headers['sec-fetch-dest'] === 'empty';
     if (req.method === 'POST') {
       postCount++;
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      postedFields = Object.fromEntries(new URLSearchParams(body));
       if (mode === 'status') { res.writeHead(503); res.end('Failed'); return; }
       if (mode === 'hold-status') {
         await new Promise(r => {releaseResponse = r;});
@@ -132,6 +136,48 @@ try {
   };
   await cmd('Page.enable');
   await cmd('Fetch.enable',{patterns:[{urlPattern:'http://*'},{urlPattern:'https://*'}]});
+  await cmd('Emulation.setDeviceMetricsOverride',{width:1280,height:700,deviceScaleFactor:1,mobile:false});
+
+  const exampleCheck = async (keyboard = false) => {
+    await evaluate(`document.querySelector('#qa-question').value = 'old draft'; document.querySelector('[name=include_all]').checked = true`);
+    const before = await evaluate(`({history:document.querySelector('#qa-history').outerHTML, count:document.querySelector('.qa-form + p').textContent})`);
+    const requestCount = requests.length, posts = postCount;
+    const selector = keyboard ? '[data-qa-example]:last-child' : '[data-qa-example]';
+    if (keyboard) {
+      await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+      await cmd('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r'});
+      await cmd('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    } else {
+      const point = await evaluate(`(() => {const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+      await cmd('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});
+      await cmd('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
+    }
+    await waitFor(`document.activeElement === document.querySelector('#qa-question')`);
+    assert.equal(await evaluate(`document.querySelector('#qa-question').value === document.querySelector(${JSON.stringify(selector)}).textContent && document.querySelector('[name=include_all]').checked`),true);
+    await new Promise(r => setTimeout(r,200));
+    assert.deepEqual(await evaluate(`({history:document.querySelector('#qa-history').outerHTML, count:document.querySelector('.qa-form + p').textContent})`),before);
+    assert.equal(requests.length,requestCount); assert.equal(postCount,posts);
+  };
+  await navigate('/qa');
+  for (const width of [1280,390]) {
+    await cmd('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    await exampleCheck(); await exampleCheck(true);
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'),true);
+    const shot = await cmd('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
+    await writeFile(resolve(out,`qa-examples-${width}.png`),Buffer.from(shot.data,'base64'));
+  }
+  await evaluate(`document.querySelector('.qa-history-filters [name=q]').value='椅子'; document.querySelector('.qa-history-filters').requestSubmit()`);
+  await waitFor(`location.search.includes('q=') && !document.querySelector('#qa-history').hasAttribute('aria-busy')`);
+  await exampleCheck(true);
+  for (const group of ['qa-no-key','qa-exhausted']) {
+    const fixture = JSON.parse(await readFile(resolve(out,group+'-manifest.json'),'utf8'))[0];
+    const original = pages.get(canonical('/qa'));
+    pages.set(canonical('/qa'),await readFile(resolve(out,fixture.file),'utf8'));
+    await navigate('/qa'); await exampleCheck();
+    assert.equal(await evaluate(`document.querySelector('.qa-form button').disabled`),true);
+    pages.set(canonical('/qa'),original);
+  }
+  checks.push('examples mouse / keyboard / no requests / draft replacement / checkbox / disabled submit / partial history / 1280 and 390 screenshots');
   await cmd('Emulation.setDeviceMetricsOverride',{width:1280,height:700,deviceScaleFactor:1,mobile:false});
 
   for (const [url, selector, form, query, kind, text] of [
@@ -302,7 +348,7 @@ try {
     ['/discover', 'form[action="/discover/check"]', 'notice', '正在檢查官方公告'],
   ]) {
     await navigate(url); mode = 'hold'; posts = postCount;
-    if (kind === 'chat-search') await evaluate(`document.querySelector('.qa-form textarea').value = '測試問題'`);
+    if (kind === 'chat-search') await evaluate(`document.querySelector('.qa-form textarea').value = '測試問題'; document.querySelector('.qa-form [name=include_all]').checked = true`);
     // Chrome can defer Runtime.evaluate until a native navigation commits.
     // Capture the outgoing document from its timer, without blocking that load.
     submitSnapshot = undefined;
@@ -324,6 +370,7 @@ try {
     await waitFor(`!!document.querySelector('#posted') && document.readyState === 'complete'`);
     assert.equal(await evaluate('window.pageToken'), undefined);
     assert.equal(postCount-posts, 1);
+    if (kind === 'chat-search') assert.deepEqual(postedFields,{question:'測試問題',include_all:'1'});
     checks.push(kind+' native POST / submit overlay / one write');
   }
   assert.deepEqual(external,[]);

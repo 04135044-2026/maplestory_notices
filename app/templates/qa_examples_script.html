@@ -1,0 +1,12 @@
+<script>
+(() => {
+  const question = document.getElementById('qa-question');
+  if (!question) return;
+  document.querySelectorAll('[data-qa-example]').forEach(button => {
+    button.addEventListener('click', () => {
+      question.value = button.textContent;
+      question.focus();
+    });
+  });
+})();
+</script>

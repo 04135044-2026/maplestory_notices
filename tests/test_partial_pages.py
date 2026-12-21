@@ -63,6 +63,12 @@ def test_qa_partial_history_keeps_question_and_normal_post(web):
     form = soup.select_one("form.qa-form")
     assert form["action"] == "/qa" and form["method"] == "post"
     assert form["data-loading"] == "chat-search" and not form.get("data-partial")
+    assert {field["name"] for field in form.select("[name]")} == {
+        "question",
+        "include_all",
+    }
+    assert soup.select_one(".qa-purpose")
+    assert len(soup.select('[data-qa-example][type="button"]')) == 2
     activity = web.client.get("/activities/" + web.context["activity_id"])
     assert BeautifulSoup(activity.text, "html.parser").select_one(
         'form.qa-form[data-loading="chat-search"]'
