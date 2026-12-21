@@ -160,6 +160,8 @@ def contrast(foreground, background):
 
 def test_actual_css_status_badges_meet_wcag_aa_contrast():
     css = BeautifulSoup(status_page("進行中"), "html.parser").style.get_text()
+    variables = dict(re.findall(r"(--[\w-]+):\s*(#[0-9a-f]{6})", css))
+    css = re.sub(r"var\((--[\w-]+)\)", lambda m: variables.get(m[1], m[0]), css)
     foreground = re.search(r"\.state-badge\s*\{[^}]*\bcolor:\s*(#[0-9a-f]{6})", css)[1]
     for tone in ("active", "expiring", "upcoming", "unknown", "ended"):
         background = re.search(

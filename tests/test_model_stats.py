@@ -140,7 +140,7 @@ def test_attempt_success_final_method_unknown_tokens_and_escaped_failures(web):
     soup = BeautifulSoup(page.text, "html.parser")
     assert soup.select_one(f'a[href="/activities/{method.activity_id}#{method.id}"]')
     assert "未提供" in page.text and "1／3" in page.text
-    assert "模型統計" in soup.select_one('nav[aria-label="主要分頁"]').get_text()
+    assert "模型統計" in soup.select_one("details.admin-menu").get_text()
     assert conn.scalar(sa.select(sa.func.count()).select_from(m.model_calls)) == 3
 
 

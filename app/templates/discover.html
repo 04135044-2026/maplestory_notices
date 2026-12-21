@@ -6,7 +6,7 @@
 {% block extra_head %}
 {% include "partial_assets.html" %}
 {% if progress.active %}<meta http-equiv="refresh" content="2" id="discovery-refresh">{% endif %}
-<style>.discovery-status-line { display:flex;align-items:center;gap:.5rem; } .discovery-status-line[hidden] { display:none; } .discovery-progress progress { width:100%;accent-color:#165d40; } .discovery-progress { padding:1rem;border:1px solid #d3dfd6;border-radius:.5rem;background:white;margin:1rem 0; }</style>
+<style>.discovery-status-line { display:flex;align-items:center;gap:.5rem; } .discovery-status-line[hidden] { display:none; } .discovery-progress progress { width:100%;accent-color:var(--brand); } .discovery-progress { padding:1rem;border:1px solid var(--line);border-radius:.5rem;background:var(--surface);margin:1rem 0; }</style>
 {% endblock %}
 {% block content %}
 <h1>公告</h1>

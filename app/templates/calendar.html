@@ -7,22 +7,22 @@
   .calendar-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr); gap: 1rem; align-items: start; }
   .calendar-scroll { min-width: 0; overflow-x: auto; }
   .calendar-left { min-width: 0; }
-  .calendar-grid { min-width: 42rem; border: 1px solid #81998b; background: white; }
+  .calendar-grid { min-width: 42rem; border: 1px solid var(--line); background: var(--surface); }
   .calendar-week, .calendar-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .calendar-week { border-top: 1px solid #81998b; gap: .2rem 0; padding-bottom: .4rem; }
+  .calendar-week { border-top: 1px solid var(--line); gap: .2rem 0; padding-bottom: .4rem; }
   .calendar-weekdays > span { text-align: center; padding: .4rem; }
-  .calendar-cell { min-width: 0; min-height: 8rem; border-right: 1px solid #d3dfd6; padding: .3rem; }
-  .calendar-cell.is-today { outline: 2px solid #165d40; outline-offset: -2px; }
-  .calendar-cell.is-selected { background: #edf4ef; }
+  .calendar-cell { min-width: 0; min-height: 8rem; border-right: 1px solid var(--line); padding: .3rem; }
+  .calendar-cell.is-today { outline: 2px solid var(--brand); outline-offset: -2px; }
+  .calendar-cell.is-selected { background: var(--soft); }
   .calendar-date { display: block; padding: .2rem; }
-  .calendar-count, .calendar-sunday { display: block; margin-top: .2rem; padding: .15rem .3rem; border-radius: .3rem; background: #e8efea; font-size: .8rem; }
-  .calendar-sunday { background: #fef3c7; }
+  .calendar-count, .calendar-sunday { display: block; margin-top: .2rem; padding: .15rem .3rem; border-radius: .3rem; background: var(--soft); font-size: .8rem; }
+  .calendar-sunday { background: var(--warning); }
   .calendar-reset { position: relative; }
   .calendar-reset-short { display: none; }
-  .calendar-reset-tip { display: none; position: absolute; z-index: 5; top: 100%; left: 0; width: max-content; max-width: 18rem; padding: .5rem; background: #0e3f2b; color: white; white-space: pre-line; overflow-wrap: anywhere; border-radius: .3rem; }
+  .calendar-reset-tip { display: none; position: absolute; z-index: 5; top: 100%; left: 0; width: max-content; max-width: 18rem; padding: .5rem; background: var(--ink); color: var(--surface); white-space: pre-line; overflow-wrap: anywhere; border-radius: .3rem; }
   .calendar-reset:hover .calendar-reset-tip, .calendar-reset:focus-visible .calendar-reset-tip { display: block; }
   .calendar-cell:nth-child(n+5) .calendar-reset-tip { left: auto; right: 0; }
-  .calendar-bar { grid-column: var(--bar-column) / span var(--bar-length); padding: .15rem .4rem; margin: 0 .2rem; background: #dbeafe; border: 1px solid #81998b; border-radius: .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; }
+  .calendar-bar { grid-column: var(--bar-column) / span var(--bar-length); padding: .15rem .4rem; margin: 0 .2rem; background: var(--soft); border: 1px solid var(--line); border-radius: .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; }
   .calendar-more { grid-column: 1 / -1; padding-inline: .5rem; }
   .calendar-details { min-width: 0; }
   .calendar-details section { margin-bottom: 1rem; }
@@ -30,8 +30,8 @@
   .calendar-original { white-space: pre-wrap; overflow-wrap: anywhere; }
   .calendar-filters .calendar-watch { display: flex; align-items: center; gap: .4rem; }
   .calendar-month-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-block: 1rem; }
-  .calendar-grid a:focus-visible { outline: 3px solid #165d40; outline-offset: -2px; }
-  .calendar-export { margin-block: 1rem; padding: .8rem; background: white; border: 1px solid #81998b; border-radius: .3rem; }
+  .calendar-grid a:focus-visible { outline: 3px solid var(--brand); outline-offset: -2px; }
+  .calendar-export { margin-block: 1rem; padding: .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: .3rem; }
   .calendar-export label { display: inline-flex; gap: .35rem; align-items: center; margin: .3rem .8rem .3rem 0; }
   .calendar-export ul { padding-left: 1.3rem; }
   .calendar-export li { overflow-wrap: anywhere; margin-block: .4rem; }
@@ -39,10 +39,10 @@
   .calendar-export .export-range { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-block: .8rem; }
   .calendar-export .export-range label { display: grid; margin: 0; }
   .export-shortcuts { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .7rem; }
-  .export-shortcuts a { border: 1px solid #81998b; border-radius: .4rem; padding: .3rem .6rem; text-decoration: none; }
-  .export-shortcuts a[aria-current=true] { background: #d6eadf; font-weight: 700; outline: 2px solid #165d40; }
+  .export-shortcuts a { border: 1px solid var(--line); border-radius: .4rem; padding: .3rem .6rem; text-decoration: none; }
+  .export-shortcuts a[aria-current=true] { background: var(--soft); font-weight: 700; outline: 2px solid var(--brand); }
   .calendar-export .export-rows { list-style: none; padding: 0; margin: .5rem 0; max-height: 32rem; overflow: auto; }
-  .calendar-export .export-rows > li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 13rem); gap: .3rem .8rem; align-items: center; padding: .4rem .3rem; margin: 0; border-bottom: 1px solid #d3dfd6; }
+  .calendar-export .export-rows > li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 13rem); gap: .3rem .8rem; align-items: center; padding: .4rem .3rem; margin: 0; border-bottom: 1px solid var(--line); }
   .calendar-export .export-rows label { margin: 0; }
   .export-rows input { flex-shrink: 0; }
   .export-reminders { display: grid; gap: .3rem; min-width: 0; }
@@ -59,7 +59,7 @@
     .calendar-weekdays > span { padding: .4rem 0; }
     .calendar-reset-long { display: none; }
     .calendar-reset-short { display: inline-flex; align-items: center; gap: .2rem; }
-    .calendar-reset { background: #d6eadf; color: #0e3f2b; }
+    .calendar-reset { background: var(--soft); color: var(--ink); }
     .calendar-reset-short svg { width: 1em; height: 1em; }
     .calendar-cell:nth-child(n+3):nth-child(-n+5) .calendar-reset-tip { left: 50%; right: auto; transform: translateX(-50%); }
   }

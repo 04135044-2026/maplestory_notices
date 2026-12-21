@@ -39,7 +39,7 @@ def test_health_without_database_and_html_inherits_base(settings):
         home = client.get("/")
         assert home.status_code == 200
         assert '<html lang="zh-Hant">' in home.text
-        assert "<header>新楓之谷公告懶人包</header>" in home.text
+        assert 'class="site-header"' in home.text
         assert "<h1>活動與獎勵</h1>" in home.text
 
 

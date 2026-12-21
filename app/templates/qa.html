@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "list_cards.html" import group_heading, card_grid %}
 {% block title %}問答 · 新楓之谷公告懶人包{% endblock %}
-{% block extra_head %}{% include "partial_assets.html" %}<style>.qa-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .qa-examples button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; background: white; border-color: #165d40; color: #165d40; } .qa-examples button:hover { background: #e8f2ec; } .qa-examples button:focus-visible { outline: 3px solid #165d40; outline-offset: 2px; }</style>{% endblock %}
+{% block extra_head %}{% include "partial_assets.html" %}<style>.qa-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .qa-examples button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; background: var(--surface); border-color: var(--brand); color: var(--brand); } .qa-examples button:hover { background: var(--soft); } .qa-examples button:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }</style>{% endblock %}
 {% block content %}<section class="qa-page"><h1>問答</h1>
 {% if not qa_available %}<p role="status">問答尚未啟用，請先升級至 0020_qa_scope_and_progress。</p>{% else %}
 {% set examples = ['椅子要從哪些活動取得？', '達到超級挑戰者的條件？'] %}
