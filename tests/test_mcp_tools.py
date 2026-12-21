@@ -7,6 +7,7 @@ from datetime import datetime
 import pytest
 import sqlalchemy as sa
 from mcp import Client
+from test_summary_apply import summary_db as summary_db
 
 from app import mcp_data as data
 from app.mcp_server import create_server, readonly_engine
@@ -31,6 +32,8 @@ def test_protocol_and_recovery(monkeypatch, caplog):
                 "search_activities",
                 "get_activity",
                 "list_deadlines",
+                "get_maintenance_status",
+                "get_summary_draft",
             }
             assert all(
                 t.annotations.read_only_hint and t.annotations.open_world_hint is False
@@ -98,6 +101,8 @@ def test_database_readonly_and_outputs(_summary_template, test_database):
             assert search["activities"]
             data.search_activities(ro, "每週", now=FIXED_NOW)
             data.list_deadlines(ro, now=FIXED_NOW)
+            data.get_maintenance_status(ro, now=FIXED_NOW)
+            data.get_summary_draft(ro, now=FIXED_NOW)
             attempts = []
 
             def recovering():
@@ -116,6 +121,8 @@ def test_database_readonly_and_outputs(_summary_template, test_database):
                         ("search_activities", {}),
                         ("get_activity", {"activity_id": activity}),
                         ("list_deadlines", {}),
+                        ("get_maintenance_status", {}),
+                        ("get_summary_draft", {}),
                     ]:
                         assert not (await client.call_tool(name, args)).is_error
 
@@ -227,6 +234,7 @@ def test_search_limits_and_empty_query(monkeypatch):
         "activity_note",
         lambda c, aid, **k: {
             "title": aid,
+            "methods": [],
             "periods": [],
             "official_url": "https://example.test/",
         },
@@ -241,3 +249,286 @@ def test_search_limits_and_empty_query(monkeypatch):
     assert query["omitted_activities"] == 5
     assert query["activities"][0]["omitted_rewards"] == 5
     assert query["ended_count"] == 1
+
+
+def test_f1_original_eligibility():
+    source = {"source_id": "s", "text": "活動資格：\n(1) Lv260\n(2) 限定角色"}
+    note = {
+        "id": "a",
+        "methods": [
+            {"id": "m", "facts": [], "rule_sources": [source], "own_source_ids": ["s"]}
+        ],
+    }
+    result = data.compact_note(note)
+    assert "(2) 限定角色" in result["methods"][0]["eligibility"]["text"]
+    assert "Lv260" in result["eligibility"]["text"]
+    note["methods"][0]["title"] = "M"
+    note["methods"][0]["state"] = "進行中"
+    note["methods"][0]["periods"] = []
+    note["methods"][0]["facts"] = [{"text": "x" * 13000, "label": "步驟"}]
+    long = data.compact_note(note)
+    assert long["methods"][0]["eligibility"] == result["methods"][0]["eligibility"]
+    assert long["eligibility"] == result["eligibility"]
+
+
+def test_f2_shared_mentions(monkeypatch):
+    monkeypatch.setattr(
+        data,
+        "search_catalog",
+        lambda *a, **k: (
+            []
+            if a[1:]
+            else [
+                {
+                    "activity_id": "a",
+                    "source_title": "Notice",
+                    "reward": None,
+                    "method_id": None,
+                    "method_title": None,
+                    "overview_methods": [{"method_id": "m", "state": "進行中"}],
+                    "state": "進行中",
+                }
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        data,
+        "evidence",
+        lambda *a, **k: [
+            {
+                "activity_id": "a",
+                "method_id": "m",
+                "blocks": [{"source_id": "shared", "text": "共同事項"}],
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        data,
+        "activity_note",
+        lambda *a, **k: {
+            "title": "A",
+            "periods": [],
+            "official_url": "u",
+            "methods": [{"id": "m", "own_source_ids": ["own"]}],
+        },
+    )
+    assert not data.search_activities(None, "共同", now=FIXED_NOW)["activities"]
+
+
+def test_f3_ended_activity_count(monkeypatch):
+    rows = [{"activity_id": "a", "state": "已結束", "reward": {}, "method_id": "m"}] * 3
+    monkeypatch.setattr(data, "search_catalog", lambda *a, **k: rows)
+    monkeypatch.setattr(data, "evidence", lambda *a, **k: [])
+    result = data.search_activities(None, "keyword", now=FIXED_NOW)
+    assert result["ended_count"] == 1
+    assert "include_ended=true" in result["message"]
+
+
+def test_f4_output_fields():
+    async def run():
+        async with Client(create_server()) as client:
+            for tool in (await client.list_tools()).tools:
+                assert tool.output_schema.get("properties")
+
+    asyncio.run(run())
+
+
+def test_f5_deadline_details(monkeypatch):
+    monkeypatch.setattr(
+        data,
+        "database_timelines",
+        lambda c: {
+            ("a", None): {"participation": {"permanent": True}},
+            ("a", "m"): {
+                "claim": {"end": {"date": "2026-12-22", "exact": 1797912000000}}
+            },
+        },
+    )
+    row = {
+        "activity_id": "a",
+        "activity_title": "A",
+        "method_id": None,
+        "method_title": None,
+        "state": "已結束",
+        "official_url": "url",
+    }
+    row["overview_methods"] = [{**row, "method_id": "m", "method_title": "M"}]
+    monkeypatch.setattr(data, "search_catalog", lambda *a, **k: [row])
+    result = data.list_deadlines(None, now=datetime(2026, 12, 21, tzinfo=TAIPEI))
+    assert result["deadlines"][0]["activity_title"] == "A"
+    assert isinstance(result["deadlines"][0]["exact"], str)
+
+
+def test_f6_instructions():
+    async def run():
+        async with Client(create_server()) as client:
+            tools = {t.name: t for t in (await client.list_tools()).tools}
+            assert "短關鍵字" in tools["search_activities"].description
+            assert "search_activities" in tools["get_activity"].description
+            assert "method_id" in tools["get_activity"].description
+
+    asyncio.run(run())
+
+
+def test_f7_announcement():
+    assert data.compact_note(
+        {"id": "a", "methods": [], "announcement_period": {"end": "date"}}
+    )["announcement_period"] == {"end": "date"}
+
+
+def test_draft_review_readonly(summary_db, monkeypatch):
+    from app import models as m
+    from app import summary_jobs as jobs
+    from app.summary_content import prepare_input
+
+    conn, nid, _, schema = summary_db
+    context = jobs.inventory(conn, [nid])[0]
+    prepared = prepare_input(context)
+    blocks = context["blocks"]
+    record = {
+        "terminal": True,
+        "status": "generated",
+        "split_hash": context["split_hash"],
+        "input_hash": prepared["input_hash"],
+        "input": prepared["input"],
+        "facts": [{"kind": "overview", "text": "事實", "block_ids": [blocks[0]["id"]]}],
+        "missing_information": "待確認",
+    }
+    conn.execute(
+        m.summary_jobs.insert().values(
+            id="review-job",
+            notice_id=nid,
+            status="done",
+            contexts=[context],
+            created_at=FIXED_NOW,
+            updated_at=FIXED_NOW,
+        )
+    )
+    conn.execute(
+        m.summary_drafts.insert().values(
+            id="review-draft",
+            job_id="review-job",
+            method_id=context["method_id"],
+            context=context,
+            record=record,
+            checks=[{"label": "需核對"}],
+            status="ready",
+            created_at=FIXED_NOW,
+        )
+    )
+
+    def no_lock(*args, **kwargs):
+        raise AssertionError("read tools must not lock")
+
+    monkeypatch.setattr(jobs, "write_lock", no_lock)
+
+    def counts():
+        return {
+            t: conn.scalar(sa.text(f'SELECT count(*) FROM "{schema}"."{t}"'))
+            for t in sa.inspect(conn).get_table_names(schema=schema)
+        }
+
+    before = counts()
+    listing = data.get_summary_draft(conn, now=FIXED_NOW)
+    assert listing["drafts"][0]["id"] == "review-draft"
+    draft = data.get_summary_draft(conn, "review-draft", now=FIXED_NOW)
+    assert not draft["draft"]["stale"]
+    assert draft["draft"]["checks"] == [{"label": "需核對"}]
+    assert draft["draft"]["unreferenced_originals"] == blocks[1:]
+    assert "網站" in draft["message"]
+    monkeypatch.setattr(jobs, "inventory", lambda *a, **k: [])
+    assert data.get_summary_draft(conn, "review-draft", now=FIXED_NOW)["draft"]["stale"]
+    with pytest.raises(ValueError, match="找不到摘要草稿"):
+        data.get_summary_draft(conn, "missing", now=FIXED_NOW)
+    assert counts() == before
+
+
+def test_maintenance_public_errors(summary_db, monkeypatch):
+    from datetime import timedelta
+
+    from app import models as m
+    from app import summary_jobs as jobs
+
+    conn, nid, _, _ = summary_db
+    secret = "private-traceback-webhook"
+    values = dict(
+        start_date=FIXED_NOW.date(),
+        end_date=FIXED_NOW.date(),
+        candidate_count=0,
+        selected_count=0,
+        saved_count=0,
+        changed_count=0,
+    )
+    success = FIXED_NOW - timedelta(hours=1)
+    conn.execute(
+        m.discovery_runs.insert().values(**values, checked_at=success, pages=1)
+    )
+    run_id = conn.scalar(
+        m.discovery_runs.insert()
+        .values(
+            **values,
+            checked_at=FIXED_NOW,
+            pages=1,
+            error_message=secret,
+            traceback=secret,
+            public_message="檢查失敗",
+        )
+        .returning(m.discovery_runs.c.id)
+    )
+    conn.execute(
+        m.notice_jobs.insert().values(
+            notice_id=nid,
+            run_id=run_id,
+            state="failed",
+            priority=0,
+            queued_at=FIXED_NOW,
+            updated_at=FIXED_NOW,
+            attempts=1,
+            saved=False,
+            error_message=secret,
+            traceback=secret,
+            public_message="請稍後重試",
+        )
+    )
+
+    def no_lock(*a, **k):
+        raise AssertionError("read tools must not lock")
+
+    monkeypatch.setattr(jobs, "write_lock", no_lock)
+    result = data.get_maintenance_status(conn, now=FIXED_NOW)
+    assert result["latest_success"] == success.astimezone(TAIPEI).isoformat()
+    assert result["latest_check"] == FIXED_NOW.astimezone(TAIPEI).isoformat()
+    assert result["jobs"][0]["state"] == "failed"
+    assert result["jobs"][0]["public_message"] == "請稍後重試"
+    assert secret not in str(result)
+
+
+def test_production_database_name(monkeypatch):
+    from types import SimpleNamespace
+
+    from pydantic import SecretStr
+
+    from app import mcp_server
+
+    monkeypatch.setattr(
+        mcp_server,
+        "MCPSettings",
+        lambda: SimpleNamespace(
+            maple_py_database_url=SecretStr(
+                "postgresql://u:private-password@localhost/maple_test"
+            )
+        ),
+    )
+
+    def forbidden(*a, **k):
+        raise AssertionError("must reject wrong database before creating engine")
+
+    monkeypatch.setattr(mcp_server, "readonly_engine", forbidden)
+
+    async def run():
+        async with Client(create_server()) as client:
+            result = await client.call_tool("get_maintenance_status", {})
+            assert result.is_error
+            assert "private-password" not in str(result)
+
+    asyncio.run(run())
