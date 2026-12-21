@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 
 from app import models as m
+from app.activity_titles import activity_title
 from app.calendar_export import export_activities
 from app.date_groups import date_groups
 from app.notes import activity_note
@@ -88,10 +89,12 @@ def build_month(records, month, *, now, watched=False, notice=""):
             for kind, day, _, missing in _boundaries(record["timeline"])
             if not missing
         }
-        scopes = [(None, record["activity_title"], record["timeline"], [])] + [
+        scopes = [
+            (None, activity_title(record["activity_title"]), record["timeline"], [])
+        ] + [
             (
                 method["method_id"],
-                method["title"],
+                activity_title(method["title"]),
                 method["timeline"],
                 method.get("own_sources", []),
             )
@@ -136,7 +139,7 @@ def build_month(records, month, *, now, watched=False, notice=""):
                 if len(providers[key]) > 1:
                     existing.update(
                         method_id=None,
-                        title=record["activity_title"],
+                        title=activity_title(record["activity_title"]),
                         url="/activities/" + aid,
                     )
                 if kind == "sunday":
@@ -157,7 +160,7 @@ def build_month(records, month, *, now, watched=False, notice=""):
                 "source_id": source.get("source_id", source.get("id")),
                 "source_text": source.get("text", ""),
                 "notice_id": nid,
-                "activity_title": record["activity_title"],
+                "activity_title": activity_title(record["activity_title"]),
                 "title": title,
                 "sources": list(sources or []),
                 "url": "/activities/" + aid + ("#" + mid if mid else ""),
@@ -168,21 +171,21 @@ def build_month(records, month, *, now, watched=False, notice=""):
                 providers[key] = {mid}
 
         for mid, title, timeline, sources in scopes:
-            label = record["activity_title"]
+            label = activity_title(record["activity_title"])
             if mid and title != label:
                 label += " › " + title
             for kind, day, source, _missing in _boundaries(timeline):
                 if mid and (kind, day) in activity_dates:
                     continue
                 add(kind, day, mid, label, source)
-            if mid and "星期天楓之谷" in record["activity_title"]:
+            if mid and "星期天楓之谷" in activity_title(record["activity_title"]):
                 grouped = date_groups(sources, timeline.get("participation", {}))
                 for group in grouped["groups"] if grouped else []:
                     add(
                         "sunday",
                         date.fromisoformat(group["date"]),
                         mid,
-                        record["activity_title"],
+                        activity_title(record["activity_title"]),
                         group,
                         group["sources"],
                     )
@@ -193,7 +196,7 @@ def build_month(records, month, *, now, watched=False, notice=""):
                     "activity_id": aid,
                     "method_id": mid,
                     "notice_id": nid,
-                    "activity_title": record["activity_title"],
+                    "activity_title": activity_title(record["activity_title"]),
                     "title": label,
                     "url": "/activities/" + aid + "#" + mid,
                 }

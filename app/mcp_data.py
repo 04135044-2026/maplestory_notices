@@ -3,6 +3,7 @@
 import json
 from datetime import datetime, timedelta
 
+from app.activity_titles import activity_title
 from app.note_display import rule_eligibility
 from app.notes import activity_note
 from app.overview import group_state
@@ -55,6 +56,7 @@ def compact_note(note, method_id=None):
         )
     }
     result["announcement_period_note"] = "整篇公告的期間，不等於活動期限"
+    result["title"] = activity_title(result["title"])
     result["announcement_period"] = public_times(result["announcement_period"])
     originals = {}
 
@@ -104,6 +106,7 @@ def compact_note(note, method_id=None):
             )
         }
         own = m.get("own_source_ids", [])
+        row["title"] = activity_title(row["title"])
         method_qualification = qualification(
             m.get("rule_sources") or m.get("originals", []), preferred_source_ids=own
         )
@@ -267,7 +270,7 @@ def search_activities(connection, query="", include_ended=False, *, now):
         note = activity_note(connection, aid, now=now)
         item = {
             "id": aid,
-            "title": note["title"],
+            "title": activity_title(note["title"]),
             "state": group_state(matches),
             "periods": note["periods"],
             "eligibility": (compact_note(note).get("eligibility") or {}).get("text"),
@@ -279,7 +282,7 @@ def search_activities(connection, query="", include_ended=False, *, now):
             item["matches"] = [
                 {
                     "method_id": r["method_id"],
-                    "method_title": r["method_title"],
+                    "method_title": activity_title(r["method_title"]),
                     "state": r["state"],
                     "reward": r["reward"],
                 }
@@ -288,7 +291,7 @@ def search_activities(connection, query="", include_ended=False, *, now):
             ] + [
                 {
                     "method_id": r["method_id"],
-                    "method_title": r["method_title"],
+                    "method_title": activity_title(r["method_title"]),
                     "state": r["state"],
                     "reward": r["reward"],
                 }
@@ -340,9 +343,9 @@ def list_deadlines(connection, days=14, *, now):
         aid = a["activity_id"]
         base = timelines.get((aid, None), {})
         if base.get("participation", {}).get("permanent"):
-            permanent.append({"id": aid, "title": a["activity_title"]})
+            permanent.append({"id": aid, "title": activity_title(a["activity_title"])})
         if a["state"] == "時間待確認":
-            unknown.append({"id": aid, "title": a["activity_title"]})
+            unknown.append({"id": aid, "title": activity_title(a["activity_title"])})
         official = urls.get(aid)
         for row in [a, *a.get("overview_methods", [])]:
             mid = row["method_id"]
@@ -373,9 +376,11 @@ def list_deadlines(connection, days=14, *, now):
                             {
                                 "activity_id": aid,
                                 "method_id": mid,
-                                "title": row["method_title"] or a["activity_title"],
-                                "activity_title": a["activity_title"],
-                                "method_title": row["method_title"],
+                                "title": activity_title(
+                                    row["method_title"] or a["activity_title"]
+                                ),
+                                "activity_title": activity_title(a["activity_title"]),
+                                "method_title": activity_title(row["method_title"]),
                                 "official_url": official or a.get("official_url"),
                                 "state": row["state"],
                                 "kind": label,

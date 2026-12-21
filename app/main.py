@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import models as m
+from app.activity_titles import activity_title
 from app.calendar import calendar_month
 from app.calendar_display import calendar_selection, present_calendar
 from app.calendar_export import EMPTY_SELECTION, clip_export_activity, export_calendar
@@ -66,6 +67,7 @@ from app.writes import (
 
 logger = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+templates.env.filters["activity_title"] = activity_title
 templates.env.filters["question_days"] = question_days
 templates.env.filters["notice_groups"] = notice_groups
 templates.env.filters["key_terms"] = highlight_key_terms

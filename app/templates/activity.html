@@ -6,16 +6,16 @@
 {% macro sources_block(sources, title, class_name) -%}
 <details class="{{ class_name }}"><summary>{{ title }}</summary>{% for source in sources %}<section data-source-id="{{ source.source_id }}">{{ original(source) }}</section>{% endfor %}</details>
 {%- endmacro %}
-{% block title %}{{ note.title }} · 活動筆記{% endblock %}
+{% block title %}{{ (note.title)|activity_title }} · 活動筆記{% endblock %}
 {% block extra_head %}{% include "partial_assets.html" %}{% endblock %}
 {% block content %}
 <nav class="activity-nav"><a href="/">← 返回</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a><a href="/activities/{{ note.id }}/infographic">一圖懶人包</a></nav>
 {% if not note.methods %}
-<h1>{{ note.title }}</h1>
+<h1>{{ (note.title)|activity_title }}</h1>
 <p role="status">這個活動已不在目前版本，內容可能已併入同公告的其他活動。</p>
 {% if not read_only %}<div class="note-toolbar"><a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
 {% else %}
-{{ state_badge(note) }}<h1>{{ note.title }}</h1>
+{{ state_badge(note) }}<h1>{{ (note.title)|activity_title }}</h1>
 {% if not read_only and qa_available %}<details class="qa-activity"><summary>問這個活動（含同一篇公告的其他活動）</summary><form method="post" action="/qa" class="qa-form" data-loading="chat-search"><input type="hidden" name="activity_id" value="{{ note.id }}"><label>問題<textarea name="question" maxlength="300" rows="2" required placeholder="這個活動有哪些獎勵？"></textarea></label><label><input type="checkbox" name="include_all" value="1"> 也找已結束與尚未開始的活動</label><button{% if not qa_key_ready %} disabled{% endif %}>發問</button></form><p>目前活動優先，包含同一篇公告的其他活動。</p>{% if not qa_key_ready %}<p>尚未設定 Gemini 金鑰</p>{% endif %}</details>{% endif %}
 {% if not read_only %}<div class="note-toolbar">{% if watch is defined %}{{ watch_controls(watch, request.url.path, read_only) }}{% endif %}<a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
 {% if note.needs_reanalysis %}<p role="status">這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據</p>{% endif %}
@@ -27,7 +27,7 @@
 {% for image in note.images %}{{ image_figure(image) }}{% endfor %}
 {% for method in note.methods %}
 {% set view = note.display.methods[method.id] %}
-<article class="note-method" id="{{ method.id }}"><h3>{{ method.title }}</h3>{% if view.show_state %}{{ state_badge(method) }}{% endif %}
+<article class="note-method" id="{{ method.id }}"><h3>{{ (method.title)|activity_title }}</h3>{% if view.show_state %}{{ state_badge(method) }}{% endif %}
 <dl>{% for group in view.groups %}<dt class="fact-label">{{ group.label }}</dt><dd>{% if group.periods %}<ul class="period-list">{% for period in group.periods %}<li>{{ period.text }}</li>{% endfor %}</ul>{% endif %}{% if group.table_reference %}<p>見下方官方表格</p>{% endif %}{% if group.facts %}<ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul>{% endif %}</dd>{% endfor %}</dl>
 {% if view.empty_message %}<p>{{ view.empty_message }}</p>{% endif %}
 {% if view.image_hint %}<p class="image-hint">ⓘ 部分內容可能在圖片中，請查看圖片或官方公告。</p>{% endif %}

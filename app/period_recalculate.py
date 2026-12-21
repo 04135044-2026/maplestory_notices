@@ -19,6 +19,31 @@ from app.rule_upgrade import notice_state
 from app.split_projection import current_rows
 
 
+def reconcile_periods(before, rows, aid):
+    """Preserve saved reward scopes and identity-only historical differences."""
+
+    def key(r):
+        return r["method_id"], r["reward_id"], r["kind"]
+
+    old, new = {key(r): dict(r) for r in before}, {key(r): r for r in rows}
+    for scope in list(new.keys() - old.keys()):
+        row = new[scope]
+        if (
+            scope[1] is not None
+            and not row["source_present"]
+            and row["data"] == {"source_id": None}
+        ):
+            del new[scope]
+    if old.keys() != new.keys():
+        raise ValueError(f"Period scopes changed: {aid}")
+    for scope, row in new.items():
+        if {k: v for k, v in row.items() if k != "id"} == {
+            k: v for k, v in old[scope].items() if k != "id"
+        }:
+            new[scope] = old[scope]
+    return old, new
+
+
 def plan_activity(connection, aid):
     activity = (
         connection.execute(sa.select(m.activities).where(m.activities.c.id == aid))
@@ -113,14 +138,14 @@ def plan_activity(connection, aid):
         ).mappings()
     )
 
-    def key(r):
-        return r["method_id"], r["reward_id"], r["kind"]
-
-    old, new = {key(r): dict(r) for r in before}, {key(r): r for r in rows}
-    if old.keys() != new.keys():
-        raise ValueError(f"Period scopes changed: {aid}")
+    old, new = reconcile_periods(before, rows, aid)
     titles = {x["id"]: x["title"] for x in item["methods"]}
     for scope, row in new.items():
+        if {k: v for k, v in row.items() if k != "id"} == {
+            k: v for k, v in old[scope].items() if k != "id"
+        }:
+            new[scope] = old[scope]
+            continue
         if row != old[scope]:
             result["changes"].append(
                 {
@@ -132,7 +157,7 @@ def plan_activity(connection, aid):
                     "after": row,
                 }
             )
-    return result, rows
+    return result, list(new.values())
 
 
 def apply_activity(connection, aid, *, read_only=False):

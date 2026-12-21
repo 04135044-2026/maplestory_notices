@@ -20,7 +20,7 @@
 {% elif question.status == 'failed' %}<p role="alert">回答失敗：{{ question.error_message or '暫時無法回答，請重試。' }}</p><form method="post" action="/qa/{{ question.id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form><p>重試會建立新的一題並計入每日題數。</p>
 {% elif question.status == 'done' %}
 <section class="qa-answer-notices" aria-label="回答提示">
-{% if question.refused %}<p>官方公告中找不到答案。可能相關的活動：</p><ol>{% for candidate in question.candidates %}<li><a href="/activities/{{ candidate.activity_id }}">{{ candidate.title }}</a></li>{% else %}<li>沒有找到相關活動。</li>{% endfor %}</ol>{% endif %}
+{% if question.refused %}<p>官方公告中找不到答案。可能相關的活動：</p><ol>{% for candidate in question.candidates %}<li><a href="/activities/{{ candidate.activity_id }}">{{ (candidate.title)|activity_title }}</a></li>{% else %}<li>沒有找到相關活動。</li>{% endfor %}</ol>{% endif %}
 {% if question.incomplete %}<p role="status">ⓘ 資料可能不完整：{{ question.reason or '請核對官方原文。' }}</p>{% endif %}
 {% if view.invalid_fact_count %}<p role="status">已略過 {{ view.invalid_fact_count }} 條無法驗證引用的事實。</p>{% endif %}
 {% if question.refused and not question.include_all %}<p>想找已結束或尚未開始的活動？</p><form method="post" action="/qa/{{ question.id }}/expand"><input type="hidden" name="action" value="expand"><button>勾選「也找其他活動」再問一次</button></form><p>建立新的一題，搜尋全部活動，計入每日題數。</p>{% endif %}

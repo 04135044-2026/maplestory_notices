@@ -9,7 +9,7 @@
 {% for card in section.cards %}
 <article class="qa-answer-card{% if card.state == '已結束' %} ended{% endif %}" data-activity-id="{{ card.activity_id or '' }}">
 <div class="qa-card-meta">{{ state_badge(card) }}</div>
-<h3 class="qa-card-title">{% if card.activity_id %}<a href="/activities/{{ card.activity_id }}">{{ card.activity_title }}</a>{% else %}{{ card.activity_title }}{% endif %}</h3>
+<h3 class="qa-card-title">{% if card.activity_id %}<a href="/activities/{{ card.activity_id }}">{{ (card.activity_title)|activity_title }}</a>{% else %}{{ (card.activity_title)|activity_title }}{% endif %}</h3>
 <p class="qa-card-period source">{{ card.participation_text }}</p>
 {% if table %}
 {% if reward_mode %}
@@ -29,7 +29,7 @@
 {% else %}
 <ul class="qa-facts">{% for fact in card.facts %}<li><p>{{ fact.text }}</p></li>{% endfor %}</ul>
 {% if card.sources %}<details class="qa-citation"><summary>展開官方原文（{{ card.sources|length }} 個區塊）</summary>
-{% for source in card.sources %}<div class="qa-card-source"><p>來源：<a href="/activities/{{ source.activity_id }}{% if source.method_id %}#{{ source.method_id }}{% endif %}">{{ source.activity_title }}{% if source.method_title %} › {{ source.method_title }}{% endif %} ↗</a></p><p class="qa-original">{{ source.text }}</p></div>{% endfor %}
+{% for source in card.sources %}<div class="qa-card-source"><p>來源：<a href="/activities/{{ source.activity_id }}{% if source.method_id %}#{{ source.method_id }}{% endif %}">{{ (source.activity_title)|activity_title }}{% if source.method_title %} › {{ (source.method_title)|activity_title }}{% endif %} ↗</a></p><p class="qa-original">{{ source.text }}</p></div>{% endfor %}
 </details>{% endif %}
 {% endif %}
 </article>

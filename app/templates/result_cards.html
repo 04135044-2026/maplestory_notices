@@ -7,7 +7,7 @@
   {% if missing %}<div class="result-card">{% else %}<a class="result-card" href="{{ row.url }}" aria-labelledby="result-title-{{ loop.index }}">{% endif %}
   <article{% if row.state == '已結束' %} class="ended"{% endif %}>
     <div class="card-slot card-kind"><span class="badge">{{ row.kind|replace('reward', '獎勵')|replace('method', '獎勵取得方法')|replace('activity', '活動') }}</span>{% if row.needs_reanalysis %} <span class="needs-review" title="需重新整理">需重新整理</span>{% endif %}</div>
-    {% set title_text %}{% if missing %}{{ row.watch.label }}{% elif row.reward %}{{ row.reward.name }}{% if row.reward.quantity %} ×{{ row.reward.quantity }}{% endif %}{% else %}{{ row.method_title or row.activity_title }}{% endif %}{% endset %}
+    {% set title_text %}{% if missing %}{{ (row.watch.label)|activity_title }}{% elif row.reward %}{{ row.reward.name }}{% if row.reward.quantity %} ×{{ row.reward.quantity }}{% endif %}{% else %}{{ (row.method_title or row.activity_title)|activity_title }}{% endif %}{% endset %}
     <h2 class="card-slot card-title" id="result-title-{{ loop.index }}" title="{{ title_text }}">{{ title_text }}</h2>
     {% if missing %}
     <p class="reward-context card-slot"></p>

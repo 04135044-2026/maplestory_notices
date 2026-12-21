@@ -18,11 +18,11 @@
 <form method="post" action="/discover/{{ entry.id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form>
 <details class="import-error"><summary>技術細節</summary><p>{{ latest.error_type }}</p><pre>{{ latest.error_message }}</pre><pre>{{ latest.traceback }}</pre></details>
 {% elif result.outcome == 'split' %}<h2>已依公告結構拆出 {{ result.activities|length }} 個活動</h2>
-<ul>{% for activity in result.activities %}<li><a href="/activities/{{ activity.id }}">{{ activity.title }}</a> · {{ changes[activity.change] }}</li>{% endfor %}</ul>
+<ul>{% for activity in result.activities %}<li><a href="/activities/{{ activity.id }}">{{ (activity.title)|activity_title }}</a> · {{ changes[activity.change] }}</li>{% endfor %}</ul>
 {% elif result.outcome == 'pending' %}<h2>來源已保存，待整理</h2><p>版本公告需要第 2 階段的模型整理。人工拆分功能開放後可在本站處理，也可繼續由 Node 匯入備份。</p>
-{% if activities %}<h3>已收錄的活動</h3><ul>{% for activity in activities %}<li><a href="/activities/{{ activity.id }}">{{ activity.title }}</a></li>{% endfor %}</ul>{% endif %}
+{% if activities %}<h3>已收錄的活動</h3><ul>{% for activity in activities %}<li><a href="/activities/{{ activity.id }}">{{ (activity.title)|activity_title }}</a></li>{% endfor %}</ul>{% endif %}
 {% elif result.outcome == 'unrecognized' %}<h2>無法依規則拆分，來源已保存</h2><p>版型待確認；人工拆分功能開放後可進一步處理。</p>
-{% elif result.outcome == 'related' %}<h2>已保存對應活動的異動</h2>{% for match in result.matches %}<article><pre>{{ match.text }}</pre>{% for activity in match.activities %}<a href="/activities/{{ activity.id }}">{{ activity.title }}</a> {% endfor %}</article>{% endfor %}
+{% elif result.outcome == 'related' %}<h2>已保存對應活動的異動</h2>{% for match in result.matches %}<article><pre>{{ match.text }}</pre>{% for activity in match.activities %}<a href="/activities/{{ activity.id }}">{{ (activity.title)|activity_title }}</a> {% endfor %}</article>{% endfor %}
 {% else %}<h2>這份公告未找到可對應已收錄活動的異動</h2>{% endif %}
 {% endif %}
 </section>

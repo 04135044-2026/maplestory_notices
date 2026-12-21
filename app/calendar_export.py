@@ -4,6 +4,7 @@ import hashlib
 import json
 from datetime import UTC, date, datetime, timedelta
 
+from app.activity_titles import activity_title
 from app.periods import TAIPEI
 from app.resets import method_reset_rules
 
@@ -329,7 +330,9 @@ def export_calendar(activities, now, origin, options, *, start=None, end=None):
                     if n
                 )
             )
-            title = entry["label"] + " · " + " › ".join(names)
+            title = (
+                entry["label"] + " · " + " › ".join(activity_title(n) for n in names)
+            )
             dtstart = (
                 "DTSTART:" + _utc(datetime.fromtimestamp(point["exact"] / 1000, UTC))
                 if point.get("exact") is not None
@@ -350,7 +353,7 @@ def export_calendar(activities, now, origin, options, *, start=None, end=None):
             names = dict.fromkeys(
                 n for n in (activity["activity_title"], rule["method_title"]) if n
             )
-            title = label + " · " + " › ".join(names)
+            title = label + " · " + " › ".join(activity_title(n) for n in names)
             text = "\n".join(
                 dict.fromkeys(
                     [

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app import models as m
+from app.activity_titles import activity_title
 
 FIELD_LIMITS = {
     "big_number": ("大數字", 8),
@@ -44,7 +45,7 @@ def reward_choices(note):
             result.append(
                 {
                     "key": key,
-                    "method": method["title"],
+                    "method": activity_title(method["title"]),
                     "name": row["name"],
                     "group": row["group_name"] or "",
                     "quantity": row["quantity"],
@@ -87,7 +88,11 @@ def project_infographic(note, values):
         if selection is None
         else [name for name in method_names if name in selection]
     )
-    steps = methods if len(methods) >= 2 else facts("步驟")
+    steps = (
+        [activity_title(name) for name in methods]
+        if len(methods) >= 2
+        else facts("步驟")
+    )
     if len(steps) > 4:
         steps = [*steps[:3], f"＋{len(steps) - 3} 步"]
     choices = reward_choices(note)
@@ -132,7 +137,7 @@ def project_infographic(note, values):
             if r["label"] in {"參加資格", "版本共用資格"}
         ]
     return {
-        "title": note["title"],
+        "title": activity_title(note["title"]),
         "eligibility": "；".join(dict.fromkeys(eligibility)),
         "periods": periods,
         "steps": steps,

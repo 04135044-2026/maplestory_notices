@@ -4,6 +4,8 @@ import re
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
+from app.activity_titles import INLINE_PERIOD
+
 LEGACY_PHASE = re.compile(
     r"^第[一二三四五六七八九十\d]+波[：:]\s*(?=(?:\d{4}/)?\d{1,2}/\d{1,2})"
 )
@@ -127,6 +129,17 @@ def timeline(item, method=None, *, strict_scope=True):
         return value
 
     own = [s for s in sources if s["id"] in method["sourceIds"]] if method else local
+    if modern and method is None:
+        method_sources = {
+            bid for child in item.get("methods", []) for bid in child["sourceIds"]
+        }
+        own = own + [
+            s
+            for s in sources
+            if s["id"] in method_sources
+            and s["text"] == item.get("title")
+            and INLINE_PERIOD.fullmatch(s["text"])
+        ]
 
     def normalized(s):
         return re.sub(r"^[^\w]+", "", s["text"])
@@ -138,6 +151,8 @@ def timeline(item, method=None, *, strict_scope=True):
             if re.match(
                 r"^(?:活動(?:日期|時間)|參加(?:期間|時間|期限)|活動從\d)", normalized(s)
             )
+            or modern
+            and INLINE_PERIOD.fullmatch(s["text"])
         ),
         None,
     )

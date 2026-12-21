@@ -46,3 +46,30 @@ def test_parsed_period_precision_is_not_changed_by_prefix_cleanup():
         )
         == "2026/01/01（時刻未載明）"
     )
+
+
+@pytest.mark.parametrize("method", [False, True])
+def test_inline_activity_dates_override_notice(method):
+    from app.periods import timeline
+    from app.rule_splitting import split_notice
+
+    html = (
+        '<div class="content"><h1>2026聖誕節</h1><div><h3>活動時間：</h3>'
+        "<p>2026/12/12 09:00 ~ 2026/12/29 23:59</p></div>"
+        "<div><h3>2026聖誕節</h3><h2>【小雪人的幸福】 活動日期： 12/16 ~ 12/29</h2>"
+        "<p>可獲得獎勵</p></div></div>"
+    )
+    item = split_notice(
+        {
+            "id": "test",
+            "url": "https://example.invalid",
+            "title": "2026聖誕節",
+            "kind": "version",
+        },
+        html,
+        "v2",
+    )[0]
+    before = deepcopy(item)
+    result = timeline(item, item["methods"][0] if method else None)
+    assert period_text(result["participation"]) == "2026/12/16 ～ 12/29（時刻未載明）"
+    assert item == before

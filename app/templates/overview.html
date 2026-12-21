@@ -2,7 +2,7 @@
 {% from "list_cards.html" import group_heading %}
 {% macro activity_row(row, show_state=true) -%}
 <a class="activity-row{% if row.state == '已結束' %} ended{% endif %}" href="{{ row.url }}" aria-labelledby="overview-title-{{ row.item_id }}" data-activity-id="{{ row.activity_id }}"{% if row.method_id %} data-method-id="{{ row.method_id }}"{% endif %}>
-<span class="activity-name" id="overview-title-{{ row.item_id }}">{{ row.activity_title }}</span>
+<span class="activity-name" id="overview-title-{{ row.item_id }}">{{ (row.activity_title)|activity_title }}</span>
 {% if show_state %}{{ state_badge(row) }}{% endif %}{% if row.deadline_text %}<span class="deadline">{{ row.deadline_label }} · {{ row.deadline_text }}</span>{% endif %}
 {% if row.needs_reanalysis %}<span class="needs-review">需重新整理</span>{% endif %}</a>
 {%- endmacro %}
