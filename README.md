@@ -4,9 +4,9 @@ A local-first tool for browsing Taiwan MapleStory events and finding reward acqu
 Baseline evaluation and core migration are complete, along with retrieval and player Q&A evaluations.
 The Python version includes live player Q&A, model-call statistics, command-line summary generation, Discord notice alerts, and Windows logon startup.
 The original Node.js application remains available for reference.
-Reward-table normalization and classification, image recognition, Phase 3 MCP integration, and Phase 4 packaging remain planned.
+Reward-table normalization and classification, image recognition, and Phase 4 packaging remain planned. Read-only MCP tools are complete; users configure their preferred assistant to connect.
 
-Python 改寫已完成第 0 階段（建立基準）與第 1 階段（核心搬遷）；第 2 階段已完成檢索與玩家問答評估，網站問答、模型呼叫統計、摘要產生指令、官網新公告 Discord 通知及 Windows 登入後自動啟動均已啟用。目前日常使用 Python 版，在本機查閱台灣《新楓之谷》活動、搜尋獎勵取得方法及核對官方來源；獎勵表正規化與分類、圖片辨識、第 3 階段 MCP 與第 4 階段仍未完成。Node 版停止更新，保留於 `legacy/` 與標籤 `v1-node`，作為對照與重現舊資料用。
+Python 改寫已完成第 0 階段（建立基準）與第 1 階段（核心搬遷）；第 2 階段已完成檢索與玩家問答評估，網站問答、模型呼叫統計、摘要產生指令、官網新公告 Discord 通知及 Windows 登入後自動啟動均已啟用。目前日常使用 Python 版，在本機查閱台灣《新楓之谷》活動、搜尋獎勵取得方法及核對官方來源；獎勵表正規化與分類、圖片辨識、第 4 階段仍未完成；唯讀 MCP 工具已完成，是否接上助理由使用者自行設定。Node 版停止更新，保留於 `legacy/` 與標籤 `v1-node`，作為對照與重現舊資料用。
 
 [觀看 Node 原版功能示範影片](https://youtu.be/oyM8pD48SiA)（影片展示 Node 原版；Python 功能與現況以下方說明為準）。
 
@@ -258,7 +258,7 @@ Gemini 完全拒答的 **8 題**，正確方法全都不在檢索前 **5 名**�
 ## 後續計畫
 
 - **第 2 階段**：工單 28–47 已完成，涵蓋檢索／問答評估、網站問答、摘要、統計、通知、術語管理與登入自動啟動。剩餘獎勵表正規化與分類尚未開工單；只有圖片的箱子內容屬於圖片辨識，之後再規劃。
-- **第 3 階段**：規劃 MCP 與第二層功能，包括活動日曆、尚未搬遷的應用內排程、外觀主題與圖片操作；不包含已完成的 Windows 登入啟動排程。
+- **第 3 階段**：唯讀 MCP 工具已完成，活動日曆已完成；後續包括尚未搬遷的應用內排程、外觀主題與圖片操作；不包含已完成的 Windows 登入啟動排程。
 - **第 4 階段**：規劃 Docker、CI、架構圖、README 結構整理與展示內容等作品包裝；尚未開始，也尚未公開部署。
 
 ## Python 安裝與使用
@@ -657,6 +657,43 @@ node --test legacy/test/*.test.mjs
 在「活動日曆」點選日期可查看當日開始、截止、開領、領獎截止、效果到期與補完項目。已辨識的時間點可匯出為 `.ics`，並可另選有官方時刻的每日或每週重置提醒。時刻未知的日期以全天事件匯出。活動日期或提醒規則變更後，網站會提示重新匯出，舊事件可在外部日曆管理。
 
 「備份與還原」可下載本機資料的 JSON 備份，也可選檔後確認還原。還原會校驗檔案，將網站切換到該備份的資料版本，原本資料目錄留存。備份包含已保存的來源、圖片、摘要、人工拆分、個人修正、關注、問題來源、日曆匯出紀錄、排程與模型途徑。請在另一環境重新設定 API 金鑰或登入 Codex。
+
+## 讓 AI 助理唯讀查詢活動（MCP）
+
+MCP 提供搜尋活動、讀取活動與方法、近期參加及領獎期限、維護紀錄、摘要草稿對照五個工具。它使用本機已保存的資料；交給助理的活動資料、摘要及原文片段會送到該助理使用的模型供應商，請先確認你接受其資料處理方式。官方原文是資料來源；資料沒有載明的內容仍需人工確認。維護紀錄不能用來保證背景程序正常運作。草稿只供對照，套用仍由維護者在網站操作。
+
+是否接上助理由使用者自行設定。要使用時，先確保 PostgreSQL 已啟動、專案環境已安裝依賴，且專案的 `.env` 已設定 `MAPLE_PY_DATABASE_URL` 指向 `maple_py`。MCP 連線由 PostgreSQL 強制唯讀，不需啟動新的網站。
+
+啟動指令：
+
+```text
+uv run --no-sync --directory <專案資料夾> python -m app.mcp_server
+```
+
+請保留 `--no-sync`，避免啟動時同步依賴而移除網站使用的選用套件。
+
+Claude 桌面版可在 MCP 設定的 `mcpServers` 中加入以下內容；請將 `<專案資料夾>` 換成絕對路徑（Windows JSON 路徑的反斜線需寫成 `\\`）：
+
+```json
+{
+  "mcpServers": {
+    "maple": {
+      "command": "uv",
+      "args": ["run", "--no-sync", "--directory", "<專案資料夾>", "python", "-m", "app.mcp_server"]
+    }
+  }
+}
+```
+
+Claude Code 可手動新增本機 stdio 伺服器：
+
+```text
+claude mcp add --transport stdio maple -- uv run --no-sync --directory <專案資料夾> python -m app.mcp_server
+```
+
+設定後重新開啟助理，確認出現五個工具。可詢問「列出未結束活動的資格」或「近期有哪些參加與領獎期限」。規劃問題先列出活動，再讀取相關活動；搜尋請用短關鍵字，查不到時換詞。活動內容太長時，使用回傳的方法 ID 查詢完整內容。
+
+若找不到工具，檢查助理的 MCP 錯誤紀錄、`uv` 是否在 PATH、專案絕對路徑是否正確；若工具回報無法讀取，檢查 PostgreSQL 與專案資料庫設定。請勿把連線字串、金鑰或完整公告貼進助理設定與公開錯誤回報。
 
 ## 著作權與公開範圍
 

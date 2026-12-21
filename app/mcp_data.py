@@ -12,6 +12,29 @@ from app.search import search_catalog
 from app.summary_tables import model_block_text
 
 
+def qualification(sources, preferred_source_ids=()):
+    for prefix in ("活動資格", "參與資格", "挑戰資格"):
+        value = rule_eligibility(
+            sources, prefix=prefix, preferred_source_ids=preferred_source_ids
+        )
+        if value:
+            return value
+    return None
+
+
+def public_times(value):
+    if isinstance(value, list):
+        return [public_times(v) for v in value]
+    if isinstance(value, dict):
+        return {
+            k: datetime.fromtimestamp(v / 1000, TAIPEI).isoformat()
+            if k == "exact" and isinstance(v, (int, float))
+            else public_times(v)
+            for k, v in value.items()
+        }
+    return value
+
+
 def compact_note(note, method_id=None):
     if note is None:
         raise ValueError("找不到活動")
@@ -32,6 +55,7 @@ def compact_note(note, method_id=None):
         )
     }
     result["announcement_period_note"] = "整篇公告的期間，不等於活動期限"
+    result["announcement_period"] = public_times(result["announcement_period"])
     originals = {}
 
     def source(s):
@@ -47,11 +71,11 @@ def compact_note(note, method_id=None):
     activity_sources = []
     activity_own = set()
     for method in note["methods"]:
-        activity_sources.extend(method.get("rule_sources", []))
+        activity_sources.extend(
+            method.get("rule_sources") or method.get("originals", [])
+        )
         activity_own.update(method.get("own_source_ids", []))
-    activity_rule = rule_eligibility(
-        activity_sources, preferred_source_ids=activity_own
-    )
+    activity_rule = qualification(activity_sources, preferred_source_ids=activity_own)
     for key in ("eligibility", "shared_eligibility"):
         value = (
             (note.get(key) or activity_rule) if key == "eligibility" else note.get(key)
@@ -80,23 +104,27 @@ def compact_note(note, method_id=None):
             )
         }
         own = m.get("own_source_ids", [])
-        qualification = rule_eligibility(
-            m.get("rule_sources", []), preferred_source_ids=own
+        method_qualification = qualification(
+            m.get("rule_sources") or m.get("originals", []), preferred_source_ids=own
         )
         condition = rule_eligibility(
             [v for v in m.get("rule_sources", []) if v["source_id"] in own],
             prefix="參加條件",
         )
-        value = (
-            qualification or note.get("eligibility") or note.get("shared_eligibility")
-        )
+        value = method_qualification
+        facts = [f for f in m["facts"] if f["label"] == "參加資格"]
+        if not value and facts:
+            value = {
+                "text": "\n".join(f["text"] for f in facts),
+                "evidence": facts[0].get("evidence"),
+            }
         row["eligibility"] = (
             {
                 "text": "\n".join(v["text"] for v in (value, condition) if v),
                 "source_id": source(value.get("evidence")) if value else None,
             }
             if value or condition
-            else None
+            else {"text": "原文未單獨載明，請看活動資格", "source_id": None}
         )
         row["facts"] = [
             {
@@ -115,11 +143,27 @@ def compact_note(note, method_id=None):
         ):
             row["image_notice"] = "部分內容只有圖片，請看官方公告"
         result["methods"].append(row)
-    if not result.get("eligibility"):
-        result["eligibility"] = next(
-            (m["eligibility"] for m in result["methods"] if m["eligibility"]),
-            result.get("shared_eligibility"),
-        )
+    qualifications = []
+    seen = set()
+    for method in result["methods"]:
+        value = method["eligibility"]
+        if (
+            value["text"] not in {"原文未單獨載明，請看活動資格", "原文未載明"}
+            and value["text"] not in seen
+        ):
+            seen.add(value["text"])
+            qualifications.append(f"{method['title']}：{value['text']}")
+    if qualifications:
+        result["eligibility"] = {"text": "\n".join(qualifications), "source_id": None}
+    elif not result.get("eligibility"):
+        result["eligibility"] = result.get("shared_eligibility") or {
+            "text": "原文未載明",
+            "source_id": None,
+        }
+    if result["eligibility"]["text"] == "原文未載明":
+        for method in result["methods"]:
+            if method["eligibility"]["source_id"] is None:
+                method["eligibility"]["text"] = "原文未載明"
     result["originals"] = list(originals.values())
     if method_id is None and len(json.dumps(result, ensure_ascii=False)) > 12000:
         result.pop("originals")
@@ -143,7 +187,36 @@ def get_activity(connection, activity_id, method_id=None, *, now):
             None,
         )
         if row:
-            result["announcement_period"] = row.get("announcement_period")
+            result["announcement_period"] = public_times(row.get("announcement_period"))
+    return result
+
+
+def own_sources(connection):
+    """Load current method ownership without rendering candidate notes."""
+    if connection is None:
+        return {}
+    import sqlalchemy as sa
+
+    from app import models as m
+
+    v, a, b = m.activity_versions, m.activities, m.method_blocks
+    query = (
+        sa.select(b.c.activity_id, b.c.method_id, b.c.source_id)
+        .join(v, v.c.id == b.c.activity_version_id)
+        .join(
+            a,
+            sa.and_(
+                a.c.id == v.c.activity_id,
+                a.c.snapshot_id == v.c.snapshot_id,
+                a.c.source_fingerprint == v.c.source_fingerprint,
+                a.c.result_fingerprint == v.c.result_fingerprint,
+            ),
+        )
+        .where(b.c.role == "own")
+    )
+    result = {}
+    for aid, mid, sid in connection.execute(query):
+        result.setdefault((aid, mid), set()).add(sid)
     return result
 
 
@@ -169,15 +242,10 @@ def search_activities(connection, query="", include_ended=False, *, now):
             if r["activity_id"] not in groups
             for m in r.get("overview_methods", [])
         ]
-        notes = {}
+        ownership = own_sources(connection)
         for e in evidence(connection, methods=targets):
             aid = e["activity_id"]
-            if aid not in notes:
-                notes[aid] = activity_note(connection, aid, now=now)
-            method = next(
-                (m for m in notes[aid]["methods"] if m["id"] == e["method_id"]), {}
-            )
-            own = set(method.get("own_source_ids", []))
+            own = ownership.get((aid, e["method_id"]), set())
             for b in e["blocks"]:
                 if b["source_id"] not in own:
                     continue
@@ -253,26 +321,29 @@ def list_deadlines(connection, days=14, *, now):
     now = now.astimezone(TAIPEI)
     timelines = database_timelines(connection)
     rows = search_catalog(connection, now=now, include_watches=False, for_display=True)
-    result, unknown, permanent = [], [], 0
+    result, unknown, permanent = [], [], []
     limit = now + timedelta(days=days)
+    urls = {}
+    if connection is not None:
+        import sqlalchemy as sa
+
+        from app import models as m
+
+        urls = dict(
+            connection.execute(
+                sa.select(m.activities.c.id, m.notices.c.url).join(
+                    m.notices, m.activities.c.notice_id == m.notices.c.id
+                )
+            ).all()
+        )
     for a in rows:
         aid = a["activity_id"]
         base = timelines.get((aid, None), {})
         if base.get("participation", {}).get("permanent"):
-            permanent += 1
+            permanent.append({"id": aid, "title": a["activity_title"]})
         if a["state"] == "時間待確認":
             unknown.append({"id": aid, "title": a["activity_title"]})
-        official = None
-        if connection is not None:
-            import sqlalchemy as sa
-
-            from app import models as m
-
-            official = connection.scalar(
-                sa.select(m.notices.c.url)
-                .join(m.activities, m.activities.c.notice_id == m.notices.c.id)
-                .where(m.activities.c.id == aid)
-            )
+        official = urls.get(aid)
         for row in [a, *a.get("overview_methods", [])]:
             mid = row["method_id"]
             periods = timelines.get((aid, mid), {})
@@ -323,7 +394,13 @@ def list_deadlines(connection, days=14, *, now):
             r["exact"] if r["exact"] is not None else "~",
         )
     )
-    return {"deadlines": result, "unknown": unknown, "permanent_count": permanent}
+    return {
+        "deadlines": result,
+        "unknown": unknown,
+        "permanent_count": len(permanent),
+        "permanent": permanent,
+        "message": "這些活動的期限可能只寫在官方原文，回答前請用 get_activity 確認",
+    }
 
 
 def get_maintenance_status(connection, *, now):
@@ -333,6 +410,10 @@ def get_maintenance_status(connection, *, now):
     from app import summary_jobs as jobs
     from app.notice_changes import recent_changes
     from app.notice_jobs import ERROR_FIELDS
+
+    titles = dict(
+        connection.execute(sa.select(m.notices.c.id, m.notices.c.title)).all()
+    )
 
     runs = list(
         connection.execute(
@@ -368,7 +449,11 @@ def get_maintenance_status(connection, *, now):
 
     def public(row):
         return {
-            k: row[k] for k in ("notice_id", "state", "updated_at", "public_message")
+            "notice_title": titles.get(row["notice_id"]),
+            **{
+                k: row[k]
+                for k in ("notice_id", "state", "updated_at", "public_message")
+            },
         }
 
     inventory = jobs.inventory(connection)
@@ -401,7 +486,17 @@ def get_maintenance_status(connection, *, now):
         if update
         else None,
         "summary_work": [
-            {k: r[k] for k in ("id", "notice_id", "status", "processed", "updated_at")}
+            {
+                **{
+                    k: r[k]
+                    for k in ("id", "notice_id", "status", "processed", "updated_at")
+                },
+                "notice_title": titles.get(r["notice_id"]),
+                "activities": list(
+                    dict.fromkeys(c["activity_name"] for c in r["contexts"])
+                ),
+                "methods": list(dict.fromkeys(c["method_name"] for c in r["contexts"])),
+            }
             for r in summary_work
         ],
         "latest_check": latest["checked_at"].astimezone(TAIPEI).isoformat()
@@ -415,7 +510,17 @@ def get_maintenance_status(connection, *, now):
         "recent_changes": safe_changes,
         "pending_drafts": get_summary_draft(connection, now=now)["drafts"],
         "needs_generation": [
-            {k: r[k] for k in ("activity_id", "method_id", "category")}
+            {
+                k: r[k]
+                for k in (
+                    "activity_id",
+                    "method_id",
+                    "category",
+                    "activity_name",
+                    "method_name",
+                    "notice_title",
+                )
+            }
             for r in inventory
             if r["category"] in {"official_updated", "not_generated"}
         ],
@@ -477,7 +582,14 @@ def get_summary_draft(connection, draft_id=None, *, now):
             "id": row["id"],
             "activity": row["context"].get("activity_name"),
             "method": row["context"].get("method_name"),
-            "stale": current is None or not jobs.matches(row, current),
+            "status": row["status"],
+            "status_note": {
+                "ready": "待審查",
+                "applied": "已套用",
+                "rejected": "不採用",
+            }.get(row["status"], row["status"]),
+            "stale": row["status"] == "ready"
+            and (current is None or not jobs.matches(row, current)),
             "facts": facts,
             "checks": row["checks"],
             "originals": blocks,

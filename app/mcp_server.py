@@ -15,6 +15,23 @@ from sqlalchemy.engine import make_url
 
 from app import mcp_data
 from app.config import ROOT, postgres_url
+from app.mcp_types import (
+    Activity,
+    AnnouncementPeriod,
+    Deadline,
+    DisplayPeriod,
+    Draft,
+    DraftItem,
+    Generation,
+    ImportWork,
+    LatestUpdate,
+    Method,
+    Original,
+    Qualification,
+    RecentChanges,
+    SummaryWork,
+    UnknownDeadline,
+)
 from app.periods import TAIPEI
 
 logger = logging.getLogger(__name__)
@@ -28,7 +45,7 @@ class MCPSettings(BaseSettings):
 
 
 class SearchResult(BaseModel):
-    activities: list[dict]
+    activities: list[Activity]
     ended_count: int
     ended_row_count: int
     omitted_activities: int
@@ -39,42 +56,44 @@ class ActivityResult(BaseModel):
     id: str
     title: str | None
     state: str | None
-    periods: list
+    periods: list[DisplayPeriod]
     official_url: str | None
-    eligibility: dict | None
-    shared_eligibility: dict | None
-    methods: list[dict]
-    makeup: list[dict]
-    announcement_period: dict | None
+    eligibility: Qualification | None
+    shared_eligibility: Qualification | None
+    methods: list[Method]
+    makeup: list[Qualification]
+    announcement_period: AnnouncementPeriod | None
     announcement_period_note: str
     needs_reanalysis: bool | None
     related_notices: list | None
-    originals: list[dict] = []
+    originals: list[Original] = []
     message: str | None = None
 
 
 class DeadlineResult(BaseModel):
-    deadlines: list[dict]
-    unknown: list[dict]
+    deadlines: list[Deadline]
+    unknown: list[UnknownDeadline]
     permanent_count: int
+    permanent: list[UnknownDeadline]
+    message: str
 
 
 class MaintenanceResult(BaseModel):
-    latest_update: dict | None
-    summary_work: list[dict]
+    latest_update: LatestUpdate | None
+    summary_work: list[SummaryWork]
     latest_check: str | None
     latest_check_message: str | None
     latest_success: str | None
-    jobs: list[dict]
-    recent_changes: dict
-    pending_drafts: list[dict]
-    needs_generation: list[dict]
+    jobs: list[ImportWork]
+    recent_changes: RecentChanges
+    pending_drafts: list[DraftItem]
+    needs_generation: list[Generation]
     message: str
 
 
 class DraftResult(BaseModel):
-    drafts: list[dict]
-    draft: dict | None
+    drafts: list[DraftItem]
+    draft: Draft | None
     message: str
 
 
@@ -168,7 +187,7 @@ def create_server(*, engine_factory=None, clock=None):
 
     @server.tool(annotations=hints)
     def list_deadlines(days: int = 14) -> DeadlineResult:
-        """列出 1～90 天內參加與領獎截止；公告期限不等於活動期限。"""
+        """列出 1～90 天內參加與領獎截止；公告期限不等於活動期限。這些活動的期限可能只寫在官方原文，回答前請用 get_activity 確認。"""  # noqa: E501
         if not 1 <= days <= 90:
             raise ToolError("days 必須為 1～90")
         return invoke("list_deadlines", days=days)

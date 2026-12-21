@@ -16,6 +16,68 @@ from app.periods import FIXED_NOW, TAIPEI
 from app.search import search_catalog
 
 
+def test_g1_distinct_qualifications_and_missing_method():
+    def method(mid, title, text):
+        source = {"source_id": mid, "text": text}
+        return {
+            "id": mid,
+            "title": title,
+            "facts": [],
+            "originals": [source],
+            "rule_sources": [source],
+            "own_source_ids": [mid],
+        }
+
+    note = {
+        "id": "a",
+        "methods": [
+            method("m1", "First", "活動資格：條件甲"),
+            method("m2", "Second", "參與資格：條件乙"),
+            method("m3", "Third", "挑戰資格：條件丙"),
+            method("m4", "Fourth", "只有步驟"),
+        ],
+    }
+    result = data.compact_note(note)
+    text = result["eligibility"]["text"]
+    assert all(
+        v in text for v in ("First", "Second", "Third", "條件甲", "條件乙", "條件丙")
+    )
+    assert result["methods"][3]["eligibility"]["text"] == "原文未單獨載明，請看活動資格"
+    agent = method("m", "Legacy", "參與資格：條件丁")
+    agent["rule_sources"] = []
+    assert (
+        "條件丁"
+        in data.compact_note({"id": "agent-a", "methods": [agent]})["eligibility"][
+            "text"
+        ]
+    )
+    empty = data.compact_note({"id": "a", "methods": [method("m", "M", "步驟")]})
+    assert empty["eligibility"]["text"] == "原文未載明"
+
+
+def test_g1_existing_qualification_facts():
+    note = {
+        "id": "agent-fixture",
+        "methods": [
+            {
+                "id": "m",
+                "title": "Method",
+                "facts": [
+                    {
+                        "label": "參加資格",
+                        "text": "Lv200；完成第二章",
+                        "evidence": None,
+                    },
+                    {"label": "參加資格", "text": "限定角色", "evidence": None},
+                ],
+            }
+        ],
+    }
+    result = data.compact_note(note)
+    assert "Lv200；完成第二章" in result["eligibility"]["text"]
+    assert "限定角色" in result["methods"][0]["eligibility"]["text"]
+
+
 def test_protocol_and_recovery(monkeypatch, caplog):
     attempts = []
 
@@ -209,6 +271,11 @@ def test_deadline_precision_phases_and_scope(monkeypatch):
     ]
     assert all(r["time_note"] == "時刻未載明" for r in result["deadlines"])
     assert result["permanent_count"] == 1
+    assert result["permanent"] == [{"id": "p", "title": "A"}]
+    assert (
+        result["message"]
+        == "這些活動的期限可能只寫在官方原文，回答前請用 get_activity 確認"
+    )
     assert result["unknown"] == [{"id": "u", "title": "A"}]
 
 
@@ -256,7 +323,13 @@ def test_f1_original_eligibility():
     note = {
         "id": "a",
         "methods": [
-            {"id": "m", "facts": [], "rule_sources": [source], "own_source_ids": ["s"]}
+            {
+                "id": "m",
+                "title": "M",
+                "facts": [],
+                "rule_sources": [source],
+                "own_source_ids": ["s"],
+            }
         ],
     }
     result = data.compact_note(note)
@@ -272,6 +345,9 @@ def test_f1_original_eligibility():
 
 
 def test_f2_shared_mentions(monkeypatch):
+    monkeypatch.setattr(
+        data, "own_sources", lambda c: {("a", "m"): {"own"}}, raising=False
+    )
     monkeypatch.setattr(
         data,
         "search_catalog",
@@ -305,12 +381,7 @@ def test_f2_shared_mentions(monkeypatch):
     monkeypatch.setattr(
         data,
         "activity_note",
-        lambda *a, **k: {
-            "title": "A",
-            "periods": [],
-            "official_url": "u",
-            "methods": [{"id": "m", "own_source_ids": ["own"]}],
-        },
+        lambda *a, **k: pytest.fail("Rejected candidates must not load activity notes"),
     )
     assert not data.search_activities(None, "共同", now=FIXED_NOW)["activities"]
 
@@ -329,6 +400,10 @@ def test_f4_output_fields():
         async with Client(create_server()) as client:
             for tool in (await client.list_tools()).tools:
                 assert tool.output_schema.get("properties")
+                schema = tool.output_schema
+                for key in ("activities", "methods", "deadlines", "drafts"):
+                    if key in schema["properties"]:
+                        assert "$ref" in schema["properties"][key]["items"]
 
     asyncio.run(run())
 
@@ -374,6 +449,22 @@ def test_f7_announcement():
     assert data.compact_note(
         {"id": "a", "methods": [], "announcement_period": {"end": "date"}}
     )["announcement_period"] == {"end": "date"}
+
+
+def test_g5_announcement_time():
+    result = data.compact_note(
+        {
+            "id": "a",
+            "methods": [],
+            "announcement_period": {
+                "end": {"date": "2026-12-22", "exact": 1797912000000}
+            },
+        }
+    )
+    assert (
+        result["announcement_period"]["end"]["exact"]
+        == datetime.fromtimestamp(1797912000, TAIPEI).isoformat()
+    )
 
 
 def test_draft_review_readonly(summary_db, monkeypatch):
@@ -442,6 +533,16 @@ def test_draft_review_readonly(summary_db, monkeypatch):
         data.get_summary_draft(conn, "missing", now=FIXED_NOW)
     assert counts() == before
 
+    conn.execute(
+        m.summary_drafts.update()
+        .where(m.summary_drafts.c.id == "review-draft")
+        .values(status="applied")
+    )
+    applied = data.get_summary_draft(conn, "review-draft", now=FIXED_NOW)["draft"]
+    assert applied["status"] == "applied"
+    assert applied["stale"] is False
+    assert applied["status_note"] == "已套用"
+
 
 def test_maintenance_public_errors(summary_db, monkeypatch):
     from datetime import timedelta
@@ -499,6 +600,7 @@ def test_maintenance_public_errors(summary_db, monkeypatch):
     assert result["latest_success"] == success.astimezone(TAIPEI).isoformat()
     assert result["latest_check"] == FIXED_NOW.astimezone(TAIPEI).isoformat()
     assert result["jobs"][0]["state"] == "failed"
+    assert result["jobs"][0]["notice_title"]
     assert result["jobs"][0]["public_message"] == "請稍後重試"
     assert secret not in str(result)
 
@@ -530,5 +632,51 @@ def test_production_database_name(monkeypatch):
             result = await client.call_tool("get_maintenance_status", {})
             assert result.is_error
             assert "private-password" not in str(result)
+
+    asyncio.run(run())
+
+
+def test_stdio_subprocess(_summary_template, test_database):
+    import os
+    from pathlib import Path
+
+    from mcp import StdioServerParameters
+
+    conn, _, schema = _summary_template
+    from app import models as m
+
+    activity = conn.scalar(sa.select(m.activities.c.id).limit(1))
+    root = Path(__file__).resolve().parents[1]
+    env = {
+        **os.environ,
+        "MCP_TEST_DATABASE_URL": test_database.engine.url.render_as_string(
+            hide_password=False
+        ),
+        "MCP_TEST_SCHEMA": schema,
+    }
+    params = StdioServerParameters(
+        command="uv",
+        args=[
+            "run",
+            "--no-sync",
+            "--directory",
+            str(root),
+            "python",
+            str(root / "tests/mcp_stdio_child.py"),
+        ],
+        env=env,
+    )
+
+    async def run():
+        async with Client(params) as client:
+            assert len((await client.list_tools()).tools) == 5
+            for name, args in [
+                ("search_activities", {}),
+                ("get_activity", {"activity_id": activity}),
+                ("list_deadlines", {}),
+                ("get_maintenance_status", {}),
+                ("get_summary_draft", {}),
+            ]:
+                assert not (await client.call_tool(name, args)).is_error
 
     asyncio.run(run())
