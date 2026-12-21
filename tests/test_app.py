@@ -40,7 +40,7 @@ def test_health_without_database_and_html_inherits_base(settings):
         assert home.status_code == 200
         assert '<html lang="zh-Hant">' in home.text
         assert 'class="site-header"' in home.text
-        assert "<h1>活動與獎勵</h1>" in home.text
+        assert '<h1 class="home-title visually-hidden">活動與獎勵</h1>' in home.text
 
 
 def test_health_reports_connection_and_releases_pool(settings):

@@ -174,7 +174,7 @@ def test_notices_precede_cards_and_originals_are_per_card(web):
     )
     assert page.text.index("已略過 2 條") < page.text.index('class="qa-fact-sections"')
     card = soup.select_one(".qa-fact-sections .qa-answer-card")
-    assert card.select_one(".state-badge.status-active")
+    assert not card.select_one(".state-badge.status-active")
     assert card.select_one("details.qa-citation")
     assert not card.select_one("details.qa-citation").has_attr("open")
     assert (

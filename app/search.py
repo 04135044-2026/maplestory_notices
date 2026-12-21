@@ -42,6 +42,7 @@ def search_catalog(
     supplement_notice=True,
     terms=None,
     retrieval_aliases=False,
+    status_counts=None,
 ):
     """Return matching activities, methods and verified rewards; execute SELECTs only.
 
@@ -152,7 +153,6 @@ def search_catalog(
         ]
         for activity in activities
     }
-    candidates, reward_activities, reward_methods = [], set(), set()
     saved = (
         saved_watches(connection)
         if include_watches and (watched or for_display)
@@ -160,7 +160,16 @@ def search_catalog(
     )
     targets = current_targets(connection) if include_watches and for_display else {}
 
+    entries = {}
+
     def entry(activity, method=None, reward=None):
+        cache_key = (
+            activity["id"],
+            method["id"] if method else None,
+            reward["id"] if reward else None,
+        )
+        if cache_key in entries:
+            return entries[cache_key]
         mid = method["id"] if method else None
         whole = announcements.get(activity["snapshot_id"])
         dates = with_announcement(periods[(activity["id"], mid)], whole)
@@ -230,92 +239,102 @@ def search_catalog(
                     {**entry(activity, method), "activity_title": method["title"]}
                     for method in current_methods[activity["id"]]
                 ]
+        entries[cache_key] = result
         return result
 
-    for activity in activities:
-        if status and not query and not reward_type and not watched:
-            candidate = entry(activity)
-            if candidate["state"] == status:
-                candidates.append(candidate)
-            else:
-                candidates.extend(
-                    row
-                    for method in current_methods[activity["id"]]
-                    if (row := entry(activity, method))["state"] == status
-                )
-            continue
-        activity_matches = literal_contains(activity["title"], query) or alias_match(
-            activity["title"]
-        )
-        if not reward_type and activity_matches:
-            candidate = entry(activity)
-            if not status or candidate["state"] == status:
-                candidates.append(candidate)
-        if not query and not reward_type and not watched:
-            continue
-        for method in current_methods[activity["id"]]:
-            mid = method["id"]
-            method_entry = entry(activity, method)
-            matches = [
-                r
-                for r in rewards[(activity["version_id"], mid)]
-                if reward_matches(r, query, terms=terms)
-                or any(reward_matches(r, a["term"], terms=terms) for a in aliases)
-            ]
-            if query and matches:
-                reward_activities.add(activity["id"])
-                reward_methods.add(mid)
-            if status and method_entry["state"] != status:
+    def collect(status):
+        candidates, reward_activities, reward_methods = [], set(), set()
+        for activity in activities:
+            if status and not query and not reward_type and not watched:
+                candidate = entry(activity)
+                if candidate["state"] == status:
+                    candidates.append(candidate)
+                else:
+                    candidates.extend(
+                        row
+                        for method in current_methods[activity["id"]]
+                        if (row := entry(activity, method))["state"] == status
+                    )
                 continue
-            if (
-                not reward_type
-                and query
-                and not activity_matches
-                and (
-                    literal_contains(method["title"], query)
-                    or alias_match(method["title"])
-                )
-            ):
-                candidates.append(method_entry)
-            for reward in matches:
-                if not reward_type or reward["search_context"]["type"] == reward_type:
-                    candidates.append(entry(activity, method, reward))
-    candidates = [
-        row
-        for row in candidates
-        if row["kind"] == "reward"
-        or not query
-        or (
-            row["method_id"] not in reward_methods
-            if row["method_id"]
-            else row["activity_id"] not in reward_activities
-        )
-    ]
-    if watched:
+            activity_matches = literal_contains(
+                activity["title"], query
+            ) or alias_match(activity["title"])
+            if not reward_type and activity_matches:
+                candidate = entry(activity)
+                if not status or candidate["state"] == status:
+                    candidates.append(candidate)
+            if not query and not reward_type and not watched:
+                continue
+            for method in current_methods[activity["id"]]:
+                mid = method["id"]
+                method_entry = entry(activity, method)
+                matches = [
+                    r
+                    for r in rewards[(activity["version_id"], mid)]
+                    if reward_matches(r, query, terms=terms)
+                    or any(reward_matches(r, a["term"], terms=terms) for a in aliases)
+                ]
+                if query and matches:
+                    reward_activities.add(activity["id"])
+                    reward_methods.add(mid)
+                if status and method_entry["state"] != status:
+                    continue
+                if (
+                    not reward_type
+                    and query
+                    and not activity_matches
+                    and (
+                        literal_contains(method["title"], query)
+                        or alias_match(method["title"])
+                    )
+                ):
+                    candidates.append(method_entry)
+                for reward in matches:
+                    if (
+                        not reward_type
+                        or reward["search_context"]["type"] == reward_type
+                    ):
+                        candidates.append(entry(activity, method, reward))
         candidates = [
             row
             for row in candidates
-            if row["kind"] != "method"
-            and watch_key(
-                row["activity_id"],
-                row["method_id"],
-                row["reward"]["name"] if row["reward"] else None,
-                row["reward"]["group"] if row["reward"] else None,
+            if row["kind"] == "reward"
+            or not query
+            or (
+                row["method_id"] not in reward_methods
+                if row["method_id"]
+                else row["activity_id"] not in reward_activities
             )
-            in saved
         ]
-    return sorted(
-        candidates,
-        key=lambda row: (
-            STATE_PRIORITY.index(row["state"])
-            if watched
-            else (
-                2
-                if row["state"] == "已結束"
-                else 1
-                if row["state"] == "時間待確認"
-                else 0
+        if watched:
+            candidates = [
+                row
+                for row in candidates
+                if row["kind"] != "method"
+                and watch_key(
+                    row["activity_id"],
+                    row["method_id"],
+                    row["reward"]["name"] if row["reward"] else None,
+                    row["reward"]["group"] if row["reward"] else None,
+                )
+                in saved
+            ]
+        return sorted(
+            candidates,
+            key=lambda row: (
+                STATE_PRIORITY.index(row["state"])
+                if watched
+                else (
+                    2
+                    if row["state"] == "已結束"
+                    else 1
+                    if row["state"] == "時間待確認"
+                    else 0
+                ),
+                int(row["kind"] != "reward") if query else 0,
             ),
-            int(row["kind"] != "reward") if query else 0,
-        ),
-    )
+        )
+
+    if status_counts is not None:
+        status_counts.update({value: len(collect(value)) for value in ("", *STATUSES)})
+    return collect(status)

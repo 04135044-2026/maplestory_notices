@@ -1,24 +1,25 @@
 {% extends "base.html" %}
 {% block title %}活動與獎勵 · 新楓之谷公告懶人包{% endblock %}
-{% block extra_head %}{% include "partial_assets.html" %}{% endblock %}
+{% block extra_head %}{% include "partial_assets.html" %}{% include "home_style.html" %}{% endblock %}
 {% block content %}
-<h1>活動與獎勵</h1>
-<form method="get" action="/" role="search">
-  <label class="search-field">搜尋獎勵或活動<input name="q" value="{{ query }}" maxlength="500" placeholder="例如：椅子、加速器、商店"></label>
-  <label>活動狀態<select name="status"><option value="">全部狀態</option>{% for value in statuses %}<option{% if status == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
-  <label>獎勵類型<select name="type"><option value="">全部類型</option>{% for value in reward_types %}<option{% if type == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
-  {% if not read_only %}<label><input type="checkbox" name="watched" value="1"{% if watched %} checked{% endif %}>只看關注</label>{% endif %}
-  <button>搜尋名稱</button>{% if query or status or type or watched %}<a href="/">清除篩選</a>{% endif %}
-</form>
+<div class="home-page"><h1 class="home-title visually-hidden">活動與獎勵</h1>
+<form method="get" action="/" role="search" data-partial=".home-page" data-loading="filter" class="home-search">
+<div class="home-search-line"><input aria-label="搜尋活動或獎勵" name="q" value="{{ query }}" maxlength="500" placeholder="例如：椅子、加速器、商店"><button>搜尋</button></div>
+{% if request is defined and request.query_params.get('status') is not none %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+<div class="home-controls">{% if all_count is defined %}<nav class="home-filters" aria-label="活動狀態">{% for item in status_counts %}<a data-partial=".home-page" data-loading="filter" href="{{ request.url.replace(query="").include_query_params(q=query, type=type, watched="1" if watched else "", status=item.value) }}"{% if status == item.value %} aria-current="page"{% endif %}>{{ '即將開始' if item.value == '尚未開始' else item.value }} {{ item.count }}</a>{% endfor %}<a data-partial=".home-page" data-loading="filter" href="{{ request.url.replace(query="").include_query_params(q=query, type=type, watched="1" if watched else "", status="") }}"{% if not status %} aria-current="page"{% endif %}>全部 {{ all_count }}</a></nav>{% endif %}
+<label class="home-type"><span class="visually-hidden">獎勵類型</span><select aria-label="獎勵類型" name="type"><option value="">獎勵類型</option>{% for value in reward_types %}<option{% if type == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+{% if not read_only %}<label class="watch-filter"><input type="checkbox" name="watched" value="1"{% if watched %} checked{% endif %}>只看關注</label>{% endif %}<button class="home-apply">套用</button></div></form>
+{% if week %}<nav class="home-week" aria-label="本週七天">{% for day in week %}<a href="/calendar?month={{ day.date[:7] }}&day={{ day.date }}{% if watched %}&watched=1{% endif %}"{% if day.today %} aria-current="date"{% endif %}><small>{{ day.weekday }}</small><b>{{ day.number }}</b>{% if day.today %}<small>今天</small>{% endif %}{% set resets = day.events|selectattr('kind', 'equalto', 'reset')|list %}{% set ends = day.events|selectattr('kind', 'equalto', 'end')|list %}{% if resets %}<small>{{ resets|length }} 項重置</small>{% endif %}{% for event in day.events if event.kind == "sunday" %}<small>{{ event.activity_title|default(event.title) }}</small>{% endfor %}{% if ends %}<small>{{ ends|length }} 項截止</small>{% endif %}</a>{% endfor %}</nav>{% endif %}
 {% if not configured %}<p role="status">尚未設定搜尋資料庫。</p>
 {% elif not results %}<p role="status">找不到符合的活動、獎勵取得方法或獎勵。</p>
 {% else %}
 {% if overview %}<p role="status">共 {{ results|length }} 個活動。</p>
-{% include "overview.html" %}
+{% if home_cards is defined %}{% include "home_cards.html" %}{% else %}{% include "overview.html" %}{% endif %}
 {% else %}<p role="status">共 {{ results|length }} 筆結果，包含已結束的活動。</p>
 {% with back = request.url.path ~ ("?" ~ request.url.query if request.url.query else "") if request is defined else '/' %}
 {% include "result_cards.html" %}
 {% endwith %}
 {% endif %}
 {% endif %}
+</div>
 {% endblock %}

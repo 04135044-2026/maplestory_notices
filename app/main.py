@@ -45,7 +45,7 @@ from app.notes import activity_note
 from app.notice_alert_service import NoticeAlerts
 from app.notice_schedule import NoticeSchedule
 from app.official_http import OfficialHTTP
-from app.overview import present_overview, reward_context
+from app.overview import reward_context
 from app.qa_routes import install_qa
 from app.qa_worker import QAWorker
 from app.reward_class_routes import install_reward_classes
@@ -559,6 +559,7 @@ def create_app(
         for_display=False,
         now=None,
         watched=False,
+        status_counts=None,
     ):
         if connection is None:
             raise HTTPException(503, "尚未設定搜尋資料庫")
@@ -572,6 +573,7 @@ def create_app(
                 for_display=for_display,
                 watched=watched,
                 include_watches=not app.state.read_only,
+                status_counts=status_counts,
             )
         except ValueError:
             logger.exception("Search data is not ready")
@@ -813,6 +815,11 @@ def create_app(
     ):
         watched = "" if app.state.read_only else watched
         now = clock()
+        from app.home import default_status, notice_cards, week_days
+        from app.overview import group_activities, should_group
+
+        status = default_status(request.query_params, q)
+        totals = {}
         rows = (
             results(
                 connection,
@@ -822,10 +829,28 @@ def create_app(
                 for_display=True,
                 now=now,
                 watched=watched == "1",
+                status_counts=totals,
             )
             if connection is not None
             else []
         )
+        overview = (
+            None
+            if watched == "1" or not should_group(q, type)
+            else group_activities(rows, status=status, now=now)
+        )
+        counts = [
+            {"value": v, "count": totals[v]}
+            for v in (
+                "進行中",
+                "尚未開始",
+                "仍可領獎",
+                "尚未開領",
+                "時間待確認",
+                "已結束",
+            )
+            if totals.get(v)
+        ]
         return templates.TemplateResponse(
             request=request,
             name="index.html",
@@ -838,9 +863,18 @@ def create_app(
                 "reward_types": REWARD_TYPES,
                 "configured": connection is not None,
                 "reward_context": reward_context,
-                "overview": None
-                if watched == "1"
-                else present_overview(rows, q, type, status=status, now=now),
+                "overview": overview,
+                "home_cards": notice_cards(overview, now) if overview else [],
+                "status_counts": counts,
+                "all_count": totals.get("", 0),
+                "week": week_days(
+                    lambda month: calendar_month(
+                        connection, month, now=now, watched=watched == "1"
+                    ),
+                    now,
+                )
+                if connection is not None
+                else [],
                 "watched": watched == "1",
             },
         )

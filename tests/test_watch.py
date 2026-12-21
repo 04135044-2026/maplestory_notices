@@ -366,7 +366,8 @@ def test_select_counts_fixed_with_many_watches(client):
                 current.append(len(statements))
             counts.append(current)
         # Search adds slot snapshot reads; activity HTML is unchanged.
-        assert counts[0] == counts[1] == [16, 16, 13, 14, 15, 17]
+        # Home includes five SELECTs for the shared calendar week.
+        assert counts[0] == counts[1] == [21, 21, 13, 14, 15, 17]
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)
 
@@ -554,7 +555,7 @@ def test_read_only_ignores_watch_filter_and_never_reads_private_watches(
     try:
         for path in ("/", "/?q=椅子", "/activities/" + reward["activity_id"]):
             # Search includes terminology, class and slot snapshots; notes do not.
-            response = read(path, 9 if path.startswith("/activities/") else 14)
+            response = read(path, 9 if path.startswith("/activities/") else 19)
             html = BeautifulSoup(response.text, "html.parser")
             assert not html.select(
                 'a[href="/watch"], form[method="post"], input[name="watched"]'
@@ -573,8 +574,8 @@ def test_read_only_ignores_watch_filter_and_never_reads_private_watches(
             {"q": "椅子"},
             {"q": "椅子", "status": reward["state"], "type": reward["reward"]["type"]},
         ):
-            plain_html = read("/", 14, params=params)
-            watched_html = read("/", 14, params={**params, "watched": "1"})
+            plain_html = read("/", 19, params=params)
+            watched_html = read("/", 19, params={**params, "watched": "1"})
             assert watched_html.text == plain_html.text
             plain_api = read("/api/search", 14, params=params).json()
             watched_api = read(

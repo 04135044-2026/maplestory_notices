@@ -256,7 +256,7 @@ def test_api_html_filters_and_length_limit_share_results(imported, settings):
         page = client.get("/", params={"q": "椅子"})
         assert page.status_code == 200
         assert all(r["reward"]["name"] in page.text for r in rows)
-        assert 'name="status"' in page.text and 'name="type"' in page.text
+        assert 'class="home-filters"' in page.text and 'name="type"' in page.text
         history = client.get("/", params={"q": "社團博覽會"})
         assert 'class="ended"' in history.text and "結束日期" in history.text
         assert "可能獎勵" in page.text

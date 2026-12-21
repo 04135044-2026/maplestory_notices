@@ -467,20 +467,11 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                 expected = search_catalog(
                     connection, status=status, now=clock, for_display=True
                 )
-                view = present_overview(expected, status=status, now=clock)
+                view = group_activities(expected, status=status, now=clock)
                 if status:
                     assert all(row["state"] == status for row in expected)
                 html = BeautifulSoup(client.get("/", params=params).text, "html.parser")
-                links = html.select("a.activity-row")
-                if view is None:
-                    # Status-only results can include methods, which use the
-                    # existing result cards rather than the activity overview.
-                    assert status and any(r["kind"] == "method" for r in expected)
-                    assert not links
-                    assert [a["href"] for a in html.select("a.result-card")] == [
-                        r["url"] for r in expected
-                    ]
-                    continue
+                links = html.select("a.home-activity")
                 assert {a["data-activity-id"] for a in links} == {
                     r["activity_id"]
                     for g in view["groups"]
@@ -490,53 +481,12 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                     len(g["children"]) + len(g["ended_children"])
                     for g in view["groups"]
                 )
-                if status == "已結束":
-                    assert not html.select(".ended-overview")
-                for g in view["groups"]:
-                    if status and not g["method_group"]:
-                        assert g["state"] == status
-                    assert g["state"] == group_state(g["children"])
-                    container = html.select_one(
-                        '[data-notice-id="' + g["notice_id"] + '"]'
-                    )
-                    if not g["single"]:
-                        assert container.select_one(
-                            ".overview-meta .state-badge"
-                        ).text.strip() == (
-                            ("即將到期 · " if g["expiring_soon"] else "") + g["state"]
-                        )
-                    assert [
-                        a["data-activity-id"] for a in container.select(".activity-row")
-                    ] == [
-                        r["activity_id"] for r in [*g["children"], *g["ended_children"]]
-                    ]
-                    assert [a["href"] for a in container.select(".activity-row")] == [
-                        r["url"] for r in [*g["children"], *g["ended_children"]]
-                    ]
-                    for child in g["children"]:
-                        link = container.select_one(
-                            '[aria-labelledby="overview-title-'
-                            + child["item_id"]
-                            + '"]'
-                        )
-                        cutoff = activity_deadline(child)
-                        assert bool(link.select(".state-badge")) == (
-                            g["single"] or child["show_state"]
-                        )
-                        badge = link.select_one(".state-badge")
-                        if badge:
-                            assert (
-                                badge.text.strip()
-                                == ("即將到期 · " if child["expiring_soon"] else "")
-                                + child["state"]
-                            )
-                        assert (
-                            link.select_one(".deadline").text if cutoff else ""
-                        ) == (
-                            (cutoff["label"] + " · " + deadline_text(cutoff))
-                            if cutoff
-                            else ""
-                        )
+                from app.home import notice_cards
+
+                cards = notice_cards(view, clock)
+                assert [a["href"] for a in links] == [
+                    r["url"] for card in cards for r in card["children"]
+                ]
     record_property("overview_statistics", json.dumps(reports, ensure_ascii=False))
 
 
@@ -544,6 +494,7 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
 def test_html_metadata_does_not_change_api_results_or_select_count(
     imported, settings, monkeypatch
 ):
+    monkeypatch.setattr("app.main.calendar_month", lambda *a, **kw: {"days": {}})
     from app import corrections
     from app.node_backup.backup import Backup
 

@@ -26,9 +26,23 @@
       .qa-history-pages { display: flex; justify-content: end; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
       .qa-original { white-space: pre-wrap; overflow-wrap: anywhere; }
       .qa-citation { margin: .5rem 0; }
+      .qa-top { display:flex; justify-content:space-between; align-items:end; gap:18px; margin:30px 0 16px; }
+      .qa-top h1 { margin:0; }
+      .qa-top p { margin:6px 0 0; color:var(--muted); }
+      .qa-top > a { flex-shrink:0; }
+      .qa-card-grid { align-items:start; }
+      .qa-card-title a { color:var(--ink); text-decoration:none; }
+      .qa-card-title a:hover { text-decoration:underline; }
+      .qa-citation > summary { border:0; padding:0; color:var(--deep); font-weight:700; }
+      .qa-card-grid .qa-facts:where(div) { padding-left:0; }
+      .qa-fact-sections .qa-card-section > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      .qa-delete button { background:transparent; color:var(--muted); border:0; padding:0; font-size:.85rem; }
+      @media(max-width:700px) { .qa-top { display:block; } .qa-top > a { display:inline-block; margin-top:12px; } }
       .qa-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
       .qa-card-section { margin: 1.25rem 0; min-width: 0; }
-      .qa-answer-card { min-width: 0; }
+      .qa-answer-card { min-width: 0; background: var(--surface); padding: 18px 22px; }
+      .qa-card-heading { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
+      .qa-deadline { color: var(--deep); white-space: nowrap; }
       .qa-card-meta { display: flex; flex-wrap: wrap; gap: .5rem; }
       .qa-card-title { font-size: 1.15rem; margin: .5rem 0; }
       .qa-card-title a { color: var(--deep); }
@@ -254,8 +268,9 @@
       <a href="/qa" {% if current_path.startswith('/qa') %}aria-current="page"{% endif %}>問答</a>{% endif %}
     {% endmacro %}
     {% macro admin() %}{% if not read_only %}
-      <details class="admin-menu"><summary>管理</summary><div class="admin-links">
-        <a href="/discover">公告</a><a href="/terms">術語</a><a href="/rewards/classes">獎勵分類</a><a href="/stats/models">模型統計</a>
+      {% set admin_paths = ['/discover', '/terms', '/rewards/classes', '/stats/models'] %}
+      <details class="admin-menu"><summary{% if current_path in admin_paths %} aria-current="page"{% endif %}>管理</summary><div class="admin-links">
+        {% for path, label in [('/discover', '公告'), ('/terms', '術語'), ('/rewards/classes', '獎勵分類'), ('/stats/models', '模型統計')] %}<a href="{{ path }}"{% if current_path == path %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
       </div></details>
     {% endif %}{% endmacro %}
     <header class="site-header"><div class="header-inner">

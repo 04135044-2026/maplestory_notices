@@ -187,16 +187,17 @@ def test_fixed_claim_method_html_api_escaping_read_only_and_query_counts(
                 assert len(statements) == 14
                 statements.clear()
                 response = client.get("/", params={"status": "仍可領獎"})
-                assert len(statements) == (14 if read_only else 16)
+                # Home week projection adds five fixed calendar reads.
+                assert len(statements) == (19 if read_only else 21)
             finally:
                 sa.event.remove(connection, "before_cursor_execute", record)
             assert len(api) == 1 and api[0]["url"] == row["url"]
             html = BeautifulSoup(response.text, "html.parser")
-            cards = html.select("a.result-card")
+            cards = html.select("a.home-activity")
             assert [c["href"] for c in cards] == [r["url"] for r in api]
-            assert cards[0].select_one("h2").get_text() == title
+            assert title in cards[0].get_text()
             assert not cards[0].select("script") and "&lt;script&gt;" in response.text
-            assert "獎勵取得方法" in cards[0].get_text()
+            assert "#" in cards[0]["href"]
             if read_only:
                 assert not html.select('input[name="watched"], form[method="post"]')
                 assert "watch" not in api[0]

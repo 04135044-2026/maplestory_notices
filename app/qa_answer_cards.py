@@ -3,6 +3,7 @@
 import sqlalchemy as sa
 
 from app import models as m
+from app.overview import activity_deadline
 from app.search_terms import SearchTerms, contains_terms
 from app.site_retrieval import ACTIVE_STATES, catalog, category_question
 from app.term_store import load_terms
@@ -166,6 +167,8 @@ def activity_cards(connection, facts, table_rows, now):
         target["headers"] = list(
             dict.fromkeys(row["header"] for row in target["rows"] if row.get("header"))
         )
+    for target in [*fact_cards.values(), *table_cards.values()]:
+        target["deadline"] = activity_deadline(target)
     return {
         "fact_sections": sections(fact_cards.values()),
         "table_sections": sections(table_cards.values()),

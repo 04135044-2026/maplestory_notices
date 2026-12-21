@@ -287,3 +287,30 @@
     focusCalendarExportError();
   });
 })();
+
+// Place cards by measured height while retaining chronological DOM order.
+(() => {
+  function layout() {
+    document.querySelectorAll('.home-cards, .qa-card-grid').forEach(container => {
+      const cards = [...container.children];
+      const desktop = window.innerWidth > 700;
+      const columns = container.matches('.home-cards') ? 3 : 2;
+      const width = (container.clientWidth - 18 * (columns - 1)) / columns;
+      const heights = Array(columns).fill(0);
+      cards.forEach((card, index) => {
+        card.style.position = desktop ? 'absolute' : '';
+        card.style.width = desktop ? `${width}px` : '';
+        const col = columns === 2 ? index % 2 : heights.indexOf(Math.min(...heights));
+        card.style.left = desktop ? `${col * (width + 18)}px` : '';
+        card.style.top = desktop ? `${heights[col]}px` : '';
+        heights[col] += card.offsetHeight + 18;
+      });
+      container.style.height = desktop ? `${Math.max(0, ...heights)}px` : '';
+    });
+  }
+  new MutationObserver(layout).observe(document.body, {childList: true, subtree: true});
+  window.addEventListener('resize', layout);
+  document.addEventListener('toggle', layout, true);
+  document.fonts.ready.then(layout);
+  layout();
+})();
