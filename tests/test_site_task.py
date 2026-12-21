@@ -24,6 +24,8 @@ def test_powershell_task_operations_and_definition_without_registration(tmp_path
             powershell,
             "-NoProfile",
             "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
             "-File",
             str(Path(__file__).with_name("site_task_mock.ps1")),
             "-FixtureRoot",

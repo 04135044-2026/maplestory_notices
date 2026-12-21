@@ -367,6 +367,30 @@ pytest 在收集測試前覆寫正式與 Node 資料庫環境變數，並在 SQL
 
 2026-12-07 經核准的清理已完成：刪除四筆測試假資料，`model_calls` 129 → 125，剩餘資料與其他 35 張表內容不變，正式 `provider='fake'` 為 0；備份與核對結果留在上述本機目錄，不提交資料。這次操作已完成，不應再次執行 `--apply`。
 
+### 獨立網站資料夾的部署
+
+`scripts/deploy-site.ps1` 相容 Windows PowerShell 5.1。以下為通過審查後的操作步驟；首次切換排程仍需維護者核准。來源與目標必須是分開的資料夾，提交請使用已核准的完整 40 字元 SHA。
+
+```powershell
+# 從開發資料夾執行；先預覽，再建立獨立 clone 與環境。
+.\scripts\deploy-site.ps1 -Action Prepare -Commit <approved-sha> -WhatIf
+.\scripts\deploy-site.ps1 -Action Prepare -Commit <approved-sha>
+```
+
+預設目標是 `$env:USERPROFILE\maple-site`，可用 `-TargetRoot` 指定。Prepare 不複製設定；目標已存在時只驗證提交、乾淨狀態與 Python 環境，不覆蓋。首次 Prepare 失敗時保留目標供檢查，不自動刪除。維護者核准後，另行複製 `.env` 到目標根目錄並移除 `MAPLE_TEST_DATABASE_URL`，不要將內容貼入終端或記錄。首次切換由 Claude 依工單 77 階段 2 執行：移除舊排程、停止舊程序，再從目標安裝排程並啟動。
+
+日常更新先確認目標沒有未提交的修改（設定及環境由 Git 忽略），排程指向該目標，再從開發資料夾執行：
+
+```powershell
+.\scripts\deploy-site.ps1 -Action Status
+.\scripts\deploy-site.ps1 -Action Deploy -Commit <approved-sha> -WhatIf
+.\scripts\deploy-site.ps1 -Action Deploy -Commit <approved-sha>
+```
+
+Deploy 只從本機來源取得提交，先比較候選提交的 Alembic head 與資料庫版本；不同即停止，不執行遷移。Prepare、更新與失敗退回都使用 `uv sync --frozen --extra retrieval --extra qa`，並以目標 Python 驗證三個網站選用套件可匯入。事前檢查通過後，停用排程、停止目標工作並確認 3221 已釋放，才切換檔案與同步套件；随後啟用排程並啟動，最多等待 180 秒確認四個主要端點都回 200。退回也依相同順序，結束時恢復排程啟用；若埠仍被占用就停止切換，不強制結束程序。失敗會退回原提交、重新同步及重啟，仍以非零狀態結束；若顯示 `ROLLBACK FAILED`，依訊息中的目前與原提交檢查環境和排程，不視為已恢復。原生命令輸出會隱藏，避免設定值進入部署記錄。
+
+手動退回時，先用 Status 查出 Previous，再以該 SHA 執行相同的 Deploy 指令；仍會檢查 schema 相容性。改設定只編輯目標資料夾的 `.env`，往後開發資料夾的設定不會同步。設定修改完畢後，從目標執行 `.\scripts\site-task.ps1 -Action Restart`，再檢查四個端點與 Status；設定檔不在 Git 退版範圍內。開發資料夾的 HEAD、分支及未提交檔案不會被部署腳本更動。
+
 ### 匯入 Node 備份
 
 匯入工具是純 Python，不需要 Node、Ollama 或生成模型。它接受網站匯出的 `maplestory-notices-backup`／version 1 JSON，先驗證檔名、base64、SHA-256 與快照引用，再於同一交易匯入。活動、獎勵取得方法和引用 ID 保持相容；相同檔案重複匯入不會產生重複資料。`maple_py` 是開發資料庫，請先確認 `.env` 的 `MAPLE_PY_DATABASE_URL`。
