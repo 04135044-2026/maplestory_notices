@@ -368,7 +368,9 @@ def test_qa_v2_uses_list_only_citations_and_rejects_unprovided_blocks(monkeypatc
     result = player_qa.PlayerQA(
         engine, retriever, generator(model), NOW, category_lists=True
     ).answer("椅子")
-    assert result["facts"] == [{"text": "雪花椅子", "block_ids": ["b1"]}]
+    assert result["facts"] == [
+        {"text": "雪花椅子", "block_ids": ["b1"], "answer_terms": []}
+    ]
     assert result["trace"]["invalid_block_ids"] == ["not-provided"]
     assert result["trace"]["invalid_fact_count"] == 1
     invalid = result["trace"]["model_citations"][-1]

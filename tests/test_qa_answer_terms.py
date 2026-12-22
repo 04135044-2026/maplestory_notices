@@ -80,6 +80,37 @@ def test_provider_schema_finishes_original_answer_before_annotations():
     assert fact_schema["additionalProperties"] is False
 
 
+@pytest.mark.parametrize(
+    "original, text, terms",
+    [
+        (
+            "90,000 + 擊敗梅琳（困難） 挑戰者：第1～300名",
+            "條件為90,000分、擊敗梅琳（困難），挑戰者第1～300名。",
+            ["90,000", "第1～300名"],
+        ),
+        (
+            "休非凱曼的帽子椅子 | 1",
+            "參加任務取得休非凱曼的帽子椅子。",
+            ["休非凱曼的帽子椅子"],
+        ),
+        (
+            "12 | 終末聯盟套組交換券",
+            "可取得終末聯盟套組交換券。",
+            ["終末聯盟套組交換券"],
+        ),
+    ],
+)
+def test_short_condition_and_reward_terms_pass_exact_validation(original, text, terms):
+    contexts = context()
+    contexts[0]["blocks"][0]["text"] = original
+    output = answer(["b"])
+    output["facts"][0]["text"] = text
+    output["fact_answer_terms"] = [terms]
+    result = service(FakeChat(outputs=[output], calls=[]), contexts).answer("q")
+    assert result["facts"][0]["answer_terms"] == terms
+    assert result["facts"][0]["text"] == text
+
+
 def test_only_cited_originals_validate_terms():
     contexts = context()
     contexts[0]["blocks"].append({"id": "c", "source_id": "B2", "text": "other"})

@@ -163,11 +163,18 @@ def metrics(case, response, input_tokens):
 
 def review_facts(case, raw_answer, response):
     blocks = {b["id"]: b for c in case["full_contexts"] for b in c["blocks"]}
-    valid = {json.dumps(f, sort_keys=True) for f in response.get("facts", [])}
+
+    # Annotation filtering does not determine whether the fact was accepted.
+    def identity(fact):
+        return json.dumps(
+            {"text": fact["text"], "block_ids": fact["block_ids"]}, sort_keys=True
+        )
+
+    valid = {identity(f) for f in response.get("facts", [])}
     return [
         {
             **fact,
-            "accepted": json.dumps(fact, sort_keys=True) in valid,
+            "accepted": identity(fact) in valid,
             "sources": [
                 {"block_id": bid, "original": blocks.get(bid)}
                 for bid in fact["block_ids"]

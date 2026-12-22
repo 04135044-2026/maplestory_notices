@@ -70,6 +70,15 @@ def test_all_generated_facts_have_originals_in_review_including_filtered_facts()
     assert rows[1]["sources"][0]["original"] is None
 
 
+def test_review_acceptance_ignores_annotations_but_requires_exact_fact():
+    fact = {"text": "椅子", "block_ids": ["b"], "answer_terms": ["wrong"]}
+    response = {"facts": [{**fact, "answer_terms": []}]}
+    raw = {"facts": [fact, {**fact, "text": "changed"}, {**fact, "block_ids": []}]}
+    rows = compare.review_facts(case(), raw, response)
+    assert [row["accepted"] for row in rows] == [True, False, False]
+    assert rows[0]["answer_terms"] == ["wrong"]
+
+
 def test_payload_mismatch_stops_before_model_call():
     class NeverCalled:
         def generate(self, messages):
