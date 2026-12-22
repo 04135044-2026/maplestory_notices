@@ -32,7 +32,7 @@ def completed(web, text="一般問題"):
     return url, row
 
 
-def test_answer_terms_are_capped_escaped_highlighted_and_legacy_unchanged(web):
+def test_answer_terms_only_highlight_escaped_originals_and_legacy_unchanged(web):
     url, row = completed(web)
     original = web.client.get(url).text
     assert 'class="qa-answer-terms"' not in original
@@ -51,10 +51,9 @@ def test_answer_terms_are_capped_escaped_highlighted_and_legacy_unchanged(web):
     )
     soup = BeautifulSoup(web.client.get(url).text, "html.parser")
     card = soup.select_one(".qa-fact-sections .qa-answer-card")
-    top = card.select_one(".qa-answer-terms")
-    assert [p.get_text() for p in top.find_all("p", recursive=False)] == terms[:3]
-    assert top.details.p.get_text() == "<img>"
-    assert not top.details.has_attr("open")
+    assert not soup.select(".qa-answer-terms")
+    assert "展開其餘" not in soup.get_text()
+    assert 'aria-label="答案"' not in str(card)
     assert not card.select("img, script")
     assert [
         mark.get_text() for mark in card.select_one(".qa-original").select("mark")

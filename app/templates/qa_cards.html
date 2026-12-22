@@ -8,7 +8,6 @@
 <h2>{{ section.title }}</h2><div class="qa-card-grid">
 {% for card in section.cards %}
 <article class="qa-answer-card{% if card.state == '已結束' %} ended{% endif %}" data-activity-id="{{ card.activity_id or '' }}">
-{% if not table and card.answer_terms %}<div class="qa-answer-terms" aria-label="答案">{% for term in card.answer_terms[:3] %}<p>{{ term }}</p>{% endfor %}{% if card.answer_terms|length > 3 %}<details><summary>展開其餘 {{ card.answer_terms|length - 3 }} 個答案</summary>{% for term in card.answer_terms[3:] %}<p>{{ term }}</p>{% endfor %}</details>{% endif %}</div>{% endif %}
 {% if card.state != '進行中' %}<div class="qa-card-meta">{{ state_badge(card) }}</div>{% endif %}
 <div class="qa-card-heading"><h3 class="qa-card-title">{% if card.activity_id %}<a href="/activities/{{ card.activity_id }}">{{ (card.activity_title)|activity_title }}</a>{% else %}{{ (card.activity_title)|activity_title }}{% endif %}</h3>{% if card.deadline %}<b class="qa-deadline">至 {{ card.deadline.date[5:]|replace('-', '/') }}</b>{% endif %}</div>
 {% if not card.deadline and card.participation|default({}) and card.participation.permanent %}<b class="qa-permanent">常駐</b>{% endif %}
