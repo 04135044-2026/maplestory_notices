@@ -474,6 +474,9 @@ class PlayerQA:
                 **trace,
                 **retrieval,
                 "model_citations": citations,
+                "model_answer_terms": [
+                    list(fact.answer_terms) for fact in answer.facts
+                ],
                 "invalid_block_ids": invalid,
                 "invalid_fact_count": invalid_fact_count,
                 "context_truncated": truncated,

@@ -41,3 +41,23 @@ def test_only_cited_originals_validate_terms():
         ]
         == []
     )
+
+
+def test_trace_preserves_terms_for_every_model_fact_before_validation():
+    output = answer(["b"])
+    output["facts"][0].update(
+        text="official wrong", answer_terms=["official", "wrong", "official"]
+    )
+    output["facts"].append(
+        {"text": "invalid", "block_ids": ["missing"], "answer_terms": ["invalid"]}
+    )
+    model = FakeChat(outputs=[output], calls=[])
+    result = service(model).answer("q")
+    assert result["trace"]["model_answer_terms"] == [
+        ["official", "wrong", "official"],
+        ["invalid"],
+    ]
+    assert result["facts"] == [
+        {"text": "official wrong", "block_ids": ["b"], "answer_terms": ["official"]}
+    ]
+    assert len(model.calls) == 1
