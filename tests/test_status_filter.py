@@ -162,7 +162,7 @@ def test_fixed_claim_method_html_api_escaping_read_only_and_query_counts(
     sa.event.listen(connection, "before_cursor_execute", record)
     try:
         rows = search_catalog(connection, status="仍可領獎", now=FIXED_NOW)
-        assert len(statements) == 16  # Also load anchors and current official rules.
+        assert len(statements) == 15  # Also load anchors and current official rules.
     finally:
         sa.event.remove(connection, "before_cursor_execute", record)
     assert len(rows) == 1
@@ -184,11 +184,11 @@ def test_fixed_claim_method_html_api_escaping_read_only_and_query_counts(
                 api = client.get("/api/search", params={"status": "仍可領獎"}).json()[
                     "results"
                 ]
-                assert len(statements) == 16
+                assert len(statements) == 15
                 statements.clear()
                 response = client.get("/", params={"status": "仍可領獎"})
                 # Home week projection adds five fixed calendar reads.
-                assert len(statements) == (23 if read_only else 25)
+                assert len(statements) == (20 if read_only else 22)
             finally:
                 sa.event.remove(connection, "before_cursor_execute", record)
             assert len(api) == 1 and api[0]["url"] == row["url"]

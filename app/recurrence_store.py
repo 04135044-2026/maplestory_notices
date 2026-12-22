@@ -207,9 +207,34 @@ def load(connection, values, *, rows=None):
 def inference_note(anchor):
     return (
         "每兩週舉辦一次，依 "
-        + datetime.fromisoformat(anchor["start"]).strftime("%Y/%m/%d")
-        + " 實際舉辦日推算"
+        + datetime.fromisoformat(anchor["not_before"]).strftime("%Y/%m/%d")
+        + " 首次舉辦日推算"
     )
+
+
+def phase_windows(anchor, start, end):
+    """Ignore optional phases as a group if any entry is invalid."""
+    phases = anchor.get("phases", [])
+    if not isinstance(phases, list):
+        return []
+    result = []
+    for phase in phases:
+        if not isinstance(phase, dict):
+            return []
+        a, b = phase.get("start_minutes"), phase.get("end_minutes")
+        name = phase.get("name")
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or type(a) is not int
+            or type(b) is not int
+            or not 0 <= a < b <= (end - start).total_seconds() / 60
+        ):
+            return []
+        result.append(
+            (name, start + timedelta(minutes=a), start + timedelta(minutes=b))
+        )
+    return result
 
 
 def label(period, now):
@@ -225,6 +250,14 @@ def label(period, now):
         [
             *(["最近一次 " + text(past[-1])] if past else []),
             *(["下次 " + text(future[0])] if future else []),
+            *(
+                [
+                    name + " " + text((a, b))
+                    for name, a, b in phase_windows(value["anchor"], *future[0])
+                ]
+                if future
+                else []
+            ),
             inference_note(value["anchor"]),
         ]
     )

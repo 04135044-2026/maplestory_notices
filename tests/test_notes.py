@@ -258,7 +258,7 @@ def test_note_routes_are_read_only_and_share_data(
             count = len(statements)
             page = client.get("/activities/" + aid)
             assert len(statements) == count * 2 + 4
-            assert count == 11 and all(
+            assert count == 10 and all(
                 s.lstrip().upper().startswith("SELECT") for s in statements
             )
             assert page.status_code == 200
@@ -304,13 +304,13 @@ def test_note_routes_are_read_only_and_share_data(
                 )["display"]
                 statements.clear()
                 note = client.get("/api/activities/" + entry["id"]).json()
-                assert len(statements) == 11
+                assert len(statements) == 10
                 assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
                 assert bool(note["related_notices"]) == (
                     entry["id"] in GOLDEN["related"]
                 )
                 page = client.get("/activities/" + entry["id"])
-                assert page.status_code == 200 and len(statements) == 26
+                assert page.status_code == 200 and len(statements) == 24
                 html = BeautifulSoup(page.text, "html.parser")
                 assert [v["id"] for v in html.select("article.note-method")] == [
                     v["id"] for v in note["methods"]

@@ -1,5 +1,7 @@
+import json
 from copy import deepcopy
 from datetime import datetime
+from pathlib import Path
 
 from test_summary_apply import summary_db as summary_db
 
@@ -7,15 +9,32 @@ from app.periods import TAIPEI, activity_state, period_text
 from app.recurrence import recurrence_rule
 
 SOURCE = {"id": "official", "text": "以兩週為週期進行，星期五18點 ~ 星期天22點"}
-ANCHOR = dict(
-    start="2026-12-18T18:00:00+08:00",
-    end="2026-12-20T22:00:00+08:00",
-    not_before="2026-12-18T18:00:00+08:00",
-    timezone="Asia/Taipei",
-    source_type="maintainer",
-    source_note="維護者 2026-12-21；工單 78 D2～D4",
+ANCHOR = json.loads(
+    Path(".scratch/python-rewrite/78-stage2/anchor.json").read_text(encoding="utf-8")
 )
 NOW = datetime(2026, 12, 22, tzinfo=TAIPEI)
+
+
+def test_invalid_optional_phases_preserve_occurrences():
+    from app.recurrence_store import label, project, windows
+
+    for phases in [
+        None,
+        {},
+        [None],
+        [{"name": "invalid", "start_minutes": -1, "end_minutes": 30}],
+        [{"name": "invalid", "start_minutes": 0, "end_minutes": 3121}],
+        [{"name": "invalid", "start_minutes": 30, "end_minutes": 30}],
+        [{"name": "invalid", "start_minutes": "0", "end_minutes": 30}],
+    ]:
+        anchor = {**ANCHOR, "phases": phases}
+        period = project({("a", None): {}}, {"a": (recurrence_rule(SOURCE), anchor)})[
+            ("a", None)
+        ]["participation"]
+        assert windows(period, NOW, NOW.replace(month=1, year=2027))
+        text = label(period, NOW)
+        assert "下次 2027/01/01 18:00" in text
+        assert "invalid" not in text and "派對競技場" not in text
 
 
 def test_projection_all_scopes_and_preserves_input():
@@ -36,7 +55,7 @@ def test_projection_all_scopes_and_preserves_input():
         assert (
             "常駐" in text and "2026/12/18 18:00" in text and "2027/01/01 18:00" in text
         )
-        assert "每兩週舉辦一次，依 2026/12/18 實際舉辦日推算" in text
+        assert "每兩週舉辦一次，依 2026/07/31 首次舉辦日推算" in text
         assert "工單" not in text and ANCHOR["source_note"] not in text
 
 
@@ -81,6 +100,7 @@ def test_calendar_lower_bound_and_export():
         end=date(2027, 1, 31),
     )
     assert ics.count("BEGIN:VEVENT") == 3
+    assert "每兩週舉辦一次，依 2026/07/31 首次舉辦日推算" in ics.replace("\r\n ", "")
     assert "工單" not in ics and ANCHOR["source_note"] not in ics
     assert "DTEND:20270103T140000Z" in ics
     assert "BEGIN:VEVENT" not in export_calendar(
@@ -95,8 +115,15 @@ def test_calendar_lower_bound_and_export():
     assert [d for d, events in data["days"].items() if events] == [
         f"2027-01-{n:02}" for n in [1, 2, 3, 15, 16, 17, 29, 30, 31]
     ]
+    july = build_month([record], "2026-07", now=NOW)
+    assert [d for d, events in july["days"].items() if events] == ["2026-07-31"]
+    august = build_month([record], "2026-08", now=NOW)
+    assert all(august["days"][d] for d in ["2026-08-01", "2026-08-02"])
     data = build_month([record], "2026-12", now=NOW)
     assert [d for d, events in data["days"].items() if events] == [
+        "2026-12-04",
+        "2026-12-05",
+        "2026-12-06",
         "2026-12-18",
         "2026-12-19",
         "2026-12-20",
@@ -124,7 +151,8 @@ def test_open_export_cap_and_existing_events_unchanged():
     )[("a", None)]
     activities = export_activities([record])
     result = export_calendar(activities, NOW, "https://example.test", {})
-    assert result.count("BEGIN:VEVENT") == 14
+    # All dates now includes the ten confirmed occurrences before December.
+    assert result.count("BEGIN:VEVENT") == 24
     assert "202707" not in result
     assert before.replace("END:VCALENDAR\r\n", "") in result
     rows = present_export(
@@ -230,7 +258,11 @@ def test_current_note_calendar_and_export_ui(summary_db, settings):
     with TestClient(app) as client:
         detail = client.get(f"/activities/{aid}")
         assert detail.status_code == 200
-        assert "每兩週舉辦一次，依 2026/12/18 實際舉辦日推算" in detail.text
+        assert "每兩週舉辦一次，依 2026/07/31 首次舉辦日推算" in detail.text
+        for phase in ANCHOR["phases"]:
+            assert phase["name"] in detail.text
+        for time in ["20:30", "21:00", "22:00"]:
+            assert "2027/01/03 " + time in detail.text
         assert "工單" not in detail.text and ANCHOR["source_note"] not in detail.text
         page = client.get(
             "/calendar", params={"month": "2027-01", "export_range": "all"}
