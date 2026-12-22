@@ -213,7 +213,7 @@ def search_catalog(
             "needs_reanalysis": activity["needs_reanalysis"],
             "participation": participation,
             "claim": claim,
-            "participation_text": period_text(participation),
+            "participation_text": period_text(participation, now=now),
             "claim_text": period_text(claim),
             "end_date": end["date"] if end else None,
             "availability": reward_availability(dates, now),

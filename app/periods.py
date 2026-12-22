@@ -16,7 +16,8 @@ PHASE = re.compile(
 SOURCE_DATE = re.compile(r"(?:(\d{4})/)?(\d{1,2})/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?")
 TAIPEI = ZoneInfo("Asia/Taipei")
 DELIVERY = re.compile(
-    r"將於\s*\d{4}/\d{1,2}/\d{1,2}(?:\s+\d{1,2}:\d{2})?\s*前[^。；\n]{0,30}(?:派發|寄出|派至|發放)"
+    r"將於\s*\d{4}/\d{1,2}/\d{1,2}(?:\s+\d{1,2}:\d{2})?"
+    r"\s*(?:[（(][一二三四五六日天][）)]\s*)?前[^。；\n]{0,30}(?:派發|寄出|派至|發放)"
 )
 
 
@@ -420,6 +421,8 @@ def _activity_state(periods, now):
 
 def activity_state(periods, now):
     """Keep explicit timelines authoritative; expire unknowns from the notice."""
+    if periods.get("participation", {}).get("recurrence_pending"):
+        return "時間待確認"
     state = _activity_state(periods, now)
     participation = periods.get("participation", {})
     whole = periods.get("announcement")
@@ -517,8 +520,13 @@ def _restore_timelines(rows, require_search=False):
 
 def database_timelines(connection, *, require_search=False):
     """Load all current timelines in one SELECT, excluding reward/history rows."""
-    return _restore_timelines(
-        connection.execute(_current_period_query()).mappings(), require_search
+    from app.recurrence_store import load
+
+    return load(
+        connection,
+        _restore_timelines(
+            connection.execute(_current_period_query()).mappings(), require_search
+        ),
     )
 
 
@@ -551,6 +559,11 @@ def database_timeline(
     result = _restore_timelines(rows).get((activity_id, method_id))
     if not result:
         raise LookupError("No current periods for this activity or method")
+    from app.recurrence_store import load
+
+    result = load(connection, {(activity_id, method_id): result})[
+        (activity_id, method_id)
+    ]
     if supplement_notice:
         from app.notice_periods import announcement_period, with_announcement
 
@@ -634,8 +647,12 @@ def reward_availability(periods, now):
     )
 
 
-def period_text(period):
+def period_text(period, *, now=None):
     """Render the stored date precision without inventing a time of day."""
+    if period.get("recurrence"):
+        from app.recurrence_store import label
+
+        return label(period, now or datetime.now(TAIPEI))
     if period.get("permanent"):
         return "常駐活動"
     if period.get("phases"):

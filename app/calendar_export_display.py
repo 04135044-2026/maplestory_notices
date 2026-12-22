@@ -47,7 +47,7 @@ def range_query(bounds):
 
 
 def has_export_events(activity, selected=()):
-    return bool(activity["dates"]) or any(
+    return bool(activity["dates"] or activity.get("sessions")) or any(
         r["frequency"] in selected and r["occurrences"] for r in activity["reminders"]
     )
 
@@ -81,9 +81,17 @@ def present_export(activities, previous, bounds, *, now):
     start, end = (None, None) if bounds["error"] else (bounds["start"], bounds["end"])
     all_dates = []
     for activity in activities:
-        clipped = clip_export_activity(activity, start, end)
+        clipped = clip_export_activity(activity, start, end, now=now)
         dates = sorted(
             {(export_point_day(d["point"]), d["label"]) for d in clipped["dates"]}
+        )
+        dates.extend((a.date(), "場次") for a, b in clipped.get("sessions", []))
+        from app.calendar_export import recurrence_end
+
+        clipped["recurrence_limit"] = (
+            ("只匯出到 " + recurrence_end(now).strftime("%Y/%m/%d") + "（半年內）")
+            if activity.get("recurrence") and end is None
+            else ""
         )
         all_dates.extend(day for day, _ in dates)
         has_content = has_export_events(clipped, ("DAILY", "WEEKLY"))

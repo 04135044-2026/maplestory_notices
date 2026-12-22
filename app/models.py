@@ -5,6 +5,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.cash_slot_schema import correction_table, reference_table
+from app.recurrence_schema import table as recurrence_table
 from app.reward_class_schema import job_table
 from app.reward_class_schema import tables as reward_class_tables
 from app.reward_classes import FINE_CLASSES
@@ -855,3 +856,6 @@ retrieval_vectors = sa.Table(
         "ix_retrieval_vectors_model", "model_name", "model_revision", "composition"
     ),
 )
+
+
+recurrence_anchors = recurrence_table(metadata)

@@ -21,7 +21,8 @@
 <div class="export-list-bar"><span>共 {{ export_view.rows|length }} 個活動</span><label class="calendar-select-all" hidden><input type="checkbox" data-calendar-select-all>全選活動</label></div>
 <ul class="export-rows">{% for activity in export_view.rows %}<li data-export-activity="{{ activity.activity_id }}">
 <label><input type="checkbox" name="activity" value="{{ activity.activity_id }}"{% if activity.activity_id in export_selected %} checked{% endif %}>{{ (activity.activity_title)|activity_title }}</label>
-<span class="export-dates">{{ activity.date_label if activity.dates else ('只有重置提醒' if activity.reminders else '沒有確定日期') }}</span>
+<span class="export-dates">{{ activity.date_label if activity.dates or activity.sessions else ('只有重置提醒' if activity.reminders else '沒有確定日期') }}</span>
+{% if activity.recurrence_limit %}<span>{{ activity.recurrence_limit }}</span>{% endif %}
 <div class="export-reminders">{% for option in activity.options %}<label><input type="checkbox" name="{{ 'weekly' if option.frequency == 'WEEKLY' else 'daily' }}" value="{{ activity.activity_id }}" aria-label="{{ (activity.activity_title)|activity_title }} · {{ option.label }}（{{ option.count }} 次）"{% if option.frequency in export_options.get(activity.activity_id, []) %} checked{% endif %}>{{ option.label }}（{{ option.count }} 次）</label>{% endfor %}</div>
 </li>{% else %}<li>目前區段與篩選沒有可匯出的活動。</li>{% endfor %}</ul>
 {% if export_view.ongoing %}<p class="export-ongoing">另有 {{ export_view.ongoing }} 個活動進行中，但開始與截止都在區段外，沒有日期可匯出。</p>{% endif %}

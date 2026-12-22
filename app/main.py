@@ -735,7 +735,7 @@ def create_app(
                 a
                 for a in activities
                 if has_export_events(
-                    clip_export_activity(a, bounds["start"], bounds["end"]),
+                    clip_export_activity(a, bounds["start"], bounds["end"], now=now),
                     options.get(a["activity_id"], []),
                 )
             ]
@@ -772,9 +772,9 @@ def create_app(
                 for frequency in options.get(a["activity_id"], [])
                 if any(
                     r["frequency"] == frequency
-                    for r in clip_export_activity(a, bounds["start"], bounds["end"])[
-                        "reminders"
-                    ]
+                    for r in clip_export_activity(
+                        a, bounds["start"], bounds["end"], now=now
+                    )["reminders"]
                 )
             ]
             for a in actual

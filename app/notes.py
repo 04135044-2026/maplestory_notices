@@ -119,6 +119,9 @@ def activity_note(
         ).mappings(),
         require_search=True,
     )
+    from app.recurrence_store import load
+
+    periods = load(connection, periods)
     evidence = {}
     for row in connection.execute(
         select(
@@ -190,7 +193,7 @@ def activity_note(
     def display_periods(scope):
         values = periods[(activity_id, None if scope == "activity" else scope)]
         return [
-            {"kind": key, "label": label, "text": period_text(values[key])}
+            {"kind": key, "label": label, "text": period_text(values[key], now=now)}
             for key, label in PERIOD_LABELS.items()
             if (key != "effect" or values[key].get("source"))
             and (

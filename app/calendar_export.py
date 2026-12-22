@@ -1,5 +1,6 @@
 """Calendar export projection and RFC 5545 serialization, without I/O."""
 
+import calendar
 import hashlib
 import json
 from datetime import UTC, date, datetime, timedelta
@@ -101,6 +102,9 @@ def export_activities(records, *, watched=False, notice=""):
             )
         }
         activity.update(dates=dates, reminders=reminders)
+        recurrence = record["timeline"].get("participation", {}).get("recurrence")
+        if recurrence:
+            activity["recurrence"] = recurrence
         activity["version"] = _hash(
             sorted(
                 (
@@ -113,6 +117,8 @@ def export_activities(records, *, watched=False, notice=""):
                 for d in dates
             )
         )
+        if recurrence:
+            activity["version"] = _hash([activity["version"], recurrence])
         activity["reminder_versions"] = {
             freq: _hash(
                 sorted(
@@ -155,7 +161,14 @@ def export_point_day(point):
     )
 
 
-def clip_export_activity(activity, start=None, end=None):
+def recurrence_end(now):
+    today = now.astimezone(TAIPEI).date()
+    month = today.month + 6
+    year, month = today.year + (month - 1) // 12, (month - 1) % 12 + 1
+    return date(year, month, min(today.day, calendar.monthrange(year, month)[1]))
+
+
+def clip_export_activity(activity, start=None, end=None, *, now=None):
     """Project inclusive Taipei dates without mutating the full-activity versions.
 
     Bounds are dates or None. Reminder occurrences always follow the original
@@ -205,8 +218,33 @@ def clip_export_activity(activity, start=None, end=None):
         if occurrences:
             reminders.append({**rule, "occurrences": occurrences})
 
+    sessions = []
+    if activity.get("recurrence"):
+        from app.recurrence_store import windows
+
+        clock = now or datetime.now(TAIPEI)
+        lower = (
+            start
+            or datetime.fromisoformat(
+                activity["recurrence"]["anchor"]["not_before"]
+            ).date()
+        )
+        upper = end or recurrence_end(clock)
+        if lower <= upper:
+            sessions = [
+                (a, b)
+                for a, b in windows(
+                    {"recurrence": activity["recurrence"]},
+                    datetime.combine(lower, datetime.min.time(), TAIPEI),
+                    datetime.combine(
+                        upper + timedelta(days=1), datetime.min.time(), TAIPEI
+                    ),
+                )
+                if lower <= a.date() <= upper
+            ]
     return {
         **activity,
+        "sessions": sessions,
         "dates": dates,
         "reminders": reminders,
         "options": [
@@ -283,7 +321,7 @@ def export_calendar(activities, now, origin, options, *, start=None, end=None):
         "CALSCALE:GREGORIAN",
     ]
     for activity in activities:
-        activity = clip_export_activity(activity, start, end)
+        activity = clip_export_activity(activity, start, end, now=now)
         aid = activity["activity_id"]
 
         def event(identity, title, description, start, extra=()):
@@ -343,6 +381,21 @@ def export_calendar(activities, now, origin, options, *, start=None, end=None):
                 title,
                 description(mid, entry["source"], entry["source"].get("text", "")),
                 dtstart,
+            )
+        for a, b in activity.get("sessions", []):
+            value = activity["recurrence"]
+            event(
+                [aid, "recurrence", a.isoformat()],
+                activity_title(activity["activity_title"]),
+                description(
+                    None,
+                    value["rule"]["source"],
+                    value["rule"]["source"]["text"]
+                    + "\n\u57fa\u6e96\u4f86\u6e90\uff1a"
+                    + value["anchor"]["source_note"],
+                ),
+                "DTSTART:" + _utc(a),
+                ["DTEND:" + _utc(b)],
             )
         for rule in activity["reminders"]:
             if rule["frequency"] not in options.get(aid, []):

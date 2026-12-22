@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from app.calendar import month_start
 
 KINDS = (
+    ("recurrence", "隔週活動"),
     ("sunday", "星期天楓之谷"),
     ("reset", "每週重置"),
     ("start", "開始"),

@@ -76,6 +76,7 @@ def test_all_notes_against_actual_node_player_renderer(imported, record_property
         ).mappings()
     }
     differences = []
+    changed78 = set()
     stats = Counter()
     for expected in GOLDEN["entries"]:
         actual = activity_note(
@@ -88,7 +89,14 @@ def test_all_notes_against_actual_node_player_renderer(imported, record_property
         stats["empty_headers_hidden"] += not actual["display"]["summary_rows"]
         assert hashed(actual["title"]) == expected["title_hash"]
         assert hashed(actual["official_url"]) == expected["official_url_hash"]
-        assert actual["state"] == expected["state"]
+        expected78 = {
+            "《夢幻共演Ten》中獎名單公佈": "進行中",
+            "派對樂園": "時間待確認",
+        }.get(actual["title"])
+        assert actual["state"] == (expected78 or expected["state"])
+        if expected78:
+            changed78.update([actual["id"], *(v["id"] for v in actual["methods"])])
+            assert all(v["state"] == expected78 for v in actual["methods"])
         if periods(actual["periods"], (actual["id"], None)) != expected["periods"]:
             differences.append(
                 [
@@ -203,7 +211,15 @@ def test_all_notes_against_actual_node_player_renderer(imported, record_property
                 differences.append(
                     [method["id"], "state", method["state"], node["state"]]
                 )
-    assert differences == [e["difference"] for e in EXCEPTIONS]
+
+    def baseline(d):
+        return not (
+            d[0] in changed78 and d[1] in ("activity-periods", "periods", "state")
+        )
+
+    assert list(filter(baseline, differences)) == [
+        e["difference"] for e in EXCEPTIONS if baseline(e["difference"])
+    ]
     assert len(GOLDEN["entries"]) == 75
     assert sum(len(e["methods"]) for e in GOLDEN["entries"]) == 207
     assert sum(len(m["facts"]) for e in GOLDEN["entries"] for m in e["methods"]) == 859
@@ -242,7 +258,7 @@ def test_note_routes_are_read_only_and_share_data(
             count = len(statements)
             page = client.get("/activities/" + aid)
             assert len(statements) == count * 2 + 4
-            assert count == 9 and all(
+            assert count == 11 and all(
                 s.lstrip().upper().startswith("SELECT") for s in statements
             )
             assert page.status_code == 200
@@ -288,13 +304,13 @@ def test_note_routes_are_read_only_and_share_data(
                 )["display"]
                 statements.clear()
                 note = client.get("/api/activities/" + entry["id"]).json()
-                assert len(statements) == 9
+                assert len(statements) == 11
                 assert all(s.lstrip().upper().startswith("SELECT") for s in statements)
                 assert bool(note["related_notices"]) == (
                     entry["id"] in GOLDEN["related"]
                 )
                 page = client.get("/activities/" + entry["id"])
-                assert page.status_code == 200 and len(statements) == 22
+                assert page.status_code == 200 and len(statements) == 26
                 html = BeautifulSoup(page.text, "html.parser")
                 assert [v["id"] for v in html.select("article.note-method")] == [
                     v["id"] for v in note["methods"]

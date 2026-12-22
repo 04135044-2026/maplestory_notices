@@ -174,6 +174,23 @@ def build_month(records, month, *, now, watched=False, notice=""):
             label = activity_title(record["activity_title"])
             if mid and title != label:
                 label += " › " + title
+            from app.recurrence_store import windows
+
+            for a, b in windows(
+                timeline.get("participation", {}),
+                datetime.combine(first, datetime.min.time(), TAIPEI),
+                datetime.combine(last + timedelta(days=1), datetime.min.time(), TAIPEI),
+            ):
+                day = max(first, a.date())
+                while day <= min(last, b.date()):
+                    add(
+                        "recurrence",
+                        day,
+                        mid,
+                        label,
+                        timeline["participation"]["source"],
+                    )
+                    day += timedelta(days=1)
             for kind, day, source, _missing in _boundaries(timeline):
                 if mid and (kind, day) in activity_dates:
                     continue
