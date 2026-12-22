@@ -99,9 +99,6 @@ def test_deploy_contract(tmp_path, scenario):
         "portrelease",
         "schemaequal",
         "schemadifferent",
-        "httpok",
-        "httptimeout",
-        "httpstatus",
     ],
 )
 def test_deploy_boundaries(tmp_path, scenario):
@@ -201,7 +198,99 @@ def test_f3_lifecycle_contract():
 
 def test_f4_health_default():
     script = (Path(__file__).parents[1] / "scripts/deploy-site.ps1").read_text()
-    assert "$TimeoutSeconds = 180" in script
+    assert "$TimeoutSeconds = 360" in script
+
+
+@pytest.mark.parametrize(
+    "scenario", ["ok", "warmtimeout", "warmstatus", "notready", "badstatus", "slow"]
+)
+def test_health_phases(tmp_path, scenario):
+    shell = shutil.which("powershell.exe")
+    if not shell:
+        pytest.skip("Windows PowerShell required")
+    script = Path(__file__).parents[1] / "scripts/deploy-site.ps1"
+    harness = tmp_path / "health.ps1"
+    harness.write_text(
+        r"""
+param($Library, $Scenario)
+$ErrorActionPreference = 'Stop'
+. $Library -Library
+$script:now = [datetime]'2026-12-22'
+$script:calls = [System.Collections.Generic.List[string]]::new()
+$script:active = $false
+function Get-Date { return $script:now }
+function Start-Sleep($Milliseconds) {
+    $script:now = $script:now.AddMilliseconds($Milliseconds)
+}
+function Invoke-WebRequest($Uri, [switch]$UseBasicParsing, $TimeoutSec) {
+    if ($script:active) { throw 'overlap' }
+    $script:active = $true
+    try {
+        $path = ([uri]$Uri).AbsolutePath
+        $script:calls.Add("${path}:${TimeoutSec}")
+        $script:now = $script:now.AddSeconds($TimeoutSec)
+        if ($Scenario -eq 'notready') { throw 'not ready' }
+        if ($TimeoutSec -gt 3) {
+            if ($Scenario -eq 'warmtimeout') { throw 'warm-up timed out' }
+            if ($Scenario -eq 'warmstatus') { return @{StatusCode=503} }
+        } elseif ($Scenario -eq 'slow' -and $script:calls.Count -gt 4) {
+            throw 'timeout'
+        }
+        if ($Scenario -eq 'badstatus' -and $script:calls.Count -gt 4) {
+            return @{StatusCode=503}
+        }
+        return @{StatusCode=200}
+    } finally { $script:active = $false }
+}
+$failed = $false
+try { Wait-DeployHealth } catch {
+    if (
+        $_.Exception.Message -ne
+        'HTTP readiness timed out; four endpoints must return 200.'
+    ) { throw }
+    $failed = $true
+}
+$expectedFailure = $Scenario -in 'notready','badstatus','slow'
+if ($failed -ne $expectedFailure) { throw 'Wrong outcome' }
+if (($script:now - [datetime]'2026-12-22').TotalSeconds -gt 360) {
+    throw 'Budget exceeded'
+}
+if ($Scenario -eq 'notready') {
+    if (@($script:calls | Where-Object { $_ -ne '/api/health:3' }).Count) {
+        throw 'Warmed before ready'
+    }
+} else {
+    $expected = (
+        '/api/health:3,/:60,/qa:60,/calendar:60,/api/health:3,/:3,/qa:3,/calendar:3'
+    )
+    if (($script:calls.GetRange(0,8) -join ',') -ne $expected) {
+        throw 'Incorrect phase order or timeout'
+    }
+    if (@($script:calls | Where-Object { $_ -match ':60$' }).Count -ne 3) {
+        throw 'Warm-up repeated'
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            shell,
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(harness),
+            str(script),
+            scenario,
+        ],
+        capture_output=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, (result.stdout + result.stderr).decode(
+        errors="replace"
+    )
 
 
 def test_f5_step_diagnostics():

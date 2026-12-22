@@ -65,18 +65,41 @@ function Restart-DeploySite($Root) {
     $task = Get-DeployTask
     $null = $task.Run($null)
 }
-function Wait-DeployHealth([int]$TimeoutSeconds = 180) {
+function Wait-DeployHealth([int]$TimeoutSeconds = 360) {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $timeoutMessage = 'HTTP readiness timed out; four endpoints must return 200.'
+    # Reserve each request timeout within the shared budget.
+    do {
+        if (((Get-Date).AddSeconds(3)) -gt $deadline) { throw $timeoutMessage }
+        $ready = $false
+        try {
+            $response = Invoke-WebRequest -Uri 'http://127.0.0.1:3221/api/health' -UseBasicParsing -TimeoutSec 3
+            $ready = $response.StatusCode -eq 200
+        } catch {}
+        if ($ready) { break }
+        if (((Get-Date).AddMilliseconds(500)) -gt $deadline) { throw $timeoutMessage }
+        Start-Sleep -Milliseconds 500
+    } while ($true)
+    foreach ($path in '/','/qa','/calendar') {
+        $remaining = [int][Math]::Floor(($deadline - (Get-Date)).TotalSeconds)
+        if ($remaining -le 0) { throw $timeoutMessage }
+        # Synchronous single attempts; do not retry timed-out warm-ups.
+        try {
+            $null = Invoke-WebRequest -Uri ('http://127.0.0.1:3221' + $path) -UseBasicParsing -TimeoutSec ([Math]::Min(60, $remaining))
+        } catch {}
+    }
     do {
         $ok = $true
         foreach ($path in '/api/health','/','/qa','/calendar') {
+            if (((Get-Date).AddSeconds(3)) -gt $deadline) { throw $timeoutMessage }
             try {
                 $response = Invoke-WebRequest -Uri ('http://127.0.0.1:3221' + $path) -UseBasicParsing -TimeoutSec 3
                 if ($response.StatusCode -ne 200) { $ok = $false }
             } catch { $ok = $false }
         }
         if ($ok) { return }
-        if ((Get-Date) -ge $deadline) { throw 'HTTP readiness timed out; four endpoints must return 200.' }
+        if ((Get-Date) -ge $deadline) { throw $timeoutMessage }
+        if (((Get-Date).AddMilliseconds(500)) -gt $deadline) { throw $timeoutMessage }
         Start-Sleep -Milliseconds 500
     } while ($true)
 }
