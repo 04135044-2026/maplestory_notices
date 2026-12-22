@@ -15,6 +15,9 @@ PHASE = re.compile(
 
 SOURCE_DATE = re.compile(r"(?:(\d{4})/)?(\d{1,2})/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?")
 TAIPEI = ZoneInfo("Asia/Taipei")
+DELIVERY = re.compile(
+    r"將於\s*\d{4}/\d{1,2}/\d{1,2}(?:\s+\d{1,2}:\d{2})?\s*前[^。；\n]{0,30}(?:派發|寄出|派至|發放)"
+)
 
 
 def endpoint(match, years, bounds=None):
@@ -63,7 +66,7 @@ def date_range(source, years, bounds=None):
             if points[0]["date"] <= points[1]["date"]
             else {"source": source}
         )
-    if re.search(
+    if DELIVERY.search(source["text"]) or re.search(
         r"截止|期限|為止|維護前|維持至|持續至|到期|可領取時間.*至|可領取時間.*~",
         source["text"],
     ):
@@ -215,6 +218,24 @@ def timeline(item, method=None, *, strict_scope=True):
     )
     if permanent:
         participation = {"source": selected, "permanent": True}
+        if modern and re.search(r"1900/.*2100/", selected["text"]):
+            deadlines = [
+                date_range(s, [])
+                for s in sources
+                if not s.get("rows")
+                and (
+                    DELIVERY.search(s["text"])
+                    or re.match(
+                        r"^(?:領獎|獎勵領取|領取)(?:期間|時間|期限|截止)", normalized(s)
+                    )
+                )
+            ]
+            deadlines = [p for p in deadlines if p.get("end")]
+            if deadlines:
+                participation = {
+                    **max(deadlines, key=lambda p: p["end"]["date"]),
+                    "deadline_only": True,
+                }
     elif selected:
         participation = parse(selected)
     elif item.get("template") == "beanfun-event-layout-v1" and not item.get(
@@ -351,6 +372,8 @@ def _activity_state(periods, now):
     )
     if participation.get("permanent"):
         return "進行中"
+    if participation.get("deadline_only"):
+        return "已結束" if compare(participation.get("end"), now) == 1 else "進行中"
     phases = participation.get("phases", [])
     if (
         phases
