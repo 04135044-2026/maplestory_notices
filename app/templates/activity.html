@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% from "components.html" import state_badge, original, image_figure, watch_controls %}
+{% macro labeled_text(label, text) -%}
+{% if not (label == '參加資格' and text.replace(':', '：').split('：')[0].strip().endswith('資格') and '：' in text.replace(':', '：')) %}{{ label }}：{% endif %}{{ text }}
+{%- endmacro %}
 {% macro fact_item(fact) -%}
 <li class="note-fact" data-label="{{ fact.label }}"{% if fact.id is defined %} data-fact-id="{{ fact.id }}"{% endif %}><span class="fact-text">{{ fact.text|key_terms(fact.label) }}</span>{% if fact.manual %} <span class="badge">個人修正</span>{% if fact.needs_review %}<p role="status">來源或自動摘要已變更，請核對個人修正</p>{% endif %}{% endif %}</li>
 {%- endmacro %}
@@ -19,8 +22,8 @@
 <h1>{{ (note.title)|activity_title }}</h1>
 <div class="activity-heading-row"><div class="activity-meta">{{ state_badge(note) }}
 {% for row in note.display.summary_rows if row.kind is defined %}<span class="summary-row" data-label="{{ row.label }}">{{ row.label }}：{{ row.text }}</span>{% endfor %}
-{% for row in note.display.summary_rows if row.kind is not defined %}<span class="summary-row" data-label="{{ row.label }}">{{ row.label }}：{{ row.text }}</span>{% endfor %}
-{% if note.display.header_eligibility %}<span class="header-eligibility">參加資格：{{ note.display.header_eligibility }}</span>{% endif %}
+{% for row in note.display.summary_rows if row.kind is not defined %}<span class="summary-row" data-label="{{ row.label }}">{{ labeled_text(row.label, row.text) }}</span>{% endfor %}
+{% if note.display.header_eligibility %}<span class="header-eligibility">{{ labeled_text('參加資格', note.display.header_eligibility) }}</span>{% endif %}
 </div><nav class="activity-actions" aria-label="活動操作">
 {% if not read_only and watch is defined %}{{ watch_controls(watch, request.url.path, read_only) }}{% endif %}
 {% if not read_only and qa_available %}<a href="#activity-question" data-disclosure="activity-question" aria-controls="activity-question">問這個活動</a>{% endif %}

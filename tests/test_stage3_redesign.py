@@ -311,3 +311,17 @@ def test_question_has_one_disclosure_control_and_no_js_form():
     assert page.select_one('.activity-actions a[data-disclosure="activity-question"]')
     assert page.select_one('#activity-question[open] form[action="/qa"]')
     assert "qa-activity > summary { display: none; }" in str(page)
+
+
+@pytest.mark.parametrize(
+    "text", ["活動資格：Lv101 以上", "參加資格: Lv101", "Lv101 以上"]
+)
+def test_header_qualification_has_only_one_label_and_keeps_text(text):
+    note = note_with([])
+    note["eligibility"] = {"text": text}
+    before = deepcopy(note)
+    header = render_activity(note).select_one(".activity-meta").get_text()
+    expected = text if "資格" in text.split("Lv")[0] else f"參加資格：{text}"
+    assert expected in header
+    assert f"參加資格：{text}" not in header if expected == text else True
+    assert note == before
