@@ -107,7 +107,7 @@ try {
   assert.equal(await evaluate(`document.activeElement.matches('#calendar-content > h1')`),true);
   checks.push('month partial update refreshes reset labels and focus');
   await navigate('month=2030-06&day=2030-06-06&watched=1');
-  assert.equal(await evaluate(`document.querySelector('.calendar-reset').getAttribute('aria-label')`),'1項重置');
+  assert.equal(await evaluate(`document.querySelector('.calendar-reset').getAttribute('aria-label')`),'1 項重置');
   await navigate('month=2030-06&day=2030-06-06&notice=n0');
   assert.equal(await evaluate(`document.querySelectorAll('aside [data-kind=reset] .activity-row').length`),1);
   checks.push('watch and notice filters apply to labels and cards');

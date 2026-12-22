@@ -88,13 +88,11 @@ def test_dates_originals_group_order_unknown_and_accessibility(web):
     ]
     dates = soup.select(".calendar-date")
     assert len(dates) == 30
-    assert dates[0]["aria-label"] == "6/1 活動清單"
+    assert dates[0]["aria-label"] == "6/1 活動清單，今天"
     assert dates[0]["aria-current"] == "date"
-    assert "今天" in dates[0].text
+    assert dates[0].text == "1"
     assert [g["data-kind"] for g in soup.select("aside section[data-kind]")] == [
         "sunday",
-        "start",
-        "end",
         "claim_end",
     ]
     assert [
@@ -120,8 +118,11 @@ def test_navigation_filters_expansion_and_link_round_trips(web):
     soup = BeautifulSoup(
         client.get("/calendar?month=2030-06&day=2030-06-09").text, "html.parser"
     )
-    weeks = soup.select(".calendar-week")
-    assert all(len(w.select(".calendar-bar")) <= 3 for w in weeks)
+    assert not soup.select(".calendar-bar, .calendar-more")
+    soup = BeautifulSoup(
+        client.get("/calendar?month=2030-06&day=2030-06-09&expanded=2030-06-01").text,
+        "html.parser",
+    )
     more = next(a for a in soup.select(".calendar-more") if "2 則公告" in a.text)
     expanded = BeautifulSoup(client.get(more["href"]).text, "html.parser")
     assert (
@@ -165,7 +166,7 @@ def test_empty_month_empty_watches_no_selection_and_read_only(web):
     app.state.read_only = True
     soup = BeautifulSoup(client.get("/calendar?month=2032-06").text, "html.parser")
     assert "這個月份沒有活動日期" in soup.text
-    assert "點選日期或數量標籤" in soup.text
+    assert "這天沒有活動" in soup.select_one("aside").text
     assert not soup.select(
         ".calendar-unknown, .calendar-count, .calendar-sunday, .calendar-bar"
     )
@@ -196,7 +197,7 @@ def test_invalid_dates_fall_back_to_taipei_month(web, month, day):
     assert response.status_code == 200
     soup = BeautifulSoup(response.text, "html.parser")
     assert soup.select_one("input[name=month]")["value"] == "2030-06"
-    assert not soup.select("input[name=day]")
+    assert soup.select_one("input[name=day]")["value"] == "2030-06-02"
 
 
 def test_year_edges_and_url_values_are_safe():
@@ -234,7 +235,8 @@ def test_weekly_bars_prioritize_new_and_short_notices_before_long_endings():
         dict(notice_id=n, title=n, start=s, end=e, description="")
         for n, s, e in periods
     ]
-    collapsed = present_calendar(data)["weeks"][1]
+    assert not present_calendar(data)["weeks"][1]["bars"]
+    collapsed = present_calendar(data, notice="test")["weeks"][1]
     expanded = present_calendar(data, expanded="2030-06-03")["weeks"][1]
     assert [b["notice_id"] for b in expanded["bars"]] == [
         "new-earlier",

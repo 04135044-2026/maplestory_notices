@@ -7,16 +7,18 @@
   .calendar-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr); gap: 1rem; align-items: start; }
   .calendar-scroll { min-width: 0; overflow-x: auto; }
   .calendar-left { min-width: 0; }
-  .calendar-grid { min-width: 42rem; border: 1px solid var(--line); background: var(--surface); }
+  .calendar-grid { min-width: 0; border: 1px solid var(--line); background: var(--surface); }
   .calendar-week, .calendar-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .calendar-week { border-top: 1px solid var(--line); gap: .2rem 0; padding-bottom: .4rem; }
+  .calendar-week { border-top: 1px solid var(--line); }
   .calendar-weekdays > span { text-align: center; padding: .4rem; }
-  .calendar-cell { min-width: 0; min-height: 8rem; border-right: 1px solid var(--line); padding: .3rem; }
-  .calendar-cell.is-today { outline: 2px solid var(--brand); outline-offset: -2px; }
-  .calendar-cell.is-selected { background: var(--soft); }
-  .calendar-date { display: block; padding: .2rem; }
-  .calendar-count, .calendar-sunday { display: block; margin-top: .2rem; padding: .15rem .3rem; border-radius: .3rem; background: var(--soft); font-size: .8rem; }
-  .calendar-sunday { background: var(--warning); }
+  .calendar-cell { min-width: 0; min-height: 5.7rem; border-right: 1px solid var(--line); padding: .3rem; }
+  .calendar-cell:nth-child(7) { border-right: 0; }
+  .calendar-cell.is-today .calendar-date { background: var(--brand); color: var(--surface); }
+  .calendar-cell.is-selected { outline: 3px solid var(--brand); outline-offset: -3px; }
+  .calendar-date { display: inline-block; padding: 0 .25rem; font-weight: 700; color: var(--ink); text-decoration: none; }
+  .calendar-count, .calendar-sunday { display: block; margin-top: .2rem; padding: 0 .3rem; background: var(--soft); color: var(--deep); font-size: .8rem; text-decoration: none; }
+  .calendar-count[data-kind=end], .calendar-count[data-kind=claim_end] { background: var(--warning); color: var(--ink); font-weight: 700; }
+  .calendar-sunday { background: none; color: var(--deep); font-weight: 700; }
   .calendar-reset { position: relative; }
   .calendar-reset-short { display: none; }
   .calendar-reset-tip { display: none; position: absolute; z-index: 5; top: 100%; left: 0; width: max-content; max-width: 18rem; padding: .5rem; background: var(--ink); color: var(--surface); white-space: pre-line; overflow-wrap: anywhere; border-radius: .3rem; }
@@ -24,14 +26,34 @@
   .calendar-cell:nth-child(n+5) .calendar-reset-tip { left: auto; right: 0; }
   .calendar-bar { grid-column: var(--bar-column) / span var(--bar-length); padding: .15rem .4rem; margin: 0 .2rem; background: var(--soft); border: 1px solid var(--line); border-radius: .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; }
   .calendar-more { grid-column: 1 / -1; padding-inline: .5rem; }
-  .calendar-details { min-width: 0; }
-  .calendar-details section { margin-bottom: 1rem; }
+  .calendar-details { min-width: 0; background: var(--surface); padding: 1.25rem; }
+  .calendar-details section { margin: 0; border: 0; border-radius: 0; background: none; }
+  .calendar-day-summary { color: var(--muted); margin: .5rem 0; }
+  .calendar-details .activity-list { display: block; margin: 0; padding: 0; list-style: none; }
+  .calendar-details .activity-list > li { border: 0; border-radius: 0; border-top: 1px solid var(--line); }
+  .calendar-details .activity-row { display: block; padding: .65rem 0; border: 0; background: none; text-decoration: none; }
+  .calendar-details .activity-name, .calendar-details .activity-name a { font-size: .95rem; font-weight: 700; color: var(--ink); text-decoration: none; margin: 0; }
+  .calendar-details .calendar-item-description { color: var(--muted); font-size: .8rem; margin: .15rem 0 0; }
+  .calendar-details details { border: 0; padding: 0; font-size: .8rem; }
+  .calendar-details details summary { color: var(--muted); }
   .calendar-details .activity-list { grid-template-columns: minmax(0, 1fr); }
   .calendar-original { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .calendar-filters .calendar-watch { display: flex; align-items: center; gap: .4rem; }
-  .calendar-month-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-block: 1rem; }
+  .calendar-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; margin: 1rem 0 .5rem; padding: 0; background: none; color: var(--ink); }
+  .calendar-heading h1 { font-size: 2.15rem; margin: 0; }
+  .calendar-month-nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1rem; }
+  .calendar-heading a { text-decoration: none; font-weight: 700; }
+  .calendar-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: 0; font-size: .9rem; }
+  .calendar-filters label { display: inline-flex; align-items: center; gap: .3rem; margin: 0; width: auto; }
+  .calendar-filters button { width: auto; border-radius: 0; }
+  .calendar-filters .calendar-watch { white-space: nowrap; color: var(--deep); }
+  .calendar-filters select { width: auto; max-width: 11rem; padding: .2rem; }
+  .calendar-export-button { padding: .4rem .7rem; background: var(--brand); color: var(--surface); }
+  .calendar-export-button:hover { background: var(--deep); color: var(--surface); }
+  .calendar-periods-toggle { display: inline-block; color: var(--muted); font-size: .8rem; text-decoration: none; margin-bottom: .5rem; }
+  .calendar-heading a:hover, .calendar-date:hover, .calendar-count:hover, .calendar-sunday:hover { text-decoration: underline; }
   .calendar-grid a:focus-visible { outline: 3px solid var(--brand); outline-offset: -2px; }
   .calendar-export { margin-block: 1rem; padding: .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: .3rem; }
+  .calendar-export:not([open]) { display: none; }
   .calendar-export label { display: inline-flex; gap: .35rem; align-items: center; margin: .3rem .8rem .3rem 0; }
   .calendar-export ul { padding-left: 1.3rem; }
   .calendar-export li { overflow-wrap: anywhere; margin-block: .4rem; }
@@ -49,6 +71,10 @@
   .export-list-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
   .calendar-select-all[hidden] { display: none; }
   @media (max-width: 700px) {
+    .calendar-heading h1 { font-size: 1.6rem; }
+    .calendar-month-nav { gap: .7rem; }
+    .calendar-cell { min-height: 4.1rem; }
+    .calendar-count, .calendar-sunday { padding: 0 .1rem; font-size: .65rem; }
     .calendar-export .export-rows > li { grid-template-columns: minmax(0, 1fr); }
     .export-rows > li > :not(:first-child) { margin-left: 1.7rem; }
   }
@@ -57,9 +83,9 @@
     .calendar-grid { min-width: 0; }
     .calendar-cell { overflow-wrap: anywhere; padding: .15rem; }
     .calendar-weekdays > span { padding: .4rem 0; }
-    .calendar-reset-long { display: none; }
-    .calendar-reset-short { display: inline-flex; align-items: center; gap: .2rem; }
-    .calendar-reset { background: var(--soft); color: var(--ink); }
+    .calendar-reset-long { display: inline; }
+    .calendar-reset-short { display: none; }
+    .calendar-reset { background: var(--soft); color: var(--deep); }
     .calendar-reset-short svg { width: 1em; height: 1em; }
     .calendar-cell:nth-child(n+3):nth-child(-n+5) .calendar-reset-tip { left: 50%; right: auto; transform: translateX(-50%); }
   }
@@ -68,12 +94,12 @@
 {% block content %}
 {% from "list_cards.html" import group_heading %}
 {% from "calendar_day.html" import day_panel %}
-<div id="calendar-content" data-calendar-month="{{ calendar.month }}">
-<h1 tabindex="-1">活動日曆</h1>
+<div id="calendar-content" data-calendar-month="{{ calendar.month }}" data-calendar-default-day="{{ calendar.default_day }}">
+<header class="calendar-heading">
 <nav class="calendar-month-nav" aria-label="月份導覽">
-{% if calendar.previous_url %}<a rel="prev" href="{{ calendar.previous_url }}" data-partial="#calendar-content" data-loading="calendar">← 上個月</a>{% endif %}
-<strong>{{ calendar.month }}</strong>
-{% if calendar.next_url %}<a rel="next" href="{{ calendar.next_url }}" data-partial="#calendar-content" data-loading="calendar">下個月 →</a>{% endif %}
+<h1 tabindex="-1">{{ calendar.month_label }}</h1>
+{% if calendar.previous_url %}<a rel="prev" href="{{ calendar.previous_url }}" data-partial="#calendar-content" data-loading="calendar">{{ calendar.previous_label }}</a>{% endif %}
+{% if calendar.next_url %}<a rel="next" href="{{ calendar.next_url }}" data-partial="#calendar-content" data-loading="calendar">{{ calendar.next_label }}</a>{% endif %}
 </nav>
 <form method="get" action="/calendar" class="calendar-filters" data-partial="#calendar-content" data-loading="filter">
 <input type="hidden" name="month" value="{{ calendar.month }}">
@@ -83,7 +109,10 @@
 <label class="calendar-watch"><input type="checkbox" name="watched" value="1"{% if calendar.watched %} checked{% endif %}>只看關注</label>
 <label>公告<select name="notice"><option value="">全部</option>{% for id, title in calendar.notices.items() %}<option value="{{ id }}"{% if calendar.notice == id %} selected{% endif %}>{{ title }}</option>{% endfor %}{% if calendar.notice and calendar.notice not in calendar.notices %}<option value="{{ calendar.notice }}" selected>此公告本月沒有活動日期</option>{% endif %}</select></label>
 <button type="submit">套用</button>
+{% if not read_only %}<a class="calendar-export-button" href="{{ calendar.export_url }}" data-calendar-export-link>匯出 .ics</a>{% endif %}
 </form>
+</header>
+<a class="calendar-periods-toggle" href="{{ calendar.periods_url }}" data-partial="#calendar-content" data-loading="calendar" aria-expanded="{{ 'true' if calendar.show_periods else 'false' }}">{{ '隱藏公告期間' if calendar.show_periods else '顯示公告期間' }}</a>
 {% if calendar.empty_watches %}<p>還沒有關注的活動，<a href="/">到首頁尋找活動</a>。</p>{% endif %}
 <div class="calendar-layout">
 <div class="calendar-left">
@@ -92,10 +121,10 @@
 <div class="calendar-weekdays">{% for label in '一二三四五六日' %}<span>週{{ label }}</span>{% endfor %}</div>
 {% for week in calendar.weeks %}<div class="calendar-week">
 {% for cell in week.cells %}<div class="calendar-cell{% if cell and cell.today %} is-today{% endif %}{% if cell and cell.selected %} is-selected{% endif %}">
-{% if cell %}<a class="calendar-date" data-calendar-day="{{ cell.date }}" href="{{ cell.url }}" aria-label="{{ cell.label }}"{% if cell.today %} aria-current="date"{% endif %}>{{ cell.number }}{% if cell.today %} · 今天{% endif %}</a>
+{% if cell %}<a class="calendar-date" data-calendar-day="{{ cell.date }}" href="{{ cell.url }}" aria-label="{{ cell.label }}{% if cell.today %}，今天{% endif %}"{% if cell.today %} aria-current="date"{% endif %}>{{ cell.number }}</a>
 {% for count in cell.counts %}<a class="calendar-count" data-kind="{{ count.kind }}" href="{{ cell.url }}">{{ count.count }} 項{{ count.label }}</a>{% endfor %}
 {% for event in cell.sundays %}<a class="calendar-sunday" href="{{ cell.url }}" title="{{ event.activity_title }}" aria-label="{{ event.activity_title }}：{{ cell.label }}">星期天</a>{% endfor %}
-{% if cell.resets %}<a class="calendar-count calendar-reset" data-kind="reset" href="{{ cell.url }}" aria-label="{{ cell.resets|length }}項重置"><span class="calendar-reset-long">{{ cell.resets|length }}項重置</span><span class="calendar-reset-short" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 6M20 12l-4-5"/></svg>{{ cell.resets|length }}</span><span class="calendar-reset-tip" aria-hidden="true">{{ cell.reset_tip }}</span></a>{% endif %}
+{% if cell.resets %}<a class="calendar-count calendar-reset" data-kind="reset" href="{{ cell.url }}" aria-label="{{ cell.resets|length }} 項重置"><span class="calendar-reset-long">{{ cell.resets|length }} 項重置</span><span class="calendar-reset-short" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 6M20 12l-4-5"/></svg>{{ cell.resets|length }}</span><span class="calendar-reset-tip" aria-hidden="true">{{ cell.reset_tip }}</span></a>{% endif %}
 {% endif %}</div>{% endfor %}
 {% for bar in week.bars %}<a class="calendar-bar" href="{{ bar.url }}" data-partial="#calendar-content" data-loading="calendar" title="{{ bar.tooltip }}" style="--bar-column: {{ bar.column }}; --bar-length: {{ bar.length }}">{{ bar.label }}</a>{% endfor %}
 {% if week.hidden %}<a class="calendar-more" href="{{ week.expand_url }}" data-partial="#calendar-content" data-loading="calendar" aria-expanded="{{ 'true' if week.open else 'false' }}">{% if week.open %}收合公告{% else %}展開另外 {{ week.hidden }} 則公告{% endif %}</a>{% endif %}
@@ -109,6 +138,6 @@
 {% if calendar.unknown %}<section class="overview-group calendar-unknown">{% call group_heading('日期待確認') %}<span>{{ calendar.unknown|length }} 項</span>{% endcall %}<ul class="activity-list">{% for event in calendar.unknown %}<li><div class="activity-row list-card-content"><a class="activity-name" href="{{ event.url }}">{{ event.title }}</a><p class="calendar-original">{{ event.source_text }}</p></div></li>{% endfor %}</ul></section>{% endif %}
 {% if calendar.reset_pending %}<section class="overview-group calendar-reset-pending"><h2>重置規則待確認</h2>{% for item in calendar.reset_pending %}<p><a href="{{ item.url }}">{{ item.title }}</a>：{{ item.reason }}</p><p class="calendar-original">{{ item.text }}</p>{% endfor %}</section>{% endif %}
 </aside></div>
-<template data-calendar-days>{{ day_panel(none) }}{% for panel in calendar.panels %}{{ day_panel(panel) }}{% endfor %}</template>
+<template data-calendar-days>{{ day_panel(none) }}{% for panel in calendar.panels %}{{ day_panel(panel) }}{% endfor %}{% if calendar.selected_panel.day not in calendar.days %}{{ day_panel(calendar.selected_panel) }}{% endif %}</template>
 </div>
 {% endblock %}

@@ -19,7 +19,10 @@ def test_preloaded_days_match_direct_pages_and_normal_navigation(web, query):
     )
     preload = soup.select_one("template[data-calendar-days]")
     assert len(preload.select("[data-calendar-panel]")) == 31
-    assert soup.select_one("aside > [data-calendar-panel]")["data-calendar-panel"] == ""
+    assert (
+        soup.select_one("aside > [data-calendar-panel]")["data-calendar-panel"]
+        == "2030-06-02"
+    )
     for day in ("2030-06-01", "2030-06-09", "2030-06-16", "2030-06-30"):
         page = BeautifulSoup(
             client.get(f"/calendar?month=2030-06&day={day}{query}").text, "html.parser"

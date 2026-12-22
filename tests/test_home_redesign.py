@@ -7,6 +7,42 @@ from test_node_import import imported_store as imported_store
 from app.main import templates
 
 
+def test_other_activity_methods_keep_parent_title_and_anchor():
+    from test_overview import activity
+
+    from app.home import notice_cards
+    from app.overview import group_activities
+    from app.periods import FIXED_NOW
+
+    for count in (1, 2):
+        methods = [
+            activity(
+                activity_title="派對樂園",
+                method_id=f"m{i}",
+                method_title=f"玩法{i}",
+                url=f"/activities/activity#m{i}",
+            )
+            for i in range(count)
+        ]
+        row = activity(
+            activity_title="派對樂園",
+            method_title="玩法0",
+            url="/activities/activity#m0",
+            overview_methods=[*methods],
+        )
+        cards = notice_cards(group_activities([row], status="進行中"), FIXED_NOW)
+        soup = BeautifulSoup(
+            templates.env.get_template("home_cards.html").render(home_cards=cards),
+            "html.parser",
+        )
+        links = soup.select(".home-activity")
+        assert len(links) == count
+        for i, link in enumerate(links):
+            assert link.select_one("span").contents[0].strip() == "派對樂園"
+            assert link.select_one(".home-method").text == f"玩法{i}"
+            assert link["href"].endswith(f"#m{i}")
+
+
 def test_revision_date_labels():
     from app.home import date_label
 

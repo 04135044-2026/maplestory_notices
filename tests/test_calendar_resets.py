@@ -36,7 +36,7 @@ def with_resets(records):
 
 def test_existing_page_components_match_before_templates(web):
     client, records, _ = web
-    url = "/calendar?month=2030-06&day=2030-06-09"
+    url = "/calendar?month=2030-06&day=2030-06-09&expanded=2030-06-03"
     loader = templates.env.loader
     try:
         templates.env.loader = ChoiceLoader(
@@ -60,12 +60,24 @@ def test_existing_page_components_match_before_templates(web):
         ".calendar-count:not(.calendar-reset)",
         ".calendar-sunday",
         ".calendar-unknown",
-        "aside [data-calendar-panel]",
-        ".calendar-date",
     ):
         assert [str(e) for e in old.select(selector)] == [
             str(e) for e in new.select(selector)
         ]
+    # Headings and dates change; preserve event names, links and original sources.
+    for selector in (
+        ".calendar-date",
+        "aside .activity-name",
+        "aside .calendar-original",
+    ):
+
+        def content(page, selector=selector):
+            return [
+                (e.get("href"), e.get("data-source-id"), e.text.replace(" · 今天", ""))
+                for e in page.select(selector)
+            ]
+
+        assert content(old) == content(new)
 
 
 def test_reset_cards_filters_preloaded_panels_and_daily_exclusion(web):
@@ -77,15 +89,11 @@ def test_reset_cards_filters_preloaded_panels_and_daily_exclusion(web):
     assert records == before
     links = soup.select(".calendar-reset")
     assert len(links) == 4
-    assert all(a["aria-label"] == "2項重置" for a in links)
+    assert all(a["aria-label"] == "2 項重置" for a in links)
     assert links[0].select_one("svg[aria-hidden=true]")
     assert "每週重置 2 項" in links[0].select_one(".calendar-reset-tip").text
     assert [s["data-kind"] for s in soup.select("aside section[data-kind]")] == [
-        "sunday",
         "reset",
-        "start",
-        "end",
-        "claim_end",
     ]
     cards = soup.select('aside section[data-kind="reset"] .activity-row')
     assert len(cards) == 2
@@ -102,7 +110,7 @@ def test_reset_cards_filters_preloaded_panels_and_daily_exclusion(web):
     for query in ("&watched=1", "&notice=n0"):
         filtered = BeautifulSoup(client.get(url + query).text, "html.parser")
         assert all(
-            a["aria-label"] == "1項重置" for a in filtered.select(".calendar-reset")
+            a["aria-label"] == "1 項重置" for a in filtered.select(".calendar-reset")
         )
         assert (
             len(filtered.select('aside section[data-kind="reset"] .activity-row')) == 1

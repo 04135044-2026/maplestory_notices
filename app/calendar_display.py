@@ -33,12 +33,27 @@ def present_calendar(
     data, *, day="", watched=False, notice="", expanded="", export_state=None
 ):
     first = date.fromisoformat(data["month"] + "-01")
+    default_day = data["today"]
+    if not data["days"].get(default_day):
+        default_day = next(
+            (
+                value
+                for value, events in sorted(data["days"].items())
+                if value >= data["today"] and events
+            ),
+            default_day,
+        )
+    day = day or default_day
     weeks = calendar.Calendar(firstweekday=0).monthdayscalendar(first.year, first.month)
     week_ids = [
         date(first.year, first.month, next(n for n in w if n)).isoformat()
         for w in weeks
     ]
-    opened = set(expanded.split(",")) & set(week_ids)
+    opened = (
+        set(week_ids) if expanded == "all" else set(expanded.split(",")) & set(week_ids)
+    )
+    show_periods = bool(notice or opened) and expanded != "none"
+    expanded_state = "none" if expanded == "none" else ",".join(sorted(opened))
 
     def url(**changes):
         state = dict(
@@ -46,7 +61,7 @@ def present_calendar(
             day=day,
             watched="1" if watched else "",
             notice=notice,
-            expanded=",".join(sorted(opened)),
+            expanded=expanded_state,
         )
         state.update(export_state or {})
         state.update(changes)
@@ -127,8 +142,8 @@ def present_calendar(
         rows.append(
             {
                 "cells": cells,
-                "bars": bars if is_open else bars[:3],
-                "hidden": max(0, len(bars) - 3),
+                "bars": (bars if is_open else bars[:3]) if show_periods else [],
+                "hidden": max(0, len(bars) - 3) if show_periods else 0,
                 "open": is_open,
                 "expand_url": url(expanded=",".join(sorted(opened ^ {week_id}))),
             }
@@ -145,29 +160,54 @@ def present_calendar(
 
     def daily_panel(value):
         selected = date.fromisoformat(value)
+        events = data["days"].get(value, [])
+        parts = []
+        for kind, label in KINDS:
+            matching = [e for e in events if e["kind"] == kind]
+            if not matching:
+                continue
+            text = f"{len(matching)} 項{label}"
+            times = (
+                {e.get("rule", {}).get("time") for e in matching}
+                if kind == "reset"
+                else set()
+            )
+            if len(times) == 1 and None not in times:
+                text += "，都在 " + next(iter(times))
+            parts.append(text)
         return {
             "day": value,
             "label": f"{selected.month}/{selected.day}"
             f"（{WEEKDAYS[selected.weekday()]}）",
+            "summary": "；".join(parts) or "這天沒有活動。",
             "groups": [
                 {
                     "kind": k,
                     "label": label,
-                    "events": [e for e in data["days"][value] if e["kind"] == k],
+                    "events": [e for e in events if e["kind"] == k],
                 }
                 for k, label in KINDS
-                if k != "reset" or any(e["kind"] == k for e in data["days"][value])
+                if k != "reset" or any(e["kind"] == k for e in events)
             ],
         }
 
     panels = [daily_panel(value) for value in data["days"]]
-    selected = next((p for p in panels if p["day"] == day), None)
+    selected = next((p for p in panels if p["day"] == day), None) or daily_panel(day)
     return {
         **data,
         "weeks": rows,
         "previous_url": neighbor(-1),
         "next_url": neighbor(1),
         "day": day,
+        "default_day": default_day,
+        "month_label": f"{first.year} 年 {first.month} 月",
+        "previous_label": f"← {12 if first.month == 1 else first.month - 1} 月",
+        "next_label": f"{1 if first.month == 12 else first.month + 1} 月 →",
+        "show_periods": show_periods,
+        "periods_url": url(
+            expanded=("none" if notice else "") if show_periods else "all"
+        ),
+        "export_url": url(export_open="1") + "#calendar-export",
         "day_label": selected["label"] if selected else "",
         "groups": selected["groups"] if selected else [],
         "panels": panels,
@@ -175,7 +215,7 @@ def present_calendar(
         "has_events": any(data["days"].values()),
         "watched": watched,
         "notice": notice,
-        "expanded": ",".join(sorted(opened)),
+        "expanded": expanded_state,
         "export_state": export_state or {},
         "export_urls": {
             mode: url(

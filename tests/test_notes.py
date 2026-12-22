@@ -262,7 +262,10 @@ def test_note_routes_are_read_only_and_share_data(
             assert soup.select_one("form[action='/watch'] button").text == "關注活動"
             assert soup.select_one("script[src='/note-images.js']").has_attr("defer")
             assert not soup.select('a[href*="issues"], a[href*="ask"]')
-            assert all(not d.has_attr("open") for d in soup.select("details"))
+            assert all(
+                not d.has_attr("open") for d in soup.select("details:not(.qa-activity)")
+            )
+            assert soup.select_one("details.qa-activity[open]")
             assert "核對原文" not in page.text
             assert "display" not in data
             assert client.get("/activities/missing").status_code == 404
@@ -309,7 +312,11 @@ def test_note_routes_are_read_only_and_share_data(
                         if f not in view["duplicates"]
                     }
                     cells = section.select("li.note-fact")
-                    assert {c["data-fact-id"] for c in cells} == set(displayed)
+                    header_text = html.select_one(".activity-meta").text
+                    for fid in set(displayed) - {c["data-fact-id"] for c in cells}:
+                        assert displayed[fid]["label"] == "參加資格"
+                        assert displayed[fid]["text"] in header_text
+                    assert {c["data-fact-id"] for c in cells} <= set(displayed)
                     for cell in cells:
                         assert (
                             cell.select_one(".fact-text").text

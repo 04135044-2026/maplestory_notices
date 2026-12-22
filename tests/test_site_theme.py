@@ -60,7 +60,8 @@ def test_colors_are_centralized_and_text_has_contrast():
     assert colors["--wash"] == "#f9f4ec"
     assert colors["--line"] == "#e8dcc9"
     assert colors["--warning"] == "#f0c869"
-    assert colors["--key-term-color"] == "#9d174d"
+    assert "background: var(--remind); color: var(--ink)" in base
+    assert colors["--remind"] == colors["--warning"]
     assert "a { color: var(--deep);" in base
     for file in Path("app/templates").glob("*.html"):
         text = file.read_text(encoding="utf-8")
@@ -87,8 +88,7 @@ def test_colors_are_centralized_and_text_has_contrast():
         ("--deep", "--soft"),
         ("--muted", "--soft"),
         ("--danger", "--danger-wash"),
-        ("--key-term-color", "--surface"),
-        ("--key-term-color", "--soft"),
+        ("--ink", "--remind"),
     ]:
         a, b = sorted([luminance(colors[foreground]), luminance(colors[background])])
         assert (b + 0.05) / (a + 0.05) >= 4.5

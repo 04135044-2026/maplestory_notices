@@ -1,0 +1,64 @@
+<style>
+  .activity-heading { background: none; color: var(--ink); padding: 0; }
+  .activity-heading h1 { font-size: 2.15rem; line-height: 1.3; margin: .5rem 0; }
+  .activity-heading-row, .activity-meta, .activity-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+  .activity-heading-row { justify-content: space-between; }
+  .activity-meta { color: var(--muted); flex: 1 1 24rem; gap: .3rem .65rem; }
+  .activity-meta > span:not(.state-badge) { white-space: pre-line; }
+  .activity-meta .state-badge { border-radius: 0; font-size: .85rem; }
+  .activity-meta .status-active { background: var(--brand); color: var(--surface); }
+  .activity-actions { flex: 0 1 auto; }
+  .activity-actions a, .note-toolbar a, .method-jumps a, .method-heading a { text-decoration: none; }
+  .activity-actions a, .method-heading a { font-weight: 700; }
+  .activity-actions form { margin: 0; }
+  .activity-actions button { width: auto; border: 0; border-radius: 0; }
+  .activity-actions .official-button { background: none; border: 0; padding: 0; color: var(--deep); }
+  .note-toolbar { margin: .3rem 0; font-size: .8rem; }
+  .note-toolbar a { color: var(--muted); }
+  .activity-actions a:hover, .note-toolbar a:hover, .method-heading a:hover { color: var(--deep); text-decoration: underline; }
+  .method-jumps { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--brand); margin: 1rem 0; }
+  .method-jumps a { color: var(--ink); font-weight: 700; padding: .6rem 1rem; }
+  .method-jumps a:hover, .method-jumps a:focus-visible { background: var(--soft); color: var(--deep); }
+  .note-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; align-items: start; }
+  .note-method { margin: 0; border: 0; border-radius: 0; padding: 1.25rem; }
+  .note-method.method-wide { grid-column: 1 / -1; }
+  .method-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+  .method-heading h3 { margin: 0 0 .75rem; font-size: 1.25rem; }
+  .method-heading a { font-size: .9rem; flex-shrink: 0; }
+  .note-method .fact-label { color: var(--muted); font-size: .9rem; font-weight: 400; }
+  .note-method .fact-list, .note-method .period-list { list-style: none; padding: 0; margin: .2rem 0 .65rem; }
+  .note-method dd { margin-bottom: .7rem; }
+  .note-method details { border: 0; border-radius: 0; padding: 0; }
+  .note-method summary { color: var(--brand); font-weight: 600; }
+  .note-method summary:hover { color: var(--deep); }
+  .method-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .method-wide .method-content:has(.method-rewards) { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); }
+  .method-content > * { min-width: 0; }
+  .method-content dl { margin: 0; }
+  .note-method .source-table table { min-width: 0; width: 100%; }
+  .note-method .source-table th, .note-method .source-table td { border: 0; border-bottom: 1px solid var(--line); padding: .35rem .4rem; overflow-wrap: anywhere; }
+  .reward-rows { columns: 1; column-gap: 1.5rem; }
+  .method-wide .reward-rows { columns: 2; }
+  .reward-row { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr); gap: .4rem; break-inside: avoid; border-bottom: 1px solid var(--line); padding: .3rem 0; font-size: .9rem; }
+  .reward-items > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
+  .numeric-quantity::before { content: "×"; }
+  .qa-activity { border: 0; border-radius: 0; padding: 0; }
+  .qa-activity > summary { display: none; }
+  .method-compact { padding: .75rem 1.25rem; }
+  .method-compact .method-heading h3 { margin-bottom: .25rem; }
+  .reward-quantity { white-space: nowrap; }
+  .reward-row > :first-child { color: var(--deep); font-weight: 700; }
+  .reward-row > :last-child { white-space: pre-line; }
+  .reward-row[hidden] { display: none; }
+  .reward-toggle { background: none; color: var(--brand); border: 0; padding: .5rem 0; text-align: left; font-weight: 700; }
+  .reward-toggle:hover { background: none; color: var(--deep); text-decoration: underline; }
+  .reward-toggle[hidden] { display: none; }
+  @media (max-width: 700px) {
+    .activity-heading h1 { font-size: 1.75rem; }
+    .note-methods, .method-wide .method-content:has(.method-rewards) { grid-template-columns: minmax(0, 1fr); }
+    .note-method { padding: 1rem; }
+    .method-wide .reward-rows { columns: 1; }
+    .method-heading { gap: .5rem; }
+    .method-jumps a { padding: .5rem .65rem; }
+  }
+</style>

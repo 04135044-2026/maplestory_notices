@@ -3,42 +3,64 @@
 {% macro fact_item(fact) -%}
 <li class="note-fact" data-label="{{ fact.label }}"{% if fact.id is defined %} data-fact-id="{{ fact.id }}"{% endif %}><span class="fact-text">{{ fact.text|key_terms(fact.label) }}</span>{% if fact.manual %} <span class="badge">個人修正</span>{% if fact.needs_review %}<p role="status">來源或自動摘要已變更，請核對個人修正</p>{% endif %}{% endif %}</li>
 {%- endmacro %}
-{% macro sources_block(sources, title, class_name) -%}
-<details class="{{ class_name }}"><summary>{{ title }}</summary>{% for source in sources %}<section data-source-id="{{ source.source_id }}">{{ original(source) }}</section>{% endfor %}</details>
+{% macro sources_block(sources, title, class_name, id='') -%}
+<details class="{{ class_name }}"{% if id %} id="original-{{ id }}"{% endif %}><summary>{{ title }}</summary>{% for source in sources %}<section data-source-id="{{ source.source_id }}">{{ original(source) }}</section>{% endfor %}</details>
 {%- endmacro %}
 {% block title %}{{ (note.title)|activity_title }} · 活動筆記{% endblock %}
-{% block extra_head %}{% include "partial_assets.html" %}{% endblock %}
+{% block extra_head %}{% include "partial_assets.html" %}{% include "activity_style.html" %}{% endblock %}
 {% block content %}
-<nav class="activity-nav"><a href="/">← 返回</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a><a href="/activities/{{ note.id }}/infographic">一圖懶人包</a></nav>
 {% if not note.methods %}
+<nav class="activity-nav"><a href="/">← 返回</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a><a href="/activities/{{ note.id }}/infographic">一圖懶人包</a></nav>
 <h1>{{ (note.title)|activity_title }}</h1>
 <p role="status">這個活動已不在目前版本，內容可能已併入同公告的其他活動。</p>
 {% if not read_only %}<div class="note-toolbar"><a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
 {% else %}
-{{ state_badge(note) }}<h1>{{ (note.title)|activity_title }}</h1>
-{% if not read_only and qa_available %}<details class="qa-activity"><summary>問這個活動（含同一篇公告的其他活動）</summary><form method="post" action="/qa" class="qa-form" data-loading="chat-search"><input type="hidden" name="activity_id" value="{{ note.id }}"><label>問題<textarea name="question" maxlength="300" rows="2" required placeholder="這個活動有哪些獎勵？"></textarea></label><label><input type="checkbox" name="include_all" value="1"> 也找已結束與尚未開始的活動</label><button{% if not qa_key_ready %} disabled{% endif %}>發問</button></form><p>目前活動優先，包含同一篇公告的其他活動。</p>{% if not qa_key_ready %}<p>尚未設定 Gemini 金鑰</p>{% endif %}</details>{% endif %}
-{% if not read_only %}<div class="note-toolbar">{% if watch is defined %}{{ watch_controls(watch, request.url.path, read_only) }}{% endif %}<a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
+<header class="activity-heading">
+<h1>{{ (note.title)|activity_title }}</h1>
+<div class="activity-heading-row"><div class="activity-meta">{{ state_badge(note) }}
+{% for row in note.display.summary_rows if row.kind is defined %}<span class="summary-row" data-label="{{ row.label }}">{{ row.label }}：{{ row.text }}</span>{% endfor %}
+{% for row in note.display.summary_rows if row.kind is not defined %}<span class="summary-row" data-label="{{ row.label }}">{{ row.label }}：{{ row.text }}</span>{% endfor %}
+{% if note.display.header_eligibility %}<span class="header-eligibility">參加資格：{{ note.display.header_eligibility }}</span>{% endif %}
+</div><nav class="activity-actions" aria-label="活動操作">
+{% if not read_only and watch is defined %}{{ watch_controls(watch, request.url.path, read_only) }}{% endif %}
+{% if not read_only and qa_available %}<a href="#activity-question" data-disclosure="activity-question" aria-controls="activity-question">問這個活動</a>{% endif %}
+<a href="/activities/{{ note.id }}/infographic">一圖懶人包</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a>
+</nav></div></header>
+{% if not read_only %}<div class="note-toolbar"><a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
+{% if not read_only and qa_available %}<details class="qa-activity" id="activity-question" open><summary>問這個活動（含同一篇公告的其他活動）</summary><form method="post" action="/qa" class="qa-form" data-loading="chat-search"><input type="hidden" name="activity_id" value="{{ note.id }}"><label>問題<textarea name="question" maxlength="300" rows="2" required placeholder="這個活動有哪些獎勵？"></textarea></label><label><input type="checkbox" name="include_all" value="1"> 也找已結束與尚未開始的活動</label><button{% if not qa_key_ready %} disabled{% endif %}>發問</button></form><p>目前活動優先，包含同一篇公告的其他活動。</p>{% if not qa_key_ready %}<p>尚未設定 Gemini 金鑰</p>{% endif %}</details>{% endif %}
 {% if note.needs_reanalysis %}<p role="status">這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據</p>{% endif %}
 {% if note.incomplete %}<p role="status">整理未完成，請核對原文</p>{% endif %}
-{% if note.display.summary_rows or note.display.summary_originals %}<section class="note-summary"><h2>活動懶人包</h2><dl>
-{% for row in note.display.summary_rows %}<dt>{{ row.label }}</dt><dd>{{ row.text }}</dd>{% endfor %}
-</dl>{% if note.display.summary_originals %}{{ sources_block(note.display.summary_originals, '官方原文', 'summary-originals') }}{% endif %}</section>{% endif %}
+{% if note.display.summary_originals %}<section class="note-summary">{{ sources_block(note.display.summary_originals, '官方原文', 'summary-originals') }}</section>{% endif %}
 {% if note.related_notices %}<details class="related-notices"><summary>相關官方公告</summary><ul>{% for notice in note.related_notices %}<li><a href="{{ notice.url }}" target="_blank" rel="noopener noreferrer">{{ notice.title }}</a></li>{% endfor %}</ul></details>{% endif %}
 {% for image in note.images %}{{ image_figure(image) }}{% endfor %}
+{% if note.methods|length > 1 %}<nav class="method-jumps" aria-label="跳到玩法">{% for method in note.methods if not note.display.methods[method.id].compact %}<a href="#{{ method.id }}">{{ method.title|activity_title }}</a>{% endfor %}</nav>{% endif %}
+<div class="note-methods">
 {% for method in note.methods %}
 {% set view = note.display.methods[method.id] %}
-<article class="note-method" id="{{ method.id }}"><h3>{{ (method.title)|activity_title }}</h3>{% if view.show_state %}{{ state_badge(method) }}{% endif %}
-<dl>{% for group in view.groups %}<dt class="fact-label">{{ group.label }}</dt><dd>{% if group.periods %}<ul class="period-list">{% for period in group.periods %}<li>{{ period.text }}</li>{% endfor %}</ul>{% endif %}{% if group.table_reference %}<p>見下方官方表格</p>{% endif %}{% if group.facts %}<ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul>{% endif %}</dd>{% endfor %}</dl>
+<article class="note-method{% if view.wide %} method-wide{% endif %}{% if view.compact %} method-compact{% endif %}" id="{{ method.id }}"><div class="method-heading"><h3>{{ (method.title)|activity_title }}</h3><a href="#original-{{ method.id }}">看官方原文 ＋</a></div>{% if view.show_state %}{{ state_badge(method) }}{% endif %}
+<div class="method-content"><div class="method-description">
+<dl>{% for group in view.layout_groups|default(view.groups) %}<dt class="fact-label">{{ group.label }}</dt><dd>{% if group.periods %}<ul class="period-list">{% for period in group.periods %}<li>{{ period.text }}</li>{% endfor %}</ul>{% endif %}{% if group.table_reference %}<p>見下方官方表格</p>{% endif %}{% if group.facts %}<ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul>{% endif %}</dd>{% endfor %}</dl>
 {% if view.empty_message %}<p>{{ view.empty_message }}</p>{% endif %}
 {% if view.image_hint %}<p class="image-hint">ⓘ 部分內容可能在圖片中，請查看圖片或官方公告。</p>{% endif %}
 {% if view.dated %}<section class="date-benefits">{% for source in view.dated.prelude %}{{ original(source, false) }}{% endfor %}{% for day in view.dated.groups %}<section class="date-benefit" data-date="{{ day.date }}" data-source-id="{{ day.source_id }}"><h4>{{ day.label }}</h4>{% for source in day.sources %}<div data-source-id="{{ source.source_id }}">{{ original(source, false) }}</div>{% endfor %}</section>{% endfor %}</section>{% endif %}
-{% for table in view.tables %}{% for source in table.prose %}<div class="table-prose" data-source-id="{{ source.source_id }}">{{ original(source, false) }}</div>{% endfor %}<details class="summary-table"{% if table.open %} open{% endif %}><summary>{{ table.caption.text if table.caption else '官方表格' }}</summary>{{ original(table.source) }}</details>{% endfor %}
+</div>{% if view.tables %}<div class="method-rewards">
+{% for table in view.tables %}{% for source in table.prose %}<div class="table-prose" data-source-id="{{ source.source_id }}">{{ original(source, false) }}</div>{% endfor %}
+<section class="summary-table" data-reward-block id="{{ method.id }}-{{ table.source.source_id }}">
+{% if table.caption %}<p class="reward-caption">{{ table.caption.text }}</p>{% endif %}
+{% if table.reward_list %}
+{% if table.reward_list.header %}<p class="reward-columns">{{ table.reward_list.header|join(' · ') }}</p>{% endif %}
+<div class="reward-rows" id="reward-{{ method.id }}-{{ loop.index }}">{% for row in table.reward_list.rows %}<div class="reward-row" id="{{ method.id }}-{{ table.source.source_id }}-row-{{ loop.index }}"><span class="reward-number">{{ row.number }}</span><div class="reward-items">{% for name, quantity in row['items'] %}<div><span class="reward-name">{{ name }}</span><span class="reward-quantity{% if table.reward_list.header[-1] == "數量" and quantity.isdecimal() %} numeric-quantity{% endif %}">{{ quantity }}</span></div>{% endfor %}</div></div>{% endfor %}</div>
+{% set count = table.reward_list.rows|length %}
+{% else %}<div data-reward-table>{{ original(table.source, false) }}</div>{% set rows = table.source.structure.get('cells') or table.source.structure.get('rows') or [] %}{% set count = rows|length %}{% endif %}
+{% if count > 18 %}<button type="button" class="reward-toggle" aria-expanded="true" hidden>顯示全部 {{ count }} 次獎勵 ＋</button>{% endif %}
+</section>{% endfor %}</div>{% endif %}</div>
 {% if view.missing %}<details class="missing-data"><summary>資料缺漏（{{ view.missing|length }}）</summary><ul class="fact-list">{% for fact in view.missing %}{{ fact_item(fact) }}{% endfor %}</ul></details>{% endif %}
 {% for image in method.images %}{{ image_figure(image) }}{% endfor %}
 {% if method.collapsed_images %}<details class="method-images"><summary>官方圖片（{{ method.collapsed_images|length }}）</summary>{% for image in method.collapsed_images %}{{ image_figure(image, true) }}{% endfor %}</details>{% endif %}
-{% if method.summary_pending %}{{ sources_block(view.originals, '官方原文', 'official-originals') }}{% else %}{{ sources_block(view.originals, '本段官方原文', 'method-originals') }}{% endif %}
+{% if method.summary_pending %}{{ sources_block(view.originals, '官方原文', 'official-originals', method.id) }}{% else %}{{ sources_block(view.originals, '本段官方原文', 'method-originals', method.id) }}{% endif %}
 </article>
 {% endfor %}
+</div>
 <script src="/note-images.js" defer></script>
 {% endif %}
 {% endblock %}

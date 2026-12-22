@@ -1,7 +1,7 @@
 {% macro calendar_fields() %}
 {% for key, value in [('month', calendar.month), ('day', calendar.day), ('watched', '1' if calendar.watched else ''), ('notice', calendar.notice), ('expanded', calendar.expanded)] %}{% if value %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
 {% endmacro %}
-<details class="calendar-export"{% if export_open %} open{% endif %}><summary>匯出 .ics</summary>
+<details class="calendar-export" id="calendar-export"{% if export_open %} open{% endif %}><summary>匯出 .ics</summary>
 {% if export_error %}<p role="alert" data-calendar-export-error tabindex="-1">{{ export_error }}</p>{% endif %}
 <form method="get" action="/calendar" class="export-range" data-partial="#calendar-content" data-loading="filter">
 {{ calendar_fields() }}

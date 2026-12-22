@@ -23,11 +23,11 @@ def test_every_owned_table_without_facts_and_mixed_citation_prose():
     note = note_with(facts, org_summary=True, own_sources=[h, q, p, t, u])
     before = deepcopy(note)
     page = render(note, ["H", "Q", "P", "T", "U"])
-    assert [s.text for s in page.select(".summary-table > summary")] == [
-        p["text"],
-        "官方表格",
+    assert [s.text for s in page.select(".summary-table > .reward-caption")] == [
+        p["text"]
     ]
-    assert [s.has_attr("open") for s in page.select(".summary-table")] == [True, False]
+    assert [len(s.select("tr")) for s in page.select(".summary-table")] == [40, 41]
+    assert not page.select(".summary-table tr[hidden]")
     assert [s.text.strip() for s in page.select(".table-prose")] == [q["text"]]
     assert not page.select(".note-fact, .fact-label")
     assert note == before

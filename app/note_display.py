@@ -37,6 +37,53 @@ TABLE_KINDS = {"reward", "rewardQuantity", "rewardChance", "condition", "costs"}
 NUMBERED = re.compile(r"^(?:[（(]\d+[)）]|\d+[.)、）])")
 
 
+def reward_list(source):
+    """List numbered rewards, retaining rowspan-owned continuation rewards."""
+    rows = (
+        source.get("structure", {}).get("cells")
+        or source.get("structure", {}).get("rows")
+        or []
+    )
+    if not rows or any(len(row) not in (2, 3) for row in rows):
+        return None
+    for row in rows:
+        for index, cell in enumerate(row):
+            if not isinstance(cell, dict):
+                continue
+            if cell.get("colspan") not in (None, "", 1, "1"):
+                return None
+            span = cell.get("rowspan")
+            if span not in (None, "", 1, "1") and not (
+                index == 0
+                and len(row) == 3
+                and str(cell.get("text", "")).strip().isdigit()
+                and str(span).isdigit()
+                and 1 < int(span) <= len(rows)
+            ):
+                return None
+    values = [
+        [cell.get("text", "") if isinstance(cell, dict) else cell for cell in row]
+        for row in rows
+    ]
+    header = values[0] if not str(values[0][0]).strip().isdigit() else []
+    body = values[1:] if header else values
+    grouped = []
+    for index, row in enumerate(body):
+        if len(row) == 3 and str(row[0]).strip().isdigit():
+            raw = rows[index + bool(header)][0]
+            span = int(raw.get("rowspan") or 1) if isinstance(raw, dict) else 1
+            grouped.append({"number": row[0], "items": [row[1:]], "span": span})
+        elif len(row) == 2 and grouped:
+            grouped[-1]["items"].append(row)
+        else:
+            return None
+    return (
+        {"header": header, "rows": grouped}
+        if grouped and all(len(row["items"]) == row["span"] for row in grouped)
+        else None
+    )
+
+
 def rule_eligibility(sources, prefix="活動資格", preferred_source_ids=()):
     """Keep the official line and immediately following numbered conditions."""
     lines = [
@@ -119,6 +166,7 @@ def table_projection(method, source_order):
         entries.append(
             {
                 "source": source,
+                "reward_list": reward_list(source),
                 "caption": caption,
                 "prose": [],
                 "open": len(
@@ -170,6 +218,18 @@ def present_note(note, source_order, period_sources=None):
     for rule in note["makeup"]:
         add("補完規則", rule)
 
+    rows = [
+        r
+        for r in rows
+        if not (
+            r["label"] == "整篇公告的活動時間"
+            and any(
+                p.get("kind") == "participation"
+                and p["text"].strip() == r["text"].strip()
+                for p in rows
+            )
+        )
+    ]
     categories = {
         label: rank for rank, labels in enumerate(FACT_CATEGORIES) for label in labels
     }
@@ -211,10 +271,14 @@ def present_note(note, source_order, period_sources=None):
         if qualifications and not manual_eligibility:
             groups["參加資格"] = {"periods": [], "facts": qualifications}
         for period in method["periods"]:
+            if period["text"].strip() in EMPTY_VALUES:
+                continue
             groups.setdefault(period["label"], {"periods": [], "facts": []})[
                 "periods"
             ].append(period)
         for fact in method["facts"]:
+            if not fact["text"].strip():
+                continue
             if dated and not fact["manual"]:
                 continue
             if fact.get("id") in hidden:
@@ -272,8 +336,51 @@ def present_note(note, source_order, period_sources=None):
         labels = sorted(
             groups, key=lambda label: categories.get(label, len(FACT_CATEGORIES))
         )
+        layout_order = {
+            label: rank
+            for rank, label in enumerate(
+                (
+                    "參加資格",
+                    "參加期間",
+                    "領獎期間",
+                    "領獎期限",
+                    "開領時間",
+                    "限制",
+                    "步驟",
+                    "取得條件",
+                    "獎勵",
+                    "獎勵數量",
+                    "取得性質／機率",
+                    "機率",
+                    "費用",
+                    "成本",
+                    "付費條件",
+                    "效果到期",
+                )
+            )
+        }
+        layout_order.update(
+            {label: 1 for label in ("參加期間", "領獎期間", "領獎期限", "開領時間")}
+        )
         views[method["id"]] = {
+            "wide": bool(dated)
+            or any(
+                len(
+                    t["source"]["structure"].get("cells")
+                    or t["source"]["structure"].get("rows")
+                    or []
+                )
+                > 18
+                for t in tables
+            )
+            or sum(len(f["text"]) for g in groups.values() for f in g["facts"]) > 350,
             "groups": [{"label": label, **groups[label]} for label in labels],
+            "layout_groups": [
+                {"label": "怎麼做" if label == "步驟" else label, **groups[label]}
+                for label in sorted(
+                    labels, key=lambda label: layout_order.get(label, 100)
+                )
+            ],
             "tables": [] if dated else tables,
             "dated": dated,
             "image_hint": method.get("has_images", False) and not method.get("is_v2"),
@@ -310,8 +417,72 @@ def present_note(note, source_order, period_sources=None):
             views[method["id"]]["originals"].sort(
                 key=lambda s: bool(clause_kind(s["text"]))
             )
+    eligibility_texts = [
+        "；".join(
+            f["text"]
+            for group in view["groups"]
+            if group["label"] == "參加資格"
+            for f in group["facts"]
+        )
+        for view in views.values()
+    ]
+    common_eligibility = (
+        eligibility_texts[0]
+        if eligibility_texts and len(set(eligibility_texts)) == 1
+        else ""
+    )
+    header_qualifications = {
+        r["text"].strip() for r in rows if r["label"] == "參加資格"
+    }
+    if common_eligibility and not header_qualifications:
+        header_qualifications.add(common_eligibility.strip())
+    pending_short = None
+    for view in views.values():
+        view["layout_groups"] = [
+            {
+                **g,
+                "facts": [
+                    f
+                    for f in g["facts"]
+                    if not (
+                        g["label"] == "參加資格"
+                        and f["text"].strip() in header_qualifications
+                    )
+                ],
+            }
+            for g in view["layout_groups"]
+        ]
+        view["layout_groups"] = [
+            g
+            for g in view["layout_groups"]
+            if g["facts"] or g["periods"] or g.get("table_reference")
+        ]
+        view["compact"] = bool(view["groups"]) and not (
+            view["layout_groups"]
+            or view["tables"]
+            or view["dated"]
+            or view["missing"]
+            or view["empty_message"]
+            or view["image_hint"]
+            or view["show_state"]
+        )
+        if view["compact"]:
+            view["wide"] = True
+        if view["wide"]:
+            if pending_short is not None:
+                pending_short["wide"] = True
+                pending_short = None
+        elif pending_short is None:
+            pending_short = view
+        else:
+            pending_short = None
+    if pending_short is not None:
+        pending_short["wide"] = True
     return {
         "summary_rows": rows,
+        "header_eligibility": common_eligibility
+        if not any(r["label"] == "參加資格" for r in rows)
+        else "",
         "summary_originals": ordered_originals(
             [r.get("evidence") for r in rows], source_order
         ),

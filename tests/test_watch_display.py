@@ -43,7 +43,8 @@ def card_page(*, read_only=False):
         overview=None,
         read_only=read_only,
         request=SimpleNamespace(
-            url=SimpleNamespace(path="/", query="q=test&watched=1")
+            url=SimpleNamespace(path="/", query="q=test&watched=1"),
+            query_params={"q": "test", "watched": "1"},
         ),
     )
 

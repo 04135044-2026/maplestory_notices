@@ -142,7 +142,12 @@ def test_group_order_relative_order_missing_data_and_one_originals_block():
     assert [s["source_id"] for s in view["originals"]] == ["D", "B", "A", "C"]
     page = render(note, ["D", "B", "A", "B", "C"])
     assert [dt.text for dt in page.select(".fact-label")] == [
-        g["label"] for g in view["groups"]
+        "限制",
+        "怎麼做",
+        "取得條件",
+        "獎勵",
+        "費用",
+        "未來標籤",
     ]
     assert page.select_one(".missing-data > summary").text == "資料缺漏（2）"
     assert [li["data-fact-id"] for li in page.select(".missing-data li")] == [
@@ -226,7 +231,10 @@ def test_period_containment_requires_same_source_and_keeps_manual_values():
     )
     assert page.select_one('[data-fact-id="manual"] .badge').text == "個人修正"
     assert "來源或自動摘要已變更，請核對個人修正" in page.text
-    assert page.select_one(".note-summary dd").text == period["text"]
+    assert (
+        page.select_one('.activity-meta [data-label="參加期間"]').text
+        == "參加期間：" + period["text"]
+    )
     labels = [dt.text for dt in page.select("article dt")]
     assert len(labels) == len(set(labels))
     assert labels[:2] == ["開領時間", "參加期間"]
@@ -253,8 +261,9 @@ def test_period_and_fact_share_one_heading_even_with_different_content():
         periods=[period],
     )
     page = render(note)
-    assert [dt.text for dt in page.select("article dt")] == ["參加資格", "參加期間"]
-    period_group = page.select("article dd")[1]
+    assert [dt.text for dt in page.select("article dt")] == ["參加期間"]
+    assert "eligibility" in page.select_one(".activity-meta").text
+    period_group = page.select("article dd")[0]
     assert period_group.select_one(".period-list li").text == period["text"]
     assert period_group.select_one(".fact-text").text == "另一期間說明"
 
@@ -268,7 +277,7 @@ def test_method_badge_is_hidden_only_when_state_and_expiry_match(
 ):
     page = render(note_with([], state=state, expiring_soon=expiring))
     assert bool(page.select("article > .state-badge")) is shown
-    assert len(page.select("main > .state-badge")) == 1
+    assert len(page.select(".activity-meta > .state-badge")) == 1
 
 
 def test_header_omits_empty_rows_and_collapses_unique_originals():
@@ -282,7 +291,9 @@ def test_header_omits_empty_rows_and_collapses_unique_originals():
     note["shared_eligibility"] = {"text": "共用資格", "evidence": source("B")}
     note["makeup"] = [{"text": "補完規則", "evidence": source("A")}]
     page = render(note, ["B", "A"])
-    assert [dt.text for dt in page.select(".note-summary dt")] == [
+    assert [
+        span["data-label"] for span in page.select(".activity-meta [data-label]")
+    ] == [
         "參加資格",
         "版本共用資格",
         "補完規則",

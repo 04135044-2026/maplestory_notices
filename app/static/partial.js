@@ -116,7 +116,7 @@
   function selectDay(url, push) {
     const region = document.querySelector('#calendar-content');
     if (!region || !sameCalendar(url, displayedURL)) return false;
-    const day = url.searchParams.get('day') || '';
+    const day = url.searchParams.get('day') || region.dataset.calendarDefaultDay;
     const panel = [...region.querySelector('template[data-calendar-days]').content.children]
       .find(e => e.dataset.calendarPanel === day);
     if (!panel) return false;
@@ -125,7 +125,7 @@
     region.querySelectorAll('.calendar-date').forEach(link => {
       link.closest('.calendar-cell').classList.toggle('is-selected', link.dataset.calendarDay === day);
     });
-    region.querySelectorAll('.calendar-more, [data-calendar-export-link]').forEach(link => {
+    region.querySelectorAll('.calendar-more, .calendar-periods-toggle, [data-calendar-export-link]').forEach(link => {
       const target = new URL(link.href);
       if (day) target.searchParams.set('day', day); else target.searchParams.delete('day');
       link.setAttribute('href', target.pathname + target.search);

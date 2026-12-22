@@ -77,7 +77,8 @@ def test_mixed_citations_are_hidden_except_protected_kinds():
     view = present_note(note, ["T", "P", "U"])["methods"]["method"]
     assert [v["source"]["source_id"] for v in view["tables"]] == ["T", "U"]
     page = render(note, ["T", "P", "U"])
-    assert [d.has_attr("open") for d in page.select(".summary-table")] == [False, True]
+    assert [len(d.select("tr")) for d in page.select(".summary-table")] == [41, 40]
+    assert not page.select(".summary-table tr[hidden]")
     cell = page.select_one(".summary-table th")
     assert cell["rowspan"] == "3" and cell["colspan"] == "2"
     assert not page.select(".summary-table script")
@@ -85,7 +86,6 @@ def test_mixed_citations_are_hidden_except_protected_kinds():
     assert visible == {
         "limits",
         "uncertain",
-        "eligibility",
         "payment",
     }
     assert "〔同格〕" not in page.get_text()
