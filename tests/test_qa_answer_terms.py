@@ -61,3 +61,27 @@ def test_trace_preserves_terms_for_every_model_fact_before_validation():
         {"text": "official wrong", "block_ids": ["b"], "answer_terms": ["official"]}
     ]
     assert len(model.calls) == 1
+
+
+@pytest.mark.parametrize("terms", [None, [], ["星光活動"]])
+def test_find_activities_keeps_all_facts_when_titles_are_only_labels(terms):
+    contexts = context()
+    contexts[0]["activity_name"] = "星光活動"
+    contexts[0]["blocks"] = [
+        {"id": "b", "source_id": "B1", "text": "完成任務可獲得帽子椅子。"},
+        {"id": "c", "source_id": "B2", "text": "累積點數可兌換帽子椅子。"},
+    ]
+    facts = [
+        {"text": "完成任務可獲得帽子椅子。", "block_ids": ["b"]},
+        {"text": "累積點數可兌換帽子椅子。", "block_ids": ["c"]},
+    ]
+    if terms is not None:
+        for fact in facts:
+            fact["answer_terms"] = terms
+    model = FakeChat(outputs=[answer(["b"], facts=facts)], calls=[])
+    result = service(model, contexts).answer("帽子椅子要從哪些活動取得？")
+    assert result["facts"] == [{**fact, "answer_terms": []} for fact in facts]
+    assert [citation["block_id"] for citation in result["citations"]] == ["b", "c"]
+    assert not result["refused"] and not result["incomplete"]
+    assert result["trace"]["model_answer_terms"] == [terms or [], terms or []]
+    assert len(model.calls) == 1
