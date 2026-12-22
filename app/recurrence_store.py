@@ -1,6 +1,7 @@
 """Read current official rules and independently versioned maintainer anchors."""
 
 import re
+from contextvars import ContextVar
 from copy import deepcopy
 from datetime import datetime, timedelta
 
@@ -49,17 +50,77 @@ def project(values, rules):
     return result
 
 
-def load(connection, values):
+request_anchors = ContextVar("request_anchors", default=None)
+
+
+def anchor_table_name(connection):
+    schema = (
+        connection.get_execution_options().get("schema_translate_map", {}).get(None)
+    )
+    return (
+        connection.dialect.identifier_preparer.quote_schema(schema) + "."
+        if schema
+        else ""
+    ) + "recurrence_anchors"
+
+
+def evidence_query(query, connection):
+    """Attach official evidence and table availability to an existing read."""
+    blocks = m.activity_blocks.join(
+        m.original_blocks, m.original_blocks.c.id == m.activity_blocks.c.block_id
+    )
+    evidence = (
+        sa.select(
+            sa.func.jsonb_agg(
+                sa.func.jsonb_build_object(
+                    "id",
+                    m.original_blocks.c.source_id,
+                    "text",
+                    m.original_blocks.c.text,
+                )
+            )
+        )
+        .select_from(blocks)
+        .where(
+            m.activity_blocks.c.activity_version_id == m.periods.c.activity_version_id
+        )
+        .correlate(m.periods)
+        .scalar_subquery()
+    )
+    return query.add_columns(
+        evidence.label("recurrence_sources"),
+        sa.func.to_regclass(anchor_table_name(connection))
+        .is_not(None)
+        .label("anchors_available"),
+    )
+
+
+def load(connection, values, *, rows=None):
     ids = {aid for aid, _ in values}
     if not ids:
         return values
+    if rows is not None:
+        available = bool(rows and rows[0]["anchors_available"])
+    else:
+        available = (
+            connection.scalar(
+                sa.select(sa.func.to_regclass(anchor_table_name(connection)))
+            )
+            is not None
+        )
     anchors = {}
-    for row in connection.execute(
-        sa.select(m.recurrence_anchors)
-        .where(m.recurrence_anchors.c.activity_id.in_(ids))
-        .order_by(m.recurrence_anchors.c.version)
-    ).mappings():
-        anchors[row["activity_id"]] = row["anchor"]
+    if available:
+        cache = request_anchors.get()
+        key = (connection, anchor_table_name(connection))
+        if cache is None or key not in cache:
+            for row in connection.execute(
+                sa.select(m.recurrence_anchors).order_by(m.recurrence_anchors.c.version)
+            ).mappings():
+                anchors[row["activity_id"]] = row["anchor"]
+            if cache is not None:
+                cache[key] = anchors
+        else:
+            anchors = cache[key]
     current = (
         m.activities.join(
             m.activity_versions,
@@ -82,13 +143,26 @@ def load(connection, values):
     )
     rules = {}
     sources = {}
-    for row in connection.execute(
-        sa.select(
-            m.activities.c.id, m.original_blocks.c.source_id, m.original_blocks.c.text
-        )
-        .select_from(current)
-        .where(m.activities.c.id.in_(ids))
-    ).mappings():
+    evidence_rows = (
+        [
+            {"id": aid, "source_id": source["id"], "text": source["text"]}
+            for aid, evidence in {
+                row["activity_id"]: row["recurrence_sources"] or [] for row in rows
+            }.items()
+            for source in evidence
+        ]
+        if rows is not None
+        else connection.execute(
+            sa.select(
+                m.activities.c.id,
+                m.original_blocks.c.source_id,
+                m.original_blocks.c.text,
+            )
+            .select_from(current)
+            .where(m.activities.c.id.in_(ids))
+        ).mappings()
+    )
+    for row in evidence_rows:
         source = {"id": row["source_id"], "text": row["text"]}
         sources.setdefault(row["id"], []).append(source)
         rule = recurrence_rule(source)
@@ -130,6 +204,14 @@ def load(connection, values):
     return result
 
 
+def inference_note(anchor):
+    return (
+        "每兩週舉辦一次，依 "
+        + datetime.fromisoformat(anchor["start"]).strftime("%Y/%m/%d")
+        + " 實際舉辦日推算"
+    )
+
+
 def label(period, now):
     value = period["recurrence"]
     candidates = windows(period, now - timedelta(days=28), now + timedelta(days=28))
@@ -143,7 +225,7 @@ def label(period, now):
         [
             *(["最近一次 " + text(past[-1])] if past else []),
             *(["下次 " + text(future[0])] if future else []),
-            "基準來源：" + value["anchor"]["source_note"],
+            inference_note(value["anchor"]),
         ]
     )
 
@@ -175,4 +257,6 @@ def save(connection, aid, anchor, *, now):
             activity_id=aid, version=version, anchor=deepcopy(anchor), created_at=now
         )
     )
+    if request_anchors.get() is not None:
+        request_anchors.get().clear()
     return version

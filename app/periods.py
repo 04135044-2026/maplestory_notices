@@ -519,15 +519,15 @@ def _restore_timelines(rows, require_search=False):
 
 
 def database_timelines(connection, *, require_search=False):
-    """Load all current timelines in one SELECT, excluding reward/history rows."""
-    from app.recurrence_store import load
+    """Batch current timelines and anchors, excluding reward/history rows."""
+    from app.recurrence_store import evidence_query, load
 
-    return load(
-        connection,
-        _restore_timelines(
-            connection.execute(_current_period_query()).mappings(), require_search
-        ),
+    rows = list(
+        connection.execute(
+            evidence_query(_current_period_query(), connection)
+        ).mappings()
     )
+    return load(connection, _restore_timelines(rows, require_search), rows=rows)
 
 
 def database_timeline(
@@ -555,13 +555,15 @@ def database_timeline(
                 m.activities.c.notice_id == m.notice_registry.c.notice_id,
             )
         )
-    rows = list(connection.execute(query).mappings())
+    from app.recurrence_store import evidence_query
+
+    rows = list(connection.execute(evidence_query(query, connection)).mappings())
     result = _restore_timelines(rows).get((activity_id, method_id))
     if not result:
         raise LookupError("No current periods for this activity or method")
     from app.recurrence_store import load
 
-    result = load(connection, {(activity_id, method_id): result})[
+    result = load(connection, {(activity_id, method_id): result}, rows=rows)[
         (activity_id, method_id)
     ]
     if supplement_notice:

@@ -111,6 +111,18 @@ def test_node_golden_result_sets_and_relative_order(imported):
     connection, backup, _ = imported
     assert backup.sha256 == GOLDEN["backup_sha256"]
     exceptions = [entry["identity"] for entry in GOLDEN["exceptions"]]
+    recurrence_cases = json.loads(
+        (ROOT / "tests/fixtures/recurrence78_search.json").read_text(encoding="utf-8")
+    )
+    targets = {"agent-c206bf909997ea0c51d26569", "agent-203ebf2181e519b97a55b6d2"}
+
+    def updated(values, positions):
+        result = [r for r in values if r[1] not in targets]
+        for index, row in positions:
+            assert row[1] in targets
+            result.insert(index, row)
+        return result
+
     assert len(exceptions) == 2
     assert all(e["reason"] == "missing_model" for e in GOLDEN["exceptions"])
     for case in GOLDEN["cases"]:
@@ -150,7 +162,13 @@ def test_node_golden_result_sets_and_relative_order(imported):
                     else r[1] not in reward_activities
                 )
             ]
-        # Spec: the parent mini-game must not borrow its child's claim deadline.
+        revised = next(
+            c
+            for c in recurrence_cases
+            if all(c[k] == case[k] for k in ("query", "status", "type"))
+        )
+        expected = updated(expected, revised["all"])
+        # Only the two issue 78 targets have revised positions or status membership.
         assert Counter(map(tuple, actual)) == Counter(map(tuple, expected)), case
         assert [r for r in actual if r[2] != PARENT] == [
             r for r in expected if r[2] != PARENT
@@ -158,6 +176,7 @@ def test_node_golden_result_sets_and_relative_order(imported):
         available = [
             r for r in case["available"] if r not in exceptions and r[2] != PARENT
         ]
+        available = updated(available, revised["available"])
         assert [r for r in actual if r in available] == available, case
 
 
@@ -202,7 +221,7 @@ def test_search_is_select_only_and_returns_current_versions(imported, monkeypatc
     try:
         rows = search_catalog(connection, "椅子", now=FIXED_NOW)
         # Slot snapshot adds two existence checks and two reference/history reads.
-        assert rows and len(statements) == 14
+        assert rows and len(statements) == 15
     finally:
         sa.event.remove(connection, "before_cursor_execute", record)
     for row in rows:

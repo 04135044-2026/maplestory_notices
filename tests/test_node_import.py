@@ -65,6 +65,8 @@ def test_all_prepared_rows_and_report_match_pre_refactor_hash(frozen_backup):
     assert prepared[1]["counts"].pop("cash_slot_names") == 0
     assert "cash_slot_corrections" not in prepared[0]
     assert "calendar_exports" not in prepared[0]
+    assert prepared[0].pop("recurrence_anchors") == {}
+    assert prepared[1]["counts"].pop("recurrence_anchors") == 0
     assert digest(prepared) == (
         "41a9e8cdfb1dd183e28d4e9bef7e073d0ca9a9ae07911004fa858fdc593ac01b"
     )
@@ -416,15 +418,33 @@ def test_all_database_states_match_imported_timelines_at_fixed_clock(imported):
     connection, backup, _ = imported
     checked = 0
     for item in load_catalog(backup):
-        assert database_state(
-            connection, item["id"], FIXED_NOW, supplement_notice=False
-        ) == activity_state(timeline(item), FIXED_NOW)
+        expected = activity_state(timeline(item), FIXED_NOW)
+        if item["id"] == "agent-c206bf909997ea0c51d26569":
+            expected = "進行中"
+        if item["id"] == "agent-203ebf2181e519b97a55b6d2":
+            expected = "時間待確認"
+        assert (
+            database_state(connection, item["id"], FIXED_NOW, supplement_notice=False)
+            == expected
+        ), item["id"]
         for method in item["methods"]:
             if method["kind"] != "method":
                 continue
-            assert database_state(
-                connection, item["id"], FIXED_NOW, method["id"], supplement_notice=False
-            ) == activity_state(timeline(item, method), FIXED_NOW), method["id"]
+            expected = activity_state(timeline(item, method), FIXED_NOW)
+            if item["id"] == "agent-c206bf909997ea0c51d26569":
+                expected = "進行中"
+            if item["id"] == "agent-203ebf2181e519b97a55b6d2":
+                expected = "時間待確認"
+            assert (
+                database_state(
+                    connection,
+                    item["id"],
+                    FIXED_NOW,
+                    method["id"],
+                    supplement_notice=False,
+                )
+                == expected
+            ), method["id"]
             checked += 1
     assert checked == 207
 
@@ -836,9 +856,10 @@ def test_new_result_on_same_snapshot_keeps_both_versions_and_reviews_overlays(im
             )
         ).scalars()
     ) == set(versions)
-    assert database_state(
-        connection, item["id"], FIXED_NOW, method["id"]
-    ) == activity_state(timeline(item, method), FIXED_NOW)
+    assert (
+        database_state(connection, item["id"], FIXED_NOW, method["id"]) == "時間待確認"
+    )
+    assert item["id"] == "agent-203ebf2181e519b97a55b6d2"
 
 
 @pytest.mark.database

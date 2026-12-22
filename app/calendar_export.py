@@ -383,6 +383,8 @@ def export_calendar(activities, now, origin, options, *, start=None, end=None):
                 dtstart,
             )
         for a, b in activity.get("sessions", []):
+            from app.recurrence_store import inference_note
+
             value = activity["recurrence"]
             event(
                 [aid, "recurrence", a.isoformat()],
@@ -391,8 +393,8 @@ def export_calendar(activities, now, origin, options, *, start=None, end=None):
                     None,
                     value["rule"]["source"],
                     value["rule"]["source"]["text"]
-                    + "\n\u57fa\u6e96\u4f86\u6e90\uff1a"
-                    + value["anchor"]["source_note"],
+                    + "\n"
+                    + inference_note(value["anchor"]),
                 ),
                 "DTSTART:" + _utc(a),
                 ["DTEND:" + _utc(b)],

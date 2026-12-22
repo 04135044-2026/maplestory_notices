@@ -113,6 +113,13 @@ def test_database_tracking_matches_node_at_fixed_clock(imported):
         (ROOT / "tests/fixtures/node_tracking.json").read_text(encoding="utf-8")
     )
     states, sources = database_tracking(connection, FIXED_NOW)
+    expected = [
+        {**e, "reason": "期限待確認"}
+        if e["id"]
+        in {"agent-c206bf909997ea0c51d26569", "agent-203ebf2181e519b97a55b6d2"}
+        else e
+        for e in expected
+    ]
     assert [{"id": e["id"], **states[e["id"]]} for e in expected] == expected
     assert len(states) == 75 and sum(s["track"] for s in states.values()) == 66
     assert sources

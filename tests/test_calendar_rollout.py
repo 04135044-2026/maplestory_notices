@@ -16,7 +16,13 @@ def test_calendar_migration_preserves_every_existing_table(summary_db):
     protected = [
         t
         for t in m.metadata.sorted_tables
-        if t.name not in {"calendar_exports", "summary_jobs", "summary_drafts"}
+        if t.name
+        not in {
+            "calendar_exports",
+            "summary_jobs",
+            "summary_drafts",
+            "recurrence_anchors",
+        }
     ]
     # Inspect the 0027 tables only; later migrations are outside this rollout.
     command.downgrade(config, rollout.HEAD)

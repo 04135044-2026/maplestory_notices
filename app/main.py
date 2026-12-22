@@ -174,6 +174,16 @@ def create_app(
             database.close()
 
     app = FastAPI(title="Maple Python", lifespan=lifespan)
+    from app.recurrence_store import request_anchors
+
+    @app.middleware("http")
+    async def recurrence_cache(request, call_next):
+        token = request_anchors.set({})
+        try:
+            return await call_next(request)
+        finally:
+            request_anchors.reset(token)
+
     app.state.database = database
     app.state.read_only = settings.maple_py_read_only
     app.state.notice_recheck_hours = settings.notice_recheck_hours

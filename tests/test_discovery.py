@@ -608,7 +608,7 @@ def test_fixed_select_counts_and_recent_limit(web):
             for path, expected in (
                 (
                     "/discover?kind=all",
-                    48 if count else 47,
+                    49 if count else 48,
                 ),  # At most two unmatched/source reads.
                 (response.headers["location"], 3),
                 (response.headers["location"] + "/original", 1),

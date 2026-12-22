@@ -111,17 +111,24 @@ def activity_note(
             select(m.methods).where(m.methods.c.activity_id == activity_id)
         ).mappings()
     }
-    periods = _restore_timelines(
+    from app.recurrence_store import evidence_query, load
+
+    period_rows = list(
         connection.execute(
-            select(m.periods).where(
-                m.periods.c.activity_version_id == vid, m.periods.c.reward_id.is_(None)
+            evidence_query(
+                select(m.periods).where(
+                    m.periods.c.activity_version_id == vid,
+                    m.periods.c.reward_id.is_(None),
+                ),
+                connection,
             )
-        ).mappings(),
+        ).mappings()
+    )
+    periods = _restore_timelines(
+        period_rows,
         require_search=True,
     )
-    from app.recurrence_store import load
-
-    periods = load(connection, periods)
+    periods = load(connection, periods, rows=period_rows)
     evidence = {}
     for row in connection.execute(
         select(

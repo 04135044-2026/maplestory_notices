@@ -172,7 +172,7 @@ def test_rule_counts_warning_body_and_fixed_list_query_count(web):
     sa.event.listen(conn, "before_cursor_execute", capture)
     try:
         response = client.get("/discover")
-        assert response.status_code == 200 and len(statements) == 47
+        assert response.status_code == 200 and len(statements) == 48
         assert all(
             s.lstrip().upper().startswith(("SELECT", "WITH")) for s in statements
         )

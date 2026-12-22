@@ -13,7 +13,7 @@ ANCHOR = dict(
     not_before="2026-12-18T18:00:00+08:00",
     timezone="Asia/Taipei",
     source_type="maintainer",
-    source_note="維護者 2026-12-21",
+    source_note="維護者 2026-12-21；工單 78 D2～D4",
 )
 NOW = datetime(2026, 12, 22, tzinfo=TAIPEI)
 
@@ -36,7 +36,8 @@ def test_projection_all_scopes_and_preserves_input():
         assert (
             "常駐" in text and "2026/12/18 18:00" in text and "2027/01/01 18:00" in text
         )
-        assert "維護者" in text
+        assert "每兩週舉辦一次，依 2026/12/18 實際舉辦日推算" in text
+        assert "工單" not in text and ANCHOR["source_note"] not in text
 
 
 def test_missing_or_mismatched_anchor_stays_unknown():
@@ -80,6 +81,7 @@ def test_calendar_lower_bound_and_export():
         end=date(2027, 1, 31),
     )
     assert ics.count("BEGIN:VEVENT") == 3
+    assert "工單" not in ics and ANCHOR["source_note"] not in ics
     assert "DTEND:20270103T140000Z" in ics
     assert "BEGIN:VEVENT" not in export_calendar(
         activities,
@@ -226,6 +228,10 @@ def test_current_note_calendar_and_export_ui(summary_db, settings):
     app = create_app(settings, clock=lambda: NOW)
     app.dependency_overrides[search_connection] = lambda: conn
     with TestClient(app) as client:
+        detail = client.get(f"/activities/{aid}")
+        assert detail.status_code == 200
+        assert "每兩週舉辦一次，依 2026/12/18 實際舉辦日推算" in detail.text
+        assert "工單" not in detail.text and ANCHOR["source_note"] not in detail.text
         page = client.get(
             "/calendar", params={"month": "2027-01", "export_range": "all"}
         )
@@ -233,6 +239,27 @@ def test_current_note_calendar_and_export_ui(summary_db, settings):
         assert "隔週活動" in page.text
         assert "只匯出到 2027/06/22（半年內）" in page.text
         assert f'name="activity" value="{aid}"' in page.text
+
+
+def test_unmigrated_database_pages(summary_db, settings):
+    import sqlalchemy as sa
+    from alembic import command
+    from fastapi.testclient import TestClient
+
+    from app import models as m
+    from app.main import create_app, search_connection
+
+    conn, _, config, _ = summary_db
+    aid = conn.scalar(sa.select(m.activities.c.id).limit(1))
+    command.downgrade(config, "0029")
+    try:
+        app = create_app(settings, clock=lambda: NOW)
+        app.dependency_overrides[search_connection] = lambda: conn
+        with TestClient(app) as client:
+            for path in ["/", f"/activities/{aid}", "/calendar?month=2027-01"]:
+                assert client.get(path).status_code == 200
+    finally:
+        command.upgrade(config, "head")
 
 
 def test_pending_ignores_notice_expiry_and_claim_dates():
