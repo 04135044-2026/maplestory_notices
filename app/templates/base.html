@@ -229,8 +229,8 @@
       .brand { display: flex; align-items: center; gap: .6rem; font-size: 1.25rem; font-weight: 800; color: inherit; text-decoration: none; }
       .brand svg { width: 30px; height: 30px; flex-shrink: 0; }
       .desktop-navigation, .site-nav { display: flex; }
-      .site-nav a, .admin-menu > summary { display: flex; align-items: center; padding: 1rem; color: inherit; text-decoration: none; }
-      .site-nav a[aria-current=page] { background: var(--deep); box-shadow: inset 0 -4px var(--warning); font-weight: 700; }
+      .site-nav > a, .admin-menu > summary { display: flex; align-items: center; padding: 1rem; color: inherit; text-decoration: none; }
+      .site-nav > a[aria-current=page] { background: var(--deep); box-shadow: inset 0 -4px var(--warning); font-weight: 700; }
       .admin-menu { position: relative; margin: 0; padding: 0; border: 0; border-radius: 0; }
       .admin-menu > summary { height: 100%; list-style: none; cursor: pointer; }
       .admin-menu > summary::after { content: ' ▾'; margin-left: .4rem; }
@@ -248,8 +248,8 @@
         .desktop-navigation { display: none; }
         .mobile-navigation { display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; background: var(--surface); color: var(--ink); border-top: 2px solid var(--ink); padding-bottom: env(safe-area-inset-bottom); }
         .mobile-navigation .site-nav { flex: 1; min-width: 0; }
-        .mobile-navigation .site-nav a { flex: 1; justify-content: center; padding: .8rem 0; }
-        .mobile-navigation .site-nav a[aria-current=page] { background: var(--brand); color: var(--surface); box-shadow: none; }
+        .mobile-navigation .site-nav > a { flex: 1; justify-content: center; padding: .8rem 0; }
+        .mobile-navigation .site-nav > a[aria-current=page] { background: var(--brand); color: var(--surface); box-shadow: none; }
         .mobile-navigation .admin-menu { flex: 0 0 20%; }
         .mobile-navigation summary { justify-content: center; padding: .8rem 0; }
         .mobile-navigation .admin-links { top: auto; bottom: 100%; max-height: 70dvh; overflow-y: auto; }
@@ -275,10 +275,10 @@
     {% endif %}{% endmacro %}
     <header class="site-header"><div class="header-inner">
       <a class="brand" href="/"><svg viewBox="-92 -106 184 184" aria-hidden="true"><path fill="currentColor" d="M0 -100 L17 -69 L34 -78 L25 -32 L47 -55 L53 -42 L78 -47 L70 -22 L84 -14 L45 17 L50 33 L5 27 L6 72 L-6 72 L-5 27 L-50 33 L-45 17 L-84 -14 L-70 -22 L-78 -47 L-53 -42 L-47 -55 L-25 -32 L-34 -78 L-17 -69Z"/></svg>新楓之谷公告懶人包</a>
-      <div class="desktop-navigation"><nav class="site-nav" aria-label="主要分頁">{{ links() }}</nav>{{ admin() }}</div>
+      <div class="desktop-navigation"><nav class="site-nav" aria-label="主要分頁">{{ links() }}{{ admin() }}</nav></div>
     </div></header>
     <main>{% block content %}{% endblock %}</main>
     <footer class="site-footer">非官方網站。活動資料整理自官方公告，請以官方公告為準。</footer>
-    <div class="mobile-navigation"><nav class="site-nav" aria-label="手機主要分頁">{{ links() }}</nav>{{ admin() }}</div>
+    <div class="mobile-navigation"><nav class="site-nav" aria-label="手機主要分頁">{{ links() }}{{ admin() }}</nav></div>
   </body>
 </html>

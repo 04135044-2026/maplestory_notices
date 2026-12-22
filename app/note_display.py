@@ -435,7 +435,13 @@ def present_note(note, source_order, period_sources=None):
         r["text"].strip() for r in rows if r["label"] == "參加資格"
     }
     if common_eligibility and not header_qualifications:
-        header_qualifications.add(common_eligibility.strip())
+        header_qualifications.update(
+            f["text"].strip()
+            for view in views.values()
+            for group in view["groups"]
+            if group["label"] == "參加資格"
+            for f in group["facts"]
+        )
     pending_short = None
     for view in views.values():
         view["layout_groups"] = [

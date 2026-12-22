@@ -14,6 +14,7 @@
 .qa-page .qa-delete button { width:auto; }
 </style>{% if question.status in ['pending', 'running'] %}<noscript><meta http-equiv="refresh" content="2"></noscript><script src="/qa/progress.js" defer></script>{% endif %}{% endblock %}
 {% block content %}<section class="qa-page"><div class="qa-top"><div><h1>{{ question.question }}</h1><p>{% if question.status == 'done' and not question.refused %}可以取得，共 {{ view.fact_sections|map(attribute='cards')|map('length')|sum }} 個活動。{% endif %}依 {{ question.now|taipei_time }} 的資料，{{ '搜尋全部活動（進行中、仍可領獎優先）' if question.include_all else '只找進行中與仍可領獎的活動' }}。{% if question.status != 'done' %}{{ qa_labels[question.status] }}{% endif %}</p></div><a href="/qa">← 所有提問</a></div>
+<p class="muted"><small>搜尋範圍：{{ '全部活動' if question.include_all else '進行中、仍可領獎' }}</small></p>
 {% if question.activity_id %}<p><a href="/activities/{{ question.activity_id }}">目前活動與同一篇公告的其他活動</a>（目前活動一律納入）</p>{% endif %}
 {% if question.answer and question.answer.context_truncated %}<p role="status">{{ '部分原文因長度未提供' if 'methods_truncated' in question.answer else '部分活動原文因長度未提供' }}</p>{% endif %}
 {% if question.answer and question.answer.methods_truncated %}<p role="status">部分活動因長度未提供</p>{% endif %}

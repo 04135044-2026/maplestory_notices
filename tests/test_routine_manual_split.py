@@ -83,7 +83,8 @@ def test_routine_manual_split_offline_rematch_and_source_rechecks_preserve_data(
     )
     aid = activity["id"]
     assert activity["title"] == "神諭者戒指"
-    assert "神諭者戒指" in client.get("/").text
+    # FIXED_NOW is October 22; this December activity is not ongoing yet.
+    assert "神諭者戒指" in client.get("/?status=all").text
     search = client.get("/api/search", params={"q": "神諭者戒指"})
     assert search.status_code == 200 and aid in search.text
     assert (

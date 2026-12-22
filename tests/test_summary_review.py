@@ -335,7 +335,8 @@ def test_official_eligibility_and_own_condition_are_distinct_and_deduplicated():
     assert not page.select("[data-fact-id]")
     sources.append({**source("own-eligibility"), "text": "活動資格：特殊角色"})
     note["methods"][0]["own_source_ids"].append("own-eligibility")
-    text = render(note).select_one(".note-method").get_text()
+    # Shared qualifications now appear in the page header, outside the method.
+    text = render(note).get_text()
     assert "活動資格：特殊角色" in text
     # The extra model fact remains because it no longer duplicates the own rule.
     assert "參加條件：菁英設計師" in text

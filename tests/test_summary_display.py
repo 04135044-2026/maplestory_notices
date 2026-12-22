@@ -163,8 +163,9 @@ def test_numbered_eligibility_stops_at_first_other_line_and_deduplicates():
     )
     page = render(note)
     assert not page.select('[data-fact-id="duplicate"]')
-    assert page.select('[data-fact-id="other"]')
-    assert "※ 其他說明" not in page.select_one(".fact-list").text
+    # Common qualifications move to the header; the distinct fact stays visible.
+    assert page.get_text().count("需要特別通行證") == 1
+    assert "※ 其他說明" not in page.select_one(".header-eligibility").text
     line = {**source("single"), "text": "活動資格：每個帳號"}
     assert rule_eligibility([line])["text"] == line["text"]
 

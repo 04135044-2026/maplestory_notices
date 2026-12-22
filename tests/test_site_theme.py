@@ -32,13 +32,14 @@ def test_shared_navigation(path, read_only):
     soup = BeautifulSoup(html, "html.parser")
     assert soup.select_one("header .brand svg[aria-hidden=true]")
     for nav in soup.select("nav.site-nav"):
-        links = {a["href"] for a in nav.select("a")}
+        links = {a["href"] for a in nav.select(":scope > a")}
         assert links == (
             {"/", "/calendar"} if read_only else {"/", "/calendar", "/watch", "/qa"}
         )
     menus = soup.select("details.admin-menu")
     assert len(menus) == (0 if read_only else 2)
     for menu in menus:
+        assert menu.parent.name == "nav"
         assert menu.select_one("summary").get_text(strip=True) == "管理"
         assert {a["href"] for a in menu.select("a")} == {
             "/discover",
