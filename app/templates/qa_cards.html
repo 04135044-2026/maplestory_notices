@@ -8,6 +8,7 @@
 <h2>{{ section.title }}</h2><div class="qa-card-grid">
 {% for card in section.cards %}
 <article class="qa-answer-card{% if card.state == '已結束' %} ended{% endif %}" data-activity-id="{{ card.activity_id or '' }}">
+{% if not table and card.answer_terms %}<div class="qa-answer-terms" aria-label="答案">{% for term in card.answer_terms[:3] %}<p>{{ term }}</p>{% endfor %}{% if card.answer_terms|length > 3 %}<details><summary>展開其餘 {{ card.answer_terms|length - 3 }} 個答案</summary>{% for term in card.answer_terms[3:] %}<p>{{ term }}</p>{% endfor %}</details>{% endif %}</div>{% endif %}
 {% if card.state != '進行中' %}<div class="qa-card-meta">{{ state_badge(card) }}</div>{% endif %}
 <div class="qa-card-heading"><h3 class="qa-card-title">{% if card.activity_id %}<a href="/activities/{{ card.activity_id }}">{{ (card.activity_title)|activity_title }}</a>{% else %}{{ (card.activity_title)|activity_title }}{% endif %}</h3>{% if card.deadline %}<b class="qa-deadline">至 {{ card.deadline.date[5:]|replace('-', '/') }}</b>{% endif %}</div>
 {% if not card.deadline and card.participation|default({}) and card.participation.permanent %}<b class="qa-permanent">常駐</b>{% endif %}
@@ -29,7 +30,7 @@
 {% else %}
 {% if card.facts|length == 1 %}<div class="qa-facts"><p>{{ card.facts[0].text }}</p></div>{% else %}<ul class="qa-facts">{% for fact in card.facts %}<li><p>{{ fact.text }}</p></li>{% endfor %}</ul>{% endif %}
 {% if card.sources %}<details class="qa-citation"><summary>展開官方原文（{{ card.sources|length }} 個區塊）</summary>
-{% for source in card.sources %}<div class="qa-card-source"><p>來源：<a href="/activities/{{ source.activity_id }}{% if source.method_id %}#{{ source.method_id }}{% endif %}">{{ (source.activity_title)|activity_title }}{% if source.method_title %} › {{ (source.method_title)|activity_title }}{% endif %} ↗</a></p><p class="qa-original">{{ source.text }}</p></div>{% endfor %}
+{% for source in card.sources %}<div class="qa-card-source"><p>來源：<a href="/activities/{{ source.activity_id }}{% if source.method_id %}#{{ source.method_id }}{% endif %}">{{ (source.activity_title)|activity_title }}{% if source.method_title %} › {{ (source.method_title)|activity_title }}{% endif %} ↗</a></p><p class="qa-original">{% if card.answer_terms %}{% for line in source.answer_lines %}{% if line.matched %}<mark>{{ line.text }}</mark>{% else %}{{ line.text }}{% endif %}{{ '\n' if not loop.last else '' }}{% endfor %}{% else %}{{ source.text }}{% endif %}</p></div>{% endfor %}
 </details>{% endif %}
 {% endif %}
 </article>

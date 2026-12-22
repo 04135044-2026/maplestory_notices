@@ -32,6 +32,48 @@ def completed(web, text="一般問題"):
     return url, row
 
 
+def test_answer_terms_are_capped_escaped_highlighted_and_legacy_unchanged(web):
+    url, row = completed(web)
+    original = web.client.get(url).text
+    assert 'class="qa-answer-terms"' not in original
+    terms = ["one", "two", "three", "<img>"]
+    web.conn.execute(
+        m.original_blocks.update()
+        .where(m.original_blocks.c.id == web.block)
+        .values(text="one two three <img>\nunrelated")
+    )
+    data = deepcopy(row["answer"])
+    data["facts"][0].update(text="one two three <img>", answer_terms=terms)
+    web.conn.execute(
+        m.qa_questions.update()
+        .where(m.qa_questions.c.id == row["id"])
+        .values(answer=data)
+    )
+    soup = BeautifulSoup(web.client.get(url).text, "html.parser")
+    card = soup.select_one(".qa-fact-sections .qa-answer-card")
+    top = card.select_one(".qa-answer-terms")
+    assert [p.get_text() for p in top.find_all("p", recursive=False)] == terms[:3]
+    assert top.details.p.get_text() == "<img>"
+    assert not top.details.has_attr("open")
+    assert not card.select("img, script")
+    assert [
+        mark.get_text() for mark in card.select_one(".qa-original").select("mark")
+    ] == ["one two three <img>"]
+    assert "unrelated" in card.select_one(".qa-original").get_text()
+    assert card.select_one(".qa-facts").get_text() == data["facts"][0]["text"]
+    web.conn.execute(
+        m.qa_questions.update()
+        .where(m.qa_questions.c.id == row["id"])
+        .values(answer=row["answer"])
+    )
+    web.conn.execute(
+        m.original_blocks.update()
+        .where(m.original_blocks.c.id == web.block)
+        .values(text=web.context["blocks"][0]["text"])
+    )
+    assert web.client.get(url).text == original
+
+
 @pytest.mark.parametrize("category", ["外觀", "椅子"])
 def test_category_list_is_collapsed_capped_escaped_and_old_answer_omits_list(
     web, category

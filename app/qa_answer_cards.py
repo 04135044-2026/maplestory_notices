@@ -142,6 +142,7 @@ def activity_cards(connection, facts, table_rows, now):
                 },
             ),
             "facts": [],
+            "answer_terms": [],
             "sources": [],
             "rows": [],
             "headers": [],
@@ -153,6 +154,15 @@ def activity_cards(connection, facts, table_rows, now):
         aid = first.get("activity_id")
         target = fact_cards.setdefault(aid, card(aid, first.get("activity_title")))
         target["facts"].append(fact)
+        terms = [
+            term
+            for term in fact.get("answer_terms", [])
+            if isinstance(term, str)
+            and term.strip()
+            and term in fact["text"]
+            and any(term in source["text"] for source in fact["sources"])
+        ]
+        target["answer_terms"] = list(dict.fromkeys(target["answer_terms"] + terms))
         for source in fact["sources"]:
             if source not in target["sources"]:
                 target["sources"].append(source)
@@ -167,6 +177,28 @@ def activity_cards(connection, facts, table_rows, now):
         target["headers"] = list(
             dict.fromkeys(row["header"] for row in target["rows"] if row.get("header"))
         )
+    for target in fact_cards.values():
+        target["sources"] = [
+            {
+                **source,
+                "answer_lines": [
+                    {
+                        "text": line,
+                        "matched": any(
+                            term in line
+                            for fact in target["facts"]
+                            if source in fact["sources"]
+                            for term in fact.get("answer_terms", [])
+                            if isinstance(term, str)
+                            and term.strip()
+                            and term in fact["text"]
+                        ),
+                    }
+                    for line in source["text"].splitlines()
+                ],
+            }
+            for source in target["sources"]
+        ]
     for target in [*fact_cards.values(), *table_cards.values()]:
         target["deadline"] = activity_deadline(target)
     return {
