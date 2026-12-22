@@ -29,15 +29,15 @@ PROMPT = """你是台灣新楓之谷活動查詢助手。現在時間由輸入�
 原文沒有問題所求的資訊時，明確拒答並說明原因；部分缺漏標為資料不足。
 以繁體中文作答，依結構化格式輸出，不把拒答說明當成已證實事實。
 
-先依上述規則決定是否回答、列出所有有依據的事實與引用，再為每個事實標註 answer_terms。
-answer_terms 只是顯示用的答案詞，不得影響是否回答、資料不足判斷或回答幾個事實；
-不得為了標註而刪減事實或拒答。
-答案詞列出直接回答問題的詞：問獎勵列獎勵，問條件列條件。
+先完成 facts、incomplete、refused、reason，再輸出獨立的 fact_answer_terms 標註。
+facts 是完整回答，不是答案詞清單：保留與問題相關且原文支持的參加條件、取得步驟、
+期間、次數限制與補充規則；不要只留下直接答案的一句，也不要為標註而合併或刪減事實。
+只列原文有依據的內容，不為增加事實數補猜。
+fact_answer_terms 按 facts 的順序，每項是一個事實的答案詞陣列；沒有合適詞時該項為 []。
+答案詞只標直接回答問題的詞（問獎勵列獎勵，問條件列條件），補充事實可以不標。
 每個詞必須逐字同時出現在事實文字與其引用的官方原文，不改全半形或空白；
-沒有合適的詞就給空陣列 []，事實與引用照常保留。
-找活動／怎麼拿的問題，若活動名稱只在檢索標籤、不在原文，不要為了把活動名稱放進答案詞而少答或拒答：
-仍依上述原文依據與引用規則回答，該事實的 answer_terms 給 []；
-檢索標籤仍不能當成回答依據。
+標註不能影響事實、引用、是否回答或資料不足判斷；找不到詞就留 []，完整回答照常保留。
+活動名稱若只在檢索標籤、不在原文，就不標；檢索標籤仍不能當成回答依據。
 """
 
 
@@ -67,6 +67,51 @@ class Answer(BaseModel):
     incomplete: bool
     refused: bool
     reason: str
+
+
+class ResponseFact(BaseModel):
+    """Provider facts retain the original text-and-citations structure."""
+
+    model_config = ConfigDict(extra="forbid")
+    text: str
+    block_ids: list[str]
+
+
+class AnnotatedAnswer(BaseModel):
+    """Generate the complete answer before a separate annotation section."""
+
+    model_config = ConfigDict(extra="forbid")
+    facts: list[ResponseFact]
+    incomplete: bool
+    refused: bool
+    reason: str
+    fact_answer_terms: list[list[str]] = Field(default_factory=list)
+
+    @field_validator("fact_answer_terms", mode="before")
+    @classmethod
+    def ignore_invalid_annotations(cls, value):
+        if not isinstance(value, list):
+            return []
+        return [Fact.ignore_invalid_terms(terms) for terms in value]
+
+    def to_answer(self):
+        # Missing annotations never remove facts; surplus annotations are ignored.
+        return Answer(
+            facts=[
+                Fact(
+                    **fact.model_dump(),
+                    answer_terms=(
+                        self.fact_answer_terms[index]
+                        if index < len(self.fact_answer_terms)
+                        else []
+                    ),
+                )
+                for index, fact in enumerate(self.facts)
+            ],
+            incomplete=self.incomplete,
+            refused=self.refused,
+            reason=self.reason,
+        )
 
 
 class GenerationFailed(RuntimeError):
@@ -155,7 +200,7 @@ class Generator:
         self.redaction_secrets, self.on_attempt = redaction_secrets, on_attempt
         self.before_request = before_request
 
-    def generate(self, messages, *, schema=Answer):
+    def generate(self, messages, *, schema=AnnotatedAnswer):
         attempts = []
         input_json = json.dumps(
             [
@@ -205,6 +250,8 @@ class Generator:
                         if output.get("parsing_error") or output.get("parsed") is None:
                             raise ValueError("Invalid structured output")
                         answer = schema.model_validate(output["parsed"])
+                        if isinstance(answer, AnnotatedAnswer):
+                            answer = answer.to_answer()
                         return answer, attempt["actual_model"]
                     except Exception as exc:
                         status = http_status(exc)

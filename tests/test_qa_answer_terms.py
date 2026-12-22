@@ -3,6 +3,8 @@
 import pytest
 from test_player_qa import FakeChat, answer, context, service
 
+from app.player_qa import AnnotatedAnswer
+
 
 @pytest.mark.parametrize(
     "terms, expected",
@@ -20,7 +22,7 @@ def test_terms_are_optional_and_exact_without_affecting_answer(terms, expected):
     output = answer(["b"])
     output["facts"][0]["text"] = "official <img> wrong"
     if terms is not None:
-        output["facts"][0]["answer_terms"] = terms
+        output["fact_answer_terms"] = [terms]
     model = FakeChat(outputs=[output], calls=[])
     result = service(model, contexts).answer("q")
     assert result["facts"][0]["answer_terms"] == expected
@@ -30,11 +32,60 @@ def test_terms_are_optional_and_exact_without_affecting_answer(terms, expected):
     assert result["citations"][0]["block_id"] == "b"
 
 
+@pytest.mark.parametrize(
+    "annotations, expected",
+    [
+        (None, [[], [], [], []]),
+        ("invalid", [[], [], [], []]),
+        ([["reward"]], [["reward"], [], [], []]),
+        (
+            [["reward"], None, [2, "step"], [], ["surplus"]],
+            [["reward"], [], ["step"], []],
+        ),
+    ],
+)
+def test_separate_annotations_preserve_supporting_facts(annotations, expected):
+    texts = ["reward", "condition", "step", "period"]
+    facts = [{"text": text, "block_ids": [text]} for text in texts]
+    contexts = context()
+    contexts[0]["blocks"] = [
+        {"id": text, "source_id": text, "text": text} for text in texts
+    ]
+    output = answer(
+        facts=facts, refused=False, incomplete=False, fact_answer_terms=annotations
+    )
+    model = FakeChat(outputs=[output], calls=[])
+    result = service(model, contexts).answer("How to obtain the reward?")
+    assert result["facts"] == [
+        {**fact, "answer_terms": terms}
+        for fact, terms in zip(facts, expected, strict=True)
+    ]
+    assert result["trace"]["model_answer_terms"] == expected
+    assert [citation["block_id"] for citation in result["citations"]] == texts
+    assert not result["refused"] and not result["incomplete"]
+    assert len(model.calls) == 1
+
+
+def test_provider_schema_finishes_original_answer_before_annotations():
+    schema = AnnotatedAnswer.model_json_schema()
+    assert list(schema["properties"]) == [
+        "facts",
+        "incomplete",
+        "refused",
+        "reason",
+        "fact_answer_terms",
+    ]
+    fact_schema = schema["$defs"]["ResponseFact"]
+    assert list(fact_schema["properties"]) == ["text", "block_ids"]
+    assert fact_schema["additionalProperties"] is False
+
+
 def test_only_cited_originals_validate_terms():
     contexts = context()
     contexts[0]["blocks"].append({"id": "c", "source_id": "B2", "text": "other"})
     output = answer(["b"])
-    output["facts"][0].update(text="other", answer_terms=["other"])
+    output["facts"][0].update(text="other")
+    output["fact_answer_terms"] = [["other"]]
     assert (
         service(FakeChat(outputs=[output], calls=[]), contexts).answer("q")["facts"][0][
             "answer_terms"
@@ -45,12 +96,9 @@ def test_only_cited_originals_validate_terms():
 
 def test_trace_preserves_terms_for_every_model_fact_before_validation():
     output = answer(["b"])
-    output["facts"][0].update(
-        text="official wrong", answer_terms=["official", "wrong", "official"]
-    )
-    output["facts"].append(
-        {"text": "invalid", "block_ids": ["missing"], "answer_terms": ["invalid"]}
-    )
+    output["facts"][0].update(text="official wrong")
+    output["facts"].append({"text": "invalid", "block_ids": ["missing"]})
+    output["fact_answer_terms"] = [["official", "wrong", "official"], ["invalid"]]
     model = FakeChat(outputs=[output], calls=[])
     result = service(model).answer("q")
     assert result["trace"]["model_answer_terms"] == [
@@ -75,10 +123,10 @@ def test_find_activities_keeps_all_facts_when_titles_are_only_labels(terms):
         {"text": "完成任務可獲得帽子椅子。", "block_ids": ["b"]},
         {"text": "累積點數可兌換帽子椅子。", "block_ids": ["c"]},
     ]
+    output = answer(["b"], facts=facts)
     if terms is not None:
-        for fact in facts:
-            fact["answer_terms"] = terms
-    model = FakeChat(outputs=[answer(["b"], facts=facts)], calls=[])
+        output["fact_answer_terms"] = [terms, terms]
+    model = FakeChat(outputs=[output], calls=[])
     result = service(model, contexts).answer("帽子椅子要從哪些活動取得？")
     assert result["facts"] == [{**fact, "answer_terms": []} for fact in facts]
     assert [citation["block_id"] for citation in result["citations"]] == ["b", "c"]
