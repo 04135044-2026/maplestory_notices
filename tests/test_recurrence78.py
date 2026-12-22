@@ -15,6 +15,28 @@ ANCHOR = json.loads(
 NOW = datetime(2026, 12, 22, tzinfo=TAIPEI)
 
 
+def test_evidence_is_returned_once_per_version(summary_db):
+    from test_summary_apply import HTML, reimport
+
+    from app.periods import _current_period_query
+    from app.recurrence_store import evidence_query
+
+    conn, _, _, _ = summary_db
+    reimport(conn, HTML.replace("活動資格：每個帳號", SOURCE["text"]))
+    rows = list(conn.execute(evidence_query(_current_period_query(), conn)).mappings())
+    versions = {r["activity_version_id"] for r in rows}
+    assert len(rows) > len(versions)
+    evidence = [r for r in rows if r["recurrence_sources"]]
+    assert len(evidence) == len({r["activity_version_id"] for r in evidence})
+    assert any(
+        SOURCE["text"] in s["text"] for r in evidence for s in r["recurrence_sources"]
+    )
+
+    reimport(conn, HTML)
+    rows = list(conn.execute(evidence_query(_current_period_query(), conn)).mappings())
+    assert not any(r["recurrence_sources"] for r in rows)
+
+
 def test_invalid_optional_phases_preserve_occurrences():
     from app.recurrence_store import label, project, windows
 

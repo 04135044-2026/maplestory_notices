@@ -65,12 +65,40 @@ def anchor_table_name(connection):
 
 
 def evidence_query(query, connection):
-    """Attach official evidence and table availability to an existing read."""
+    """Return needed evidence once per version, within the existing SELECT."""
+    # Rank only the requested periods, including single-method detail reads.
+    periods = query.add_columns(
+        sa.func.row_number()
+        .over(
+            partition_by=m.periods.c.activity_version_id,
+            order_by=m.periods.c.id,
+        )
+        .label("evidence_row")
+    ).subquery("timeline_rows")
     blocks = m.activity_blocks.join(
         m.original_blocks, m.original_blocks.c.id == m.activity_blocks.c.block_id
     )
+    # Keep full source context for legacy delivery projection as well as rules.
+    relevant_versions = (
+        sa.select(m.activity_blocks.c.activity_version_id)
+        .select_from(blocks)
+        .where(
+            m.activity_blocks.c.activity_version_id.in_(
+                query.with_only_columns(m.periods.c.activity_version_id)
+            ),
+        )
+        .group_by(m.activity_blocks.c.activity_version_id)
+        .having(
+            sa.func.bool_or(m.original_blocks.c.text.contains("週為週期進行"))
+            | (
+                sa.func.bool_or(m.original_blocks.c.text.contains("1900/"))
+                & sa.func.bool_or(m.original_blocks.c.text.contains("將於"))
+            )
+        )
+    )
     evidence = (
         sa.select(
+            m.activity_blocks.c.activity_version_id,
             sa.func.jsonb_agg(
                 sa.func.jsonb_build_object(
                     "id",
@@ -78,20 +106,25 @@ def evidence_query(query, connection):
                     "text",
                     m.original_blocks.c.text,
                 )
-            )
+            ).label("recurrence_sources"),
         )
         .select_from(blocks)
-        .where(
-            m.activity_blocks.c.activity_version_id == m.periods.c.activity_version_id
-        )
-        .correlate(m.periods)
-        .scalar_subquery()
+        .where(m.activity_blocks.c.activity_version_id.in_(relevant_versions))
+        .group_by(m.activity_blocks.c.activity_version_id)
+        .subquery("version_evidence")
     )
-    return query.add_columns(
-        evidence.label("recurrence_sources"),
+    return sa.select(
+        *[c for c in periods.c if c.key != "evidence_row"],
+        evidence.c.recurrence_sources,
         sa.func.to_regclass(anchor_table_name(connection))
         .is_not(None)
         .label("anchors_available"),
+    ).select_from(
+        periods.outerjoin(
+            evidence,
+            (periods.c.activity_version_id == evidence.c.activity_version_id)
+            & (periods.c.evidence_row == 1),
+        )
     )
 
 
@@ -147,7 +180,9 @@ def load(connection, values, *, rows=None):
         [
             {"id": aid, "source_id": source["id"], "text": source["text"]}
             for aid, evidence in {
-                row["activity_id"]: row["recurrence_sources"] or [] for row in rows
+                row["activity_id"]: row["recurrence_sources"]
+                for row in rows
+                if row["recurrence_sources"]
             }.items()
             for source in evidence
         ]
