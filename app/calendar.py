@@ -12,8 +12,8 @@ from app.activity_titles import activity_title
 from app.calendar_export import export_activities
 from app.date_groups import date_groups
 from app.notes import activity_note
-from app.notice_periods import announcement_period
-from app.periods import TAIPEI, database_timelines
+from app.notice_periods import announcement_period, with_announcement
+from app.periods import TAIPEI, activity_state, database_timelines
 from app.resets import method_reset_rules
 from app.watch import current_targets, saved_watches
 
@@ -114,6 +114,15 @@ def build_month(records, month, *, now, watched=False, notice=""):
         unknown_in_month = (
             bool(related) and min(related) <= last and max(related) >= first
         )
+        ended = (
+            activity_state(
+                with_announcement(
+                    record["timeline"], record.get("announcement_period")
+                ),
+                now,
+            )
+            == "已結束"
+        )
 
         def add(
             kind,
@@ -127,9 +136,10 @@ def build_month(records, month, *, now, watched=False, notice=""):
             nid=nid,
             record=record,
             unknown_in_month=unknown_in_month,
+            ended=ended,
         ):
             if (day and day.isoformat() not in days) or (
-                not day and not unknown_in_month
+                not day and (not unknown_in_month or ended)
             ):
                 return
             key = (aid, kind, day)

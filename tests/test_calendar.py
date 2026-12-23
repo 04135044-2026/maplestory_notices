@@ -33,6 +33,121 @@ def events(result):
     return [e for values in result["days"].values() for e in values]
 
 
+@pytest.mark.parametrize("month", ["2030-06", "2030-07"])
+@pytest.mark.parametrize(
+    ("clock", "claim", "expected"),
+    [
+        ("2030-07-10T11:59:00+08:00", False, "進行中"),
+        ("2030-07-10T12:01:00+08:00", False, "已結束"),
+        ("2030-07-10T12:01:00+08:00", True, "仍可領獎"),
+    ],
+)
+def test_unknown_exclusion_preserves_other_projections(
+    monkeypatch, month, clock, claim, expected
+):
+    from app import calendar
+    from app.periods import activity_state
+
+    r = record()
+    r["watched"] = True
+    r["timeline"] = {"participation": period("2030-06-02", "2030-07-10")}
+    r["timeline"]["participation"]["end"]["exact"] = (
+        datetime.fromisoformat("2030-07-10T12:00:00+08:00").timestamp() * 1000
+    )
+    if claim:
+        r["timeline"]["claim"] = period("2030-07-09", "2030-07-20")
+    r["methods"] = [
+        {
+            "method_id": "m",
+            "title": "未知方法",
+            "timeline": {
+                "participation": {"source": {"id": "u", "text": "時間待公布"}}
+            },
+            "own_sources": [{"source_id": "reset", "text": "每週重置，時間待公布"}],
+        }
+    ]
+    now = datetime.fromisoformat(clock)
+    assert activity_state(r["timeline"], now) == expected
+    monkeypatch.setattr(
+        calendar,
+        "method_reset_rules",
+        lambda *_: {"rules": [], "pending": [{"reason": "synthetic pending rule"}]},
+    )
+    for filters in ({}, {"watched": True}, {"notice": "n"}):
+        actual = build_month([r], month, now=now, **filters)
+        assert actual["reset_pending"]
+        # Disabling only the new state gate reproduces the previous projection.
+        with monkeypatch.context() as patch:
+            patch.setattr(calendar, "activity_state", lambda *_: "時間待確認")
+            previous = build_month([r], month, now=now, **filters)
+        assert previous["unknown"]
+        assert actual["unknown"] == (
+            [] if expected == "已結束" else previous["unknown"]
+        )
+        assert {k: v for k, v in actual.items() if k != "unknown"} == {
+            k: v for k, v in previous.items() if k != "unknown"
+        }
+
+
+def test_unknown_activity_without_dates_keeps_content_and_order(monkeypatch):
+    from app import calendar
+
+    r = record()
+    r["timeline"] = {"participation": {"source": {"id": "u", "text": "待公布"}}}
+    r["announcement_period"] = period()
+    r["methods"] = [
+        {
+            "method_id": "m",
+            "title": "方法",
+            "timeline": {"claim": {"source": {"id": "c", "text": "領獎待公布"}}},
+        }
+    ]
+    actual = build_month([r], "2030-06", now=NOW)
+    with monkeypatch.context() as patch:
+        patch.setattr(calendar, "activity_state", lambda *_: "時間待確認")
+        previous = build_month([r], "2030-06", now=NOW)
+    assert actual == previous
+    assert [(e["kind"], e["method_id"]) for e in actual["unknown"]] == [
+        ("start", None),
+        ("end", None),
+        ("claim_end", "m"),
+    ]
+
+
+def test_calendar_announcement_state_matches_activity_page(summary_db, monkeypatch):
+    from sqlalchemy import select
+    from test_summary_apply import HTML, reimport
+
+    from app import calendar
+    from app import models as m
+    from app.notes import activity_note
+
+    connection, *_ = summary_db
+    # Only the notice has dates; activity boundaries remain unknown.
+    html = (
+        HTML.replace("2030", "2030")
+        .replace("活動日期：2026/01/01 ~ 2026/12/31", "活動日期：待公布")
+        .replace("2026/01/01 ~ 2026/12/31", "2030/06/01 ~ 2030/06/30")
+    )
+    reimport(connection, html)
+    aid = connection.scalar(
+        select(m.activities.c.id).where(m.activities.c.title == "Alpha")
+    )
+    now = datetime.fromisoformat("2030-08-02T12:00:00+08:00")
+    note = activity_note(connection, aid, now=now)
+    assert note["state"] == "已結束"
+    assert (
+        activity_note(connection, aid, now=now, supplement_notice=False)["state"]
+        == "時間待確認"
+    )
+    actual = calendar_month(connection, "2030-06", now=now)
+    with monkeypatch.context() as patch:
+        patch.setattr(calendar, "activity_state", lambda *_: "時間待確認")
+        previous = calendar_month(connection, "2030-06", now=now)
+    assert any(e["activity_id"] == aid for e in previous["unknown"])
+    assert not any(e["activity_id"] == aid for e in actual["unknown"])
+
+
 def test_distinct_methods_share_one_boundary_and_merge_daily_originals():
     r = record()
     r["activity_title"] = "星期天楓之谷 測試"
@@ -69,7 +184,7 @@ def test_distinct_methods_share_one_boundary_and_merge_daily_originals():
     [
         ("2020-01-01", "2020-01-31", None, []),
         ("2030-05-01", "2030-07-31", None, ["05", "06", "07"]),
-        ("2030-05-01", "2030-05-31", "2030-06-20", ["05", "06"]),
+        ("2030-05-01", "2030-05-31", "2030-06-20", []),
         (None, None, None, []),
     ],
 )
