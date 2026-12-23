@@ -5,6 +5,7 @@ import threading
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 import sqlalchemy as sa
@@ -468,3 +469,26 @@ def test_question_during_preload_shares_index_loader(web, monkeypatch):
         question(web.conn, response.headers["location"].split("/")[-1])["status"]
         == "done"
     )
+
+
+def test_preparing_box_follows_loaded_state(web):
+    web.worker._preload_thread = Mock(is_alive=lambda: True)
+    page = web.client.get("/qa")
+    assert 'class="qa-preparing"' in page.text
+    assert page.text.index('class="qa-preparing"') < page.text.index('class="qa-form"')
+    web.worker.embeddings.load(web.worker.revision)
+    assert 'class="qa-preparing"' not in web.client.get("/qa").text
+    web.worker.embeddings.loaded = None
+    web.app.state.read_only = True
+    assert 'class="qa-preparing"' not in web.client.get("/qa").text
+
+
+@pytest.mark.parametrize("state", ["disabled", "finished", "stopped"])
+def test_preparing_box_hidden_without_pending_preload(web, state):
+    if state == "finished":
+        web.worker._preload_thread = Mock(is_alive=lambda: False)
+    elif state == "stopped":
+        web.worker._preload_thread = Mock(is_alive=lambda: True)
+        web.worker.close()
+    assert not web.worker.preparing
+    assert 'class="qa-preparing"' not in web.client.get("/qa").text

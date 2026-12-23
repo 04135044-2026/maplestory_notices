@@ -9,6 +9,7 @@ import sqlalchemy as sa
 
 from app import models as m
 from app.error_redaction import redact_error_message
+from app.idle_preload import IdleActivity
 from app.notice_jobs import write_lock
 from app.player_qa import GenerationFailed, MethodRetriever, PlayerQA
 from app.qa_call_store import QuestionCalls
@@ -71,6 +72,7 @@ class QAWorker:
         self._stop, self._wake = threading.Event(), threading.Event()
         self._thread, self._recovered = None, False
         self._preload_thread = None
+        self.idle_activity = IdleActivity()
         self.embeddings = SharedEmbeddings(
             lambda revision: self.embedding_loader(revision)
         )
@@ -93,7 +95,7 @@ class QAWorker:
             self._sources.pop(question_id, None)
 
     def start(self):
-        if not self.autostart:
+        if not self.autostart or self._thread is not None:
             return
         try:
             with self.engine.connect() as connection:
@@ -107,12 +109,32 @@ class QAWorker:
         )
         self._thread.start()
         self._preload_thread = threading.Thread(
-            target=preload_embeddings,
-            args=(self.embeddings, self.revision),
+            target=self._wait_preload,
             daemon=True,
             name="qa-preload",
         )
         self._preload_thread.start()
+
+    @property
+    def preparing(self):
+        return (
+            self._preload_thread is not None
+            and self._preload_thread.is_alive()
+            and not self._stop.is_set()
+            and self.embeddings.loaded is None
+        )
+
+    def _wait_preload(self):
+        logger.info("QA preload waiting for idle (30 seconds; maximum 15 minutes)")
+        while not self._stop.is_set():
+            if self.embeddings.loaded is not None:
+                return
+            reason = self.idle_activity.reason()
+            if reason:
+                logger.info("QA preload triggered: %s", reason)
+                preload_embeddings(self.embeddings, self.revision)
+                return
+            self._stop.wait(0.25)
 
     def close(self):
         self._stop.set()

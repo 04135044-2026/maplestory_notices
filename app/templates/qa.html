@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "list_cards.html" import group_heading, card_grid %}
 {% block title %}問答 · 新楓之谷公告懶人包{% endblock %}
-{% block extra_head %}{% include "partial_assets.html" %}<style>.qa-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .qa-examples button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; background: var(--surface); border-color: var(--brand); color: var(--brand); } .qa-examples button:hover { background: var(--soft); } .qa-examples button:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }</style>{% endblock %}
+{% block extra_head %}{% include "partial_assets.html" %}<style>.qa-preparing { padding: 1rem; margin-bottom: 1rem; border: 1px solid var(--brand); background: var(--soft); border-radius: .5rem; overflow-wrap: anywhere; } .qa-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .qa-examples button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; background: var(--surface); border-color: var(--brand); color: var(--brand); } .qa-examples button:hover { background: var(--soft); } .qa-examples button:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }</style>{% endblock %}
 {% block content %}<section class="qa-page"><h1>問答</h1>
 {% if not qa_available %}<p role="status">問答尚未啟用，請先升級至 0020_qa_scope_and_progress。</p>{% else %}
 {% set examples = ['椅子要從哪些活動取得？', '達到超級挑戰者的條件？'] %}
@@ -9,6 +9,7 @@
 <p class="qa-examples">試試：{% for example in examples %}<button type="button" data-qa-example>{{ example }}</button>{% endfor %}</p></div>
 {% if qa_missing %}<p role="status">{% if qa_index_status.error %}搜尋索引更新失敗：{{ qa_index_status.error }}。可執行 <code>uv run python -m app.qa_index --apply</code>。{% else %}搜尋索引更新中，還有 {{ qa_missing }} 個原文區塊。{% endif %}仍可提問。</p>{% endif %}
 {% if not qa_key_ready %}<p role="status">尚未設定 Gemini 金鑰</p>{% endif %}
+{% if qa_preparing %}<div role="status" class="qa-preparing"><strong>問答模型準備中</strong>：網站剛重新啟動，會在網站閒下來時自動準備（最晚約 15 分鐘）。現在也可以發問，但第一題可能要等 2–3 分鐘。</div>{% endif %}
 <form method="post" action="/qa" class="qa-form" data-loading="chat-search"><label for="qa-question">問題</label><textarea id="qa-question" name="question" maxlength="300" rows="3" required placeholder="{{ examples[0] }}"></textarea><label><input type="checkbox" name="include_all" value="1"> 也找已結束與尚未開始的活動</label><button{% if not qa_key_ready or qa_used >= qa_limit %} disabled{% endif %}>發問</button></form>
 <p>今日 {{ qa_used }}／{{ qa_limit }} 題 · 一般題約 1.5 萬 token，問類別（例如外觀、椅子）時可能多 3～4 倍 · 使用網站金鑰</p><p>每題獨立。失敗與重試均計入每日題數，刪除問題不會退回已用題數。</p>
 {% if qa_history is defined and qa_history %}

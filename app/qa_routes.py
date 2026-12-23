@@ -46,6 +46,10 @@ def install_qa(app, templates, clock, connection_dependency, settings):
         records = history(connection, params) if ready else None
         return {
             "qa_available": ready,
+            "qa_preparing": ready
+            and not app.state.read_only
+            and app.state.qa_worker is not None
+            and app.state.qa_worker.preparing,
             "qa_labels": LABELS,
             "qa_limit": settings.qa_daily_limit,
             "qa_key_ready": site_key_source() is not None,

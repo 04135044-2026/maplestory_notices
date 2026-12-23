@@ -35,6 +35,7 @@ from app.corrections import ACTIONS, ORIGINS
 from app.db import Database, create_database
 from app.discover_routes import install_discovery
 from app.discovery_worker import DiscoveryWorker
+from app.idle_preload import IdleActivity
 from app.images import IMAGE_MIMES
 from app.infographic_routes import install_infographics
 from app.key_terms import highlight_key_terms
@@ -147,6 +148,24 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        activity = IdleActivity()
+        app.state.idle_activity = activity
+        for name in (
+            "qa_worker",
+            "class_worker",
+            "summary_worker",
+            "discovery_worker",
+            "notice_schedule",
+            "notice_alerts",
+        ):
+            worker = getattr(app.state, name)
+            if worker is not None and callable(getattr(worker, "run_once", None)):
+                worker.run_once = activity.track(worker.run_once)
+        if app.state.qa_worker:
+            app.state.qa_worker.idle_activity = activity
+            indexer = getattr(app.state.qa_worker, "indexer", None)
+            if indexer is not None and callable(getattr(indexer, "run_once", None)):
+                indexer.run_once = activity.track(indexer.run_once)
         try:
             if app.state.qa_worker and not app.state.read_only:
                 app.state.qa_worker.start()
@@ -174,13 +193,15 @@ def create_app(
             database.close()
 
     app = FastAPI(title="Maple Python", lifespan=lifespan)
+    app.state.idle_activity = IdleActivity()
     from app.recurrence_store import request_anchors
 
     @app.middleware("http")
     async def recurrence_cache(request, call_next):
         token = request_anchors.set({})
         try:
-            return await call_next(request)
+            with app.state.idle_activity.work(request=True):
+                return await call_next(request)
         finally:
             request_anchors.reset(token)
 
