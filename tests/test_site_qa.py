@@ -399,3 +399,72 @@ def test_missing_restart_credential_fails_instead_of_remaining_running(web):
     assert web.worker.run_once()
     assert question(web.conn, qid)["status"] == "failed"
     assert not web.model.calls
+
+
+@pytest.mark.parametrize("failure", ["loader", "provider", None])
+def test_preload_preserves_pages_and_question(web, monkeypatch, caplog, failure):
+    from app.site_embeddings import preload_embeddings
+
+    original = web.worker.embedding_loader
+    calls = []
+
+    def load(revision):
+        calls.append(revision)
+        if failure == "loader" and len(calls) == 1:
+            raise ValueError(SECRET)
+        return original(revision)
+
+    def provider(name):
+        assert name == "langchain_google_genai"
+        if failure == "provider":
+            raise ValueError(SECRET)
+
+    monkeypatch.setattr(web.worker, "embedding_loader", load)
+    monkeypatch.setattr("app.site_embeddings.importlib.import_module", provider)
+    result = preload_embeddings(web.worker.embeddings, web.worker.revision)
+    assert result["success"] == (failure is None)
+    assert SECRET not in caplog.text
+    for page in ("/", "/qa", "/calendar"):
+        assert web.client.get(page).status_code == 200
+    web.model.outputs.append(answer([web.block]))
+    response = post(web)
+    assert web.worker.run_once()
+    row = question(web.conn, response.headers["location"].split("/")[-1])
+    assert row["status"] == "done" and row["step"] == "done"
+    assert len(calls) == (2 if failure == "loader" else 1)
+
+
+def test_question_during_preload_shares_index_loader(web, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.site_embeddings import preload_embeddings
+
+    entered, release = threading.Event(), threading.Event()
+    original = web.worker.embedding_loader
+    calls = []
+
+    def load(revision):
+        calls.append(revision)
+        entered.set()
+        assert release.wait(5)
+        return original(revision)
+
+    monkeypatch.setattr(web.worker, "embedding_loader", load)
+    monkeypatch.setattr("app.site_embeddings.importlib.import_module", lambda _: None)
+    web.model.outputs.append(answer([web.block]))
+    with ThreadPoolExecutor(2) as pool:
+        warm = pool.submit(
+            preload_embeddings, web.worker.embeddings, web.worker.revision
+        )
+        assert entered.wait(5)
+        response = post(web)
+        index = pool.submit(web.worker.indexer.loader, web.worker.revision)
+        release.set()
+        assert web.worker.run_once()
+        assert warm.result()["success"]
+        assert index.result()[0] is web.worker.embeddings.load(web.worker.revision)[0]
+    assert len(calls) == 1
+    assert (
+        question(web.conn, response.headers["location"].split("/")[-1])["status"]
+        == "done"
+    )

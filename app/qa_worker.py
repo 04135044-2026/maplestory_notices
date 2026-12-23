@@ -15,7 +15,11 @@ from app.qa_call_store import QuestionCalls
 from app.qa_index_worker import IndexUpdater
 from app.qa_keys import protect_payload, question_generator, site_key_source
 from app.qa_store import available, candidate_links
-from app.site_embeddings import SharedEmbeddings, load_site_embeddings
+from app.site_embeddings import (
+    SharedEmbeddings,
+    load_site_embeddings,
+    preload_embeddings,
+)
 
 logger = logging.getLogger(__name__)
 QA_GATE = 160039
@@ -66,6 +70,7 @@ class QAWorker:
         self._sources, self._lock = {}, threading.Lock()
         self._stop, self._wake = threading.Event(), threading.Event()
         self._thread, self._recovered = None, False
+        self._preload_thread = None
         self.embeddings = SharedEmbeddings(
             lambda revision: self.embedding_loader(revision)
         )
@@ -101,6 +106,13 @@ class QAWorker:
             target=self._loop, daemon=True, name="player-qa"
         )
         self._thread.start()
+        self._preload_thread = threading.Thread(
+            target=preload_embeddings,
+            args=(self.embeddings, self.revision),
+            daemon=True,
+            name="qa-preload",
+        )
+        self._preload_thread.start()
 
     def close(self):
         self._stop.set()

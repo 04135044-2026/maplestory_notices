@@ -1,8 +1,11 @@
 """Pinned, cache-only E5 loading for the site and maintenance index command."""
 
+import importlib
+import logging
 import os
 import re
 import threading
+import time
 from pathlib import Path
 
 from app.config import Settings
@@ -92,3 +95,29 @@ def load_site_embeddings(revision=None):
     return embeddings, ModelSpec(
         MODEL_NAMES["e5-small"], revision, "query: ", "passage: "
     )
+
+
+def preload_embeddings(shared, revision):
+    """Warm local inference and import the provider without creating a client."""
+    logger = logging.getLogger(__name__)
+    started = time.perf_counter()
+    logger.info("QA preload started")
+    failed = False
+    try:
+        embeddings, _ = shared.load(revision)
+        embeddings.embed_query("取得活動獎勵")
+    except Exception:
+        failed = True
+    try:
+        importlib.import_module("langchain_google_genai")
+    except Exception:
+        failed = True
+    elapsed = time.perf_counter() - started
+    if failed:
+        logger.warning(
+            "QA preload unavailable after %.3f seconds; lazy loading remains available",
+            elapsed,
+        )
+    else:
+        logger.info("QA preload completed in %.3f seconds", elapsed)
+    return {"seconds": elapsed, "success": not failed}
