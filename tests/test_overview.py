@@ -477,16 +477,24 @@ def test_frozen_overview_sets_order_deadlines_html_and_statistics(
                     for g in view["groups"]
                     for r in [*g["children"], *g["ended_children"]]
                 }
-                assert len(links) == sum(
-                    len(g["children"]) + len(g["ended_children"])
-                    for g in view["groups"]
-                )
                 from app.home import notice_cards
 
                 cards = notice_cards(view, clock)
-                assert [a["href"] for a in links] == [
-                    r["url"] for card in cards for r in card["children"]
+                rendered_rows = [
+                    child
+                    for card in cards
+                    for row in card["children"]
+                    for child in (row, *row.get("methods", []))
                 ]
+                assert len(links) == sum(
+                    len(g["children"]) + len(g["ended_children"])
+                    for g in view["groups"]
+                ) + sum(
+                    bool(row.get("methods"))
+                    for card in cards
+                    for row in card["children"]
+                )
+                assert [a["href"] for a in links] == [r["url"] for r in rendered_rows]
     record_property("overview_statistics", json.dumps(reports, ensure_ascii=False))
 
 

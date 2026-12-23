@@ -17,7 +17,8 @@ def test_other_activity_methods_keep_parent_title_and_anchor():
     for count in (1, 2):
         methods = [
             activity(
-                activity_title="派對樂園",
+                activity_title=f"玩法{i}",
+                source_title="【派對樂園】",
                 method_id=f"m{i}",
                 method_title=f"玩法{i}",
                 url=f"/activities/activity#m{i}",
@@ -36,10 +37,25 @@ def test_other_activity_methods_keep_parent_title_and_anchor():
             "html.parser",
         )
         links = soup.select(".home-activity")
+        assert len(soup.select(".home-notice > a, .home-activity-group")) == 1
+        details = soup.select_one("details")
+        assert bool(details) == (count > 1)
+        if details:
+            assert not details.has_attr("open")
+            assert details.summary.text == f"{count} 個取得方法"
+            assert links[0]["href"] == "/activities/activity"
+            assert links[0].span.contents[0].strip() == "派對樂園"
+            assert not links[0].select(".home-source")
+            links = details.select("a")
         assert len(links) == count
         for i, link in enumerate(links):
-            assert link.select_one("span").contents[0].strip() == "派對樂園"
-            assert link.select_one(".home-method").text == f"玩法{i}"
+            assert link["data-activity-id"] == methods[i]["activity_id"]
+            if count == 1:
+                assert link.select_one("span").contents[0].strip() == "派對樂園"
+                assert link.select_one(".home-method").text == f"玩法{i}"
+            else:
+                assert link.span.text == f"玩法{i}"
+            assert link.b.text == "時間待確認"
             assert link["href"].endswith(f"#m{i}")
 
 
@@ -58,6 +74,62 @@ def test_revision_date_labels():
         date_label(dict(state="已結束", participation={"end": {"date": "2026-01-01"}}))
         == "01/01 已結束"
     )
+
+
+def test_home_grouping_keeps_method_order_dates_sources_and_named_cards():
+    from copy import deepcopy
+
+    from test_overview import activity
+
+    from app.home import notice_cards
+    from app.overview import group_activities
+    from app.periods import FIXED_NOW
+
+    methods = [
+        activity(
+            method_title=f"方法{i}",
+            method_id=f"m{i}",
+            url=f"/activities/activity#m{i}",
+            participation={"end": {"date": day}},
+            expiring_soon=True,
+        )
+        for i, day in enumerate(("2026-12-29", "2026-12-25"))
+    ]
+    single = activity("single", notice_id="single", participation={"permanent": True})
+    named = [activity("a", notice_id="named"), activity("b", notice_id="named")]
+    groups = group_activities([activity(overview_methods=methods), single, *named])
+    before = deepcopy(next(g for g in groups["groups"] if g["notice_id"] == "named"))
+    cards = notice_cards(groups, FIXED_NOW)
+    other = cards[-1]
+    parent = other["children"][0]
+    assert parent["date_label"] == "12/25"
+    assert parent["remaining_days"] == parent["methods"][0]["remaining_days"]
+    assert [r["method_id"] for r in parent["methods"]] == ["m1", "m0"]
+    soup = BeautifulSoup(
+        templates.env.get_template("home_cards.html").render(home_cards=cards),
+        "html.parser",
+    )
+    links = soup.select("details a")
+    assert [(a.span.text.split("剩")[0], a.b.text, a["href"]) for a in links] == [
+        ("方法1", "12/25", "/activities/activity#m1"),
+        ("方法0", "12/29", "/activities/activity#m0"),
+    ]
+    assert soup.select_one(".home-activity-group .home-source").text == "官方公告"
+    single_link = soup.select_one("a[data-activity-id=single]")
+    assert single_link.span.contents[0] == "single"
+    assert single_link.b.text == "常駐" and single_link["href"] == "/activities/single"
+    named_card = cards[0]
+    assert [r["activity_id"] for r in named_card["children"]] == ["a", "b"]
+    assert [r["url"] for r in named_card["children"]] == [
+        "/activities/a",
+        "/activities/b",
+    ]
+    assert before["title"] == named_card["title"]
+    for actual, expected in zip(
+        named_card["children"], before["children"], strict=True
+    ):
+        assert all(actual[key] == value for key, value in expected.items())
+    assert not soup.select_one(".home-notice").select("details")
 
 
 def test_revision_compact_search_and_sunday():

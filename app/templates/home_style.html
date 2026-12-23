@@ -30,9 +30,12 @@
 .home-notice { margin-bottom: 18px; background: var(--surface); border-top: 4px solid var(--brand); padding: 14px 18px; min-width: 0; }
 .home-notice h2 { font-size: 1.2rem; margin: 0 0 .5rem; }
 .home-activity { display: flex; justify-content: space-between; gap: .7rem; padding: .5rem 0; color: var(--deep); }
-.home-activity + a { border-top: 1px solid var(--line); }
+.home-activity + a, .home-activity + .home-activity-group, .home-activity-group + a, .home-activity-group + .home-activity-group { border-top: 1px solid var(--line); }
 .home-activity span { min-width: 0; overflow-wrap: anywhere; }
 .home-activity b { white-space: nowrap; }
 .home-soon { background: var(--warning); color: var(--ink); margin-left: .4rem; white-space: nowrap; }
 @media(max-width:700px) { .home-cards { display: flex; flex-direction: column; align-items: stretch; } .home-week a { padding: .4rem .2rem; font-size: .75rem; } }
+.home-methods { min-width: 0; }
+.home-methods summary { cursor: pointer; padding: .6rem 0; color: var(--deep); overflow-wrap: anywhere; }
+.home-methods .home-activity { margin-left: 1rem; }
 </style>

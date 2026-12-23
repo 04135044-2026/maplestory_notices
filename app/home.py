@@ -76,7 +76,18 @@ def notice_cards(overview, now):
                     date.fromisoformat(cutoff["date"]) - now.astimezone(TAIPEI).date()
                 ).days
         if len({r["activity_id"] for r in children}) == 1:
-            singles.extend(children)
+            methods = sorted(children, key=lambda row: row["deadline_text"] or "9999")
+            if len(methods) > 1:
+                parent = dict(methods[0])
+                parent["activity_title"] = group["activity_title"]
+                parent["show_source"] = normalize(parent["source_title"]) != normalize(
+                    parent["activity_title"]
+                )
+                parent["url"] = parent["url"].split("#", 1)[0]
+                parent["methods"] = methods
+                singles.append(parent)
+            else:
+                singles.extend(children)
         else:
             cards.append({"title": group["title"], "children": children})
     if singles:

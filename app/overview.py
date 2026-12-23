@@ -150,6 +150,7 @@ def group_activities(rows, deadline_for=activity_deadline, *, status="", now=Non
                 "catalog_order": first["catalog_order"],
                 "single": len(children) == 1 and not expand_methods,
                 "method_group": expand_methods,
+                "activity_title": children[0]["activity_title"],
                 "activity_count": 1 if expand_methods else len(visible),
                 "visible_count": len(visible),
                 "ended_children": [child_row(row) for row in hidden_ended],
