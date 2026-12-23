@@ -3,7 +3,21 @@
 import pytest
 from test_player_qa import FakeChat, answer, context, service
 
-from app.player_qa import AnnotatedAnswer
+from app.player_qa import PROMPT, AnnotatedAnswer
+
+
+def test_prompt_examples_do_not_include_acceptance_holdouts():
+    for term in (
+        "點裝",
+        "交換券",
+        "椅子",
+        "超級挑戰者",
+        "90,000",
+        "第1～300名",
+        "燃燒衝刺班",
+        "挑戰者伺服器第五季",
+    ):
+        assert term not in PROMPT
 
 
 @pytest.mark.parametrize(
@@ -83,6 +97,11 @@ def test_provider_schema_finishes_original_answer_before_annotations():
 @pytest.mark.parametrize(
     "original, text, terms",
     [
+        (
+            "超能力擲柶 | 9/9 9:00 ~ 9/22 23:59",
+            "超能力擲柶的期間為9/9 9:00 至 9/22 23:59。",
+            ["9/9 9:00", "9/22 23:59"],
+        ),
         (
             "90,000 + 擊敗梅琳（困難） 挑戰者：第1～300名",
             "條件為90,000分、擊敗梅琳（困難），挑戰者第1～300名。",
