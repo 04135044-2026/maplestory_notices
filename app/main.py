@@ -38,7 +38,7 @@ from app.discovery_worker import DiscoveryWorker
 from app.idle_preload import IdleActivity
 from app.images import IMAGE_MIMES
 from app.infographic_routes import install_infographics
-from app.key_terms import highlight_key_terms
+from app.key_terms import highlight_key_terms, highlight_reward_sentence
 from app.list_cards import notice_groups, question_days
 from app.manage import apply_edit
 from app.model_stats import install_model_stats
@@ -72,6 +72,7 @@ templates.env.filters["activity_title"] = activity_title
 templates.env.filters["question_days"] = question_days
 templates.env.filters["notice_groups"] = notice_groups
 templates.env.filters["key_terms"] = highlight_key_terms
+templates.env.filters["reward_sentence"] = highlight_reward_sentence
 
 
 def valid_span(value):

@@ -331,15 +331,25 @@ def test_note_routes_are_read_only_and_share_data(
                     cells = section.select(".note-fact[data-fact-id]")
                     header_text = html.select_one(".activity-meta").text
                     for fid in set(displayed) - {c["data-fact-id"] for c in cells}:
-                        assert displayed[fid]["label"] == "參加資格"
-                        assert displayed[fid]["text"] in header_text
+                        f = displayed[fid]
+                        if f["label"] == "參加資格":
+                            assert f["text"] in header_text
+                        else:
+                            assert not f["manual"]
+                            sentences = [
+                                r
+                                for g in view["layout_groups"]
+                                for r in g["facts"]
+                                if "reward_names" in r
+                            ]
+                            assert any(
+                                e["source_id"] == r["source_id"]
+                                for e in f["evidences"]
+                                for r in sentences
+                            )
                     assert {c["data-fact-id"] for c in cells} <= set(displayed)
                     for cell in cells:
                         expected = displayed[cell["data-fact-id"]]["text"]
-                        if cell.name == "span":
-                            import re
-
-                            expected = re.split(r"[：:]", expected, maxsplit=1)[1]
                         assert cell.select_one(".fact-text").text == expected
                         assert not cell.select("details")
                     blocks = section.select(

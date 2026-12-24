@@ -4,7 +4,7 @@
 {% if not (label == '參加資格' and text.replace(':', '：').split('：')[0].strip().endswith('資格') and '：' in text.replace(':', '：')) %}{{ label }}：{% endif %}{{ text }}
 {%- endmacro %}
 {% macro fact_item(fact, inline=false) -%}
-<{% if inline %}span{% else %}li{% endif %} class="note-fact" data-label="{{ fact.label }}"{% if fact.id is defined %} data-fact-id="{{ fact.id }}"{% endif %}><span class="fact-text">{{ fact.text|key_terms(fact.label) }}</span>{% if fact.manual %} <span class="badge">個人修正</span>{% if fact.needs_review %}<p role="status">來源或自動摘要已變更，請核對個人修正</p>{% endif %}{% endif %}{% for quantity in fact.quantities|default([]) %}　{{ fact_item(quantity, true) }}{% endfor %}</{% if inline %}span{% else %}li{% endif %}>
+<{% if inline %}span{% else %}li{% endif %} class="note-fact{% if fact.reward_names is defined %} reward-sentence{% endif %}" data-label="{{ fact.label }}"{% if fact.id is defined %} data-fact-id="{{ fact.id }}"{% endif %}><span class="fact-text">{% if fact.reward_names is defined %}{{ fact|reward_sentence }}{% else %}{{ fact.text|key_terms(fact.label) }}{% endif %}</span>{% if fact.manual %} <span class="badge">個人修正</span>{% if fact.needs_review %}<p role="status">來源或自動摘要已變更，請核對個人修正</p>{% endif %}{% endif %}</{% if inline %}span{% else %}li{% endif %}>
 {%- endmacro %}
 {% macro sources_block(sources, title, class_name, id='') -%}
 <details class="{{ class_name }}"{% if id %} id="original-{{ id }}"{% endif %}><summary>{{ title }}</summary>{% for source in sources %}<section data-source-id="{{ source.source_id }}">{{ original(source) }}</section>{% endfor %}</details>

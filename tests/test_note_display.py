@@ -4,65 +4,118 @@ import pytest
 from bs4 import BeautifulSoup
 
 from app.main import templates
-from app.note_display import merge_reward_groups, present_note
+from app.note_display import present_note, reward_sentence_groups
 
 
-@pytest.mark.parametrize("labels", [[], ["獎勵"], ["獎勵數量"]])
-def test_reward_empty_cases_preserve_input(labels):
-    note = note_with([fact(str(i), label) for i, label in enumerate(labels)])
-    before = deepcopy(note)
-    page = render(note)
-    assert note == before
-    assert not any(dt.text == "獎勵數量" for dt in page.select("dt"))
-    for f in note["methods"][0]["facts"]:
-        assert page.select_one(f'[data-fact-id="{f["id"]}"]').text == f["text"]
+def sentence_fact(fid, kind, text, evidences=(), **extra):
+    labels = {
+        "reward": "獎勵",
+        "condition": "取得條件",
+        "rewardQuantity": "獎勵數量",
+        "rewardChance": "取得性質／機率",
+        "costs": "費用",
+        "payment": "付費條件",
+    }
+    return fact(
+        fid,
+        labels[kind],
+        text,
+        kind=kind,
+        evidences=list(evidences),
+        evidence=None,
+        **extra,
+    )
 
 
-def test_reward_merge_exact_names_multiple_quantities_and_metadata():
-    facts = [fact("r", "獎勵", "測試券(短)"), fact("r2", "獎勵", "測試券")]
-    texts = ["測試券(短)： 每天2張", "測試券(短):第二份", "其他：3", "包含測試券共4張"]
-    facts += [fact(f"q{i}", "獎勵數量", t) for i, t in enumerate(texts)]
+def project(facts):
+    groups = []
+    for f in facts:
+        group = next((g for g in groups if g["label"] == f["label"]), None)
+        if group is None:
+            group = {"label": f["label"], "facts": [], "periods": []}
+            groups.append(group)
+        group["facts"].append(f)
+    return reward_sentence_groups(groups)
+
+
+@pytest.mark.parametrize(
+    "kind", ["condition", "rewardQuantity", "rewardChance", "costs", "payment"]
+)
+def test_sentence_hidden_details_have_same_method_sentence_and_manual_survives(kind):
+    e = {
+        "source_id": "s",
+        "kind": "text",
+        "text": "⭐每天取得2個測試石。",
+        "structure": {},
+    }
+    facts = [
+        sentence_fact("r", "reward", "測試石", [e]),
+        sentence_fact("d", kind, "2個", [e]),
+        sentence_fact("m", kind, "個人內容", [e], manual=True),
+    ]
     note = note_with(facts)
     before = deepcopy(note)
     page = render(note)
-    row = page.select_one('[data-fact-id="r"]')
-    assert [e["data-fact-id"] for e in row.select("[data-fact-id]")] == ["q0", "q1"]
-    assert " 每天2張" in row.text and "第二份" in row.text
-    assert not page.select_one('[data-fact-id="r2"]').select("[data-fact-id]")
-    assert [e["data-fact-id"] for e in page.select(".fact-list > li")] == [
-        "r",
-        "r2",
-        "q2",
-        "q3",
-    ]
-    assert note == before
-    assert (
-        present_note(note, [])["methods"]["method"]["groups"][0]["facts"] == facts[:2]
-    )
-    assert page.select_one(".method-originals [data-source-id]")
+    assert "每天取得2個測試石。" in page.text
+    assert not page.select_one('[data-fact-id="d"]')
+    assert page.select_one('[data-fact-id="m"] .badge').text == "個人修正"
+    assert "測試石" in [s.text for s in page.select(".fact-text strong")]
+    assert note == before  # The API/source payload is not mutated.
+    other = project([facts[1]])
+    assert other[0]["facts"] == [facts[1]]  # No cross-method coverage.
 
 
-def test_reward_merge_leaves_official_table_html_unchanged(monkeypatch):
+@pytest.mark.parametrize("case", ["table", "text", "no_evidence", "condition_only"])
+def test_sentence_missing_data_and_table_preservation(case, monkeypatch):
     import app.note_display as display
 
-    f = fact("r", "獎勵", "表格獎品", evidences=[{**source("T"), "kind": "table"}])
+    e = {**source("s"), "kind": "table" if case == "table" else "text"}
+    f = sentence_fact(
+        "r",
+        "condition" if case == "condition_only" else "reward",
+        "合成獎品",
+        [] if case == "no_evidence" else [e],
+    )
     note = note_with([f], org_summary=True)
     before = deepcopy(note)
-    projected = str(render(note).select_one(".summary-table"))
-    monkeypatch.setattr(display, "merge_reward_groups", lambda groups: groups)
-    assert str(render(note).select_one(".summary-table")) == projected
-    assert projected != "None"
+    page = render(note)
     assert note == before
+    if case == "table":
+        monkeypatch.setattr(
+            display, "reward_sentence_groups", lambda groups, order: groups
+        )
+        assert str(page.select_one(".summary-table")) == str(
+            render(note).select_one(".summary-table")
+        )
+        assert page.select_one(".summary-table") is not None
+    elif case == "text":
+        assert e["text"] in page.text
+    else:
+        assert page.select_one('[data-fact-id="r"]') is not None
 
 
-def test_reward_merge_preserves_every_character_after_prefix():
-    groups = [
-        {"label": "獎勵", "facts": [{"text": "甲"}]},
-        {"label": "獎勵數量", "facts": [{"text": "甲： 2\n3 "}, {"text": "乙:4"}]},
+def test_sentence_multiple_sources_names_order_escaping_and_deduplication():
+    from app.key_terms import highlight_reward_sentence
+
+    header = {"source_id": "h", "text": "獎品介紹", "kind": "text"}
+    first = {"source_id": "a", "text": "✦短石與短石箱（<危險>）", "kind": "text"}
+    second = {"source_id": "b", "text": "└短石箱數量", "kind": "text"}
+    facts = [
+        sentence_fact("r", "reward", "短石箱", [header, first, second]),
+        sentence_fact("r2", "reward", "短石", [first]),
+        sentence_fact("x", "reward", "不存在名稱", [second]),
+        sentence_fact("label", "reward", "獎勵", [header]),
     ]
-    result = merge_reward_groups(groups)
-    assert result[0]["facts"][0]["quantities"][0]["text"] == " 2\n3 "
-    assert result[0]["facts"][1]["text"] == "乙:4"
+    rows = project(facts)[0]["facts"]
+    assert [r["source_id"] for r in rows] == ["a", "b"]
+    html = str(highlight_reward_sentence(rows[0]))
+    assert "<strong>短石箱</strong>" in html and "<strong>短石</strong>" in html
+    assert "&lt;危險&gt;" in html and "<strong><strong>" not in html
+    assert str(highlight_reward_sentence(rows[1])).startswith(
+        "<strong>不存在名稱</strong>"
+    )
+    plain = sentence_fact("p", "reward", "無來源")
+    assert len(project([plain, {**plain, "id": "p2"}])[0]["facts"]) == 1
 
 
 def source(source_id):
@@ -407,3 +460,34 @@ def test_eligibility_covered_sources():
     ]
     view = present_note(note_with(facts, rule_sources=sources), [])["methods"]["method"]
     assert [f["id"] for g in view["groups"] for f in g["facts"] if "id" in f] == ["B69"]
+
+
+def test_review_multisource_rewards_and_details_remain_visible():
+    a = {"source_id": "a", "kind": "text", "text": "甲石與全新戰利品"}
+    b = {"source_id": "b", "kind": "text", "text": "額外效果全屬性+30"}
+    fs = [
+        sentence_fact("a", "reward", "甲石", [a]),
+        sentence_fact("b", "reward", "乙箱", [a, b]),
+        sentence_fact("d", "condition", "額外限制", [a, b]),
+    ]
+    rows = [f for g in project(fs) for f in g["facts"]]
+    assert fs[2] in rows
+    assert any("乙箱" in f["text"] or "乙箱" in f.get("reward_names", []) for f in rows)
+    assert [f["source_id"] for f in rows if "source_id" in f] == ["a"]
+    fs[1] = sentence_fact("b", "reward", "甲石全屬性+30", [a, b])
+    rows = [f for g in project(fs) for f in g["facts"]]
+    assert any(f.get("id") == "b" for f in rows)  # Preserve reward effects, too.
+
+
+def test_review_leading_decorations_preserve_meaningful_characters():
+    prefixes = ["🐑", "🎄", "🐰", "🐙", "🌵", "🕯️", "🔴", "🌌", "🦦", "✦└", "🏳️‍🌈"]
+    for prefix in prefixes:
+        for meaningful in ["※", "（1）", "【", "「", "1", "+", "-", "−"]:
+            text = meaningful + "測試石，句中🐑保留"
+            e = {"source_id": "a", "kind": "text", "text": prefix + " " + text}
+            assert (
+                project([sentence_fact("r", "reward", "測試石", [e])])[0]["facts"][0][
+                    "text"
+                ]
+                == text
+            )

@@ -71,3 +71,25 @@ def highlight_key_terms(text, label):
         cursor = end
     pieces.append(escape(text[cursor:]))
     return Markup("").join(pieces)
+
+
+def highlight_reward_sentence(fact):
+    """Escape first and match longest literal names once, avoiding nested markup."""
+    text, names = fact["text"], fact["reward_names"]
+    prefix = Markup(" ").join(
+        Markup("<strong>{}</strong>").format(n) for n in names if n not in text
+    )
+    pattern = "|".join(
+        re.escape(n) for n in sorted(set(names), key=len, reverse=True) if n
+    )
+    pieces, cursor = [], 0
+    for match in re.finditer(pattern, text) if pattern else []:
+        pieces.extend(
+            [
+                highlight_key_terms(text[cursor : match.start()], "步驟"),
+                Markup("<strong>{}</strong>").format(match[0]),
+            ]
+        )
+        cursor = match.end()
+    pieces.append(highlight_key_terms(text[cursor:], "步驟"))
+    return prefix + (Markup(" ") if prefix else Markup("")) + Markup("").join(pieces)

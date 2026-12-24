@@ -1,6 +1,7 @@
 """Pure HTML presentation of a note; the JSON facts remain unchanged."""
 
 import re
+import unicodedata
 from functools import lru_cache
 
 from app.date_groups import date_groups
@@ -196,30 +197,110 @@ def table_projection(method, source_order):
     return hidden, entries
 
 
-def merge_reward_groups(groups):
-    """Project quantities onto exact names without changing source facts."""
-    quantities = next((g for g in groups if g["label"] == "獎勵數量"), None)
-    if not quantities:
-        return groups
-    rewards = next((g for g in groups if g["label"] == "獎勵"), None)
-    rows = [{**f, "quantities": []} for f in rewards["facts"]] if rewards else []
-    by_name = {}
-    for row in rows:
-        by_name.setdefault(row["text"].strip(), row)
-    for quantity in quantities["facts"]:
-        parts = re.split(r"[：:]", quantity["text"], maxsplit=1)
-        match = by_name.get(parts[0].strip()) if len(parts) == 2 else None
-        if match is not None:
-            match["quantities"].append({**quantity, "text": parts[1]})
-        else:
-            rows.append(quantity)
-    replacement = {"label": "獎勵", "periods": [], "facts": rows}
-    result = []
+DETAIL_KINDS = {"condition", "rewardQuantity", "rewardChance", "costs", "payment"}
+LABEL_WORDS = {"獎勵", "獎勵數量", "取得條件", "限制", "費用", "步驟", "怎麼做"}
+
+
+def fact_evidences(fact):
+    return [e for e in (fact.get("evidences") or [fact.get("evidence")]) if e]
+
+
+def strip_sentence_decoration(text):
+    text = text.lstrip()
+    while text and (
+        unicodedata.category(text[0]) in {"So", "Sk"}
+        or 0x2500 <= ord(text[0]) <= 0x25FF
+        or text[0] in "•\ufe0f\ufe0e\u200d"
+    ):
+        text = text[1:].lstrip()
+    return text
+
+
+def reward_sentence_groups(groups, source_order=()):
+    """Project official sentences without mutating facts or hiding manual edits."""
+    facts = [f for g in groups for f in g["facts"]]
+    text_facts = [
+        f
+        for f in facts
+        if not f.get("manual")
+        and all(e.get("kind") in (None, "text", "paragraph") for e in fact_evidences(f))
+    ]
+    blocks = {}
+    for f in text_facts:
+        if f.get("kind") != "reward" or f["text"].strip() in LABEL_WORDS:
+            continue
+        for e in fact_evidences(f):
+            if not e.get("source_id") or not e.get("text", "").strip():
+                continue
+            block = blocks.setdefault(e["source_id"], {"text": e["text"], "names": []})
+            name = f["text"].strip()
+            if name not in block["names"]:
+                block["names"].append(name)
+    counts = {}
+    for block in blocks.values():
+        for name in block["names"]:
+            counts[name] = counts.get(name, 0) + 1
+    exclusive = {
+        e["source_id"]
+        for f in text_facts
+        if f.get("kind") in DETAIL_KINDS
+        for e in fact_evidences(f)
+        if len(fact_evidences(f)) == 1
+    }
+    for block in blocks.values():
+        block["names"] = [
+            n for n in block["names"] if counts[n] == 1 or n in block["text"]
+        ]
+    blocks = {sid: b for sid, b in blocks.items() if b["names"] or sid in exclusive}
+    hidden = {
+        id(f)
+        for f in text_facts
+        if (
+            f.get("kind") in DETAIL_KINDS
+            and fact_evidences(f)
+            and all(e.get("source_id") in blocks for e in fact_evidences(f))
+        )
+        or (
+            f.get("kind") == "reward"
+            and any(
+                f["text"].strip() in b["text"] or f["text"].strip() in b["names"]
+                for b in blocks.values()
+            )
+        )
+    }
+    order = {sid: i for i, sid in enumerate(source_order)}
+    sentences = [
+        {
+            "label": "獎勵",
+            "text": strip_sentence_decoration(b["text"]),
+            "reward_names": b["names"],
+            "source_id": sid,
+            "manual": False,
+        }
+        for sid, b in sorted(
+            blocks.items(), key=lambda pair: order.get(pair[0], len(order))
+        )
+    ]
+    result, seen = [], set()
     for group in groups:
-        if group["label"] == "獎勵" or (group is quantities and rewards is None):
-            result.append(replacement)
-        elif group is not quantities:
-            result.append(group)
+        remaining = []
+        for f in group["facts"]:
+            if id(f) in hidden:
+                continue
+            if f.get("kind") == "reward" and not f.get("manual"):
+                name = f["text"].strip()
+                if name in LABEL_WORDS or name in seen:
+                    continue
+                seen.add(name)
+            remaining.append(
+                {**f, "reward_names": [f["text"].strip()]}
+                if f.get("kind") == "reward" and not f.get("manual")
+                else f
+            )
+        if group["label"] == "獎勵":
+            remaining = sentences + remaining
+        if remaining or group.get("periods") or group.get("table_reference"):
+            result.append({**group, "facts": remaining})
     return result
 
 
@@ -471,7 +552,9 @@ def present_note(note, source_order, period_sources=None):
         )
     pending_short = None
     for view in views.values():
-        view["layout_groups"] = merge_reward_groups(view["layout_groups"])
+        view["layout_groups"] = reward_sentence_groups(
+            view["layout_groups"], source_order
+        )
         view["layout_groups"] = [
             {
                 **g,
