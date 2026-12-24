@@ -4,7 +4,65 @@ import pytest
 from bs4 import BeautifulSoup
 
 from app.main import templates
-from app.note_display import present_note
+from app.note_display import merge_reward_groups, present_note
+
+
+@pytest.mark.parametrize("labels", [[], ["獎勵"], ["獎勵數量"]])
+def test_reward_empty_cases_preserve_input(labels):
+    note = note_with([fact(str(i), label) for i, label in enumerate(labels)])
+    before = deepcopy(note)
+    page = render(note)
+    assert note == before
+    assert not any(dt.text == "獎勵數量" for dt in page.select("dt"))
+    for f in note["methods"][0]["facts"]:
+        assert page.select_one(f'[data-fact-id="{f["id"]}"]').text == f["text"]
+
+
+def test_reward_merge_exact_names_multiple_quantities_and_metadata():
+    facts = [fact("r", "獎勵", "測試券(短)"), fact("r2", "獎勵", "測試券")]
+    texts = ["測試券(短)： 每天2張", "測試券(短):第二份", "其他：3", "包含測試券共4張"]
+    facts += [fact(f"q{i}", "獎勵數量", t) for i, t in enumerate(texts)]
+    note = note_with(facts)
+    before = deepcopy(note)
+    page = render(note)
+    row = page.select_one('[data-fact-id="r"]')
+    assert [e["data-fact-id"] for e in row.select("[data-fact-id]")] == ["q0", "q1"]
+    assert " 每天2張" in row.text and "第二份" in row.text
+    assert not page.select_one('[data-fact-id="r2"]').select("[data-fact-id]")
+    assert [e["data-fact-id"] for e in page.select(".fact-list > li")] == [
+        "r",
+        "r2",
+        "q2",
+        "q3",
+    ]
+    assert note == before
+    assert (
+        present_note(note, [])["methods"]["method"]["groups"][0]["facts"] == facts[:2]
+    )
+    assert page.select_one(".method-originals [data-source-id]")
+
+
+def test_reward_merge_leaves_official_table_html_unchanged(monkeypatch):
+    import app.note_display as display
+
+    f = fact("r", "獎勵", "表格獎品", evidences=[{**source("T"), "kind": "table"}])
+    note = note_with([f], org_summary=True)
+    before = deepcopy(note)
+    projected = str(render(note).select_one(".summary-table"))
+    monkeypatch.setattr(display, "merge_reward_groups", lambda groups: groups)
+    assert str(render(note).select_one(".summary-table")) == projected
+    assert projected != "None"
+    assert note == before
+
+
+def test_reward_merge_preserves_every_character_after_prefix():
+    groups = [
+        {"label": "獎勵", "facts": [{"text": "甲"}]},
+        {"label": "獎勵數量", "facts": [{"text": "甲： 2\n3 "}, {"text": "乙:4"}]},
+    ]
+    result = merge_reward_groups(groups)
+    assert result[0]["facts"][0]["quantities"][0]["text"] == " 2\n3 "
+    assert result[0]["facts"][1]["text"] == "乙:4"
 
 
 def source(source_id):

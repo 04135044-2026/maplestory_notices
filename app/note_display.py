@@ -196,6 +196,33 @@ def table_projection(method, source_order):
     return hidden, entries
 
 
+def merge_reward_groups(groups):
+    """Project quantities onto exact names without changing source facts."""
+    quantities = next((g for g in groups if g["label"] == "獎勵數量"), None)
+    if not quantities:
+        return groups
+    rewards = next((g for g in groups if g["label"] == "獎勵"), None)
+    rows = [{**f, "quantities": []} for f in rewards["facts"]] if rewards else []
+    by_name = {}
+    for row in rows:
+        by_name.setdefault(row["text"].strip(), row)
+    for quantity in quantities["facts"]:
+        parts = re.split(r"[：:]", quantity["text"], maxsplit=1)
+        match = by_name.get(parts[0].strip()) if len(parts) == 2 else None
+        if match is not None:
+            match["quantities"].append({**quantity, "text": parts[1]})
+        else:
+            rows.append(quantity)
+    replacement = {"label": "獎勵", "periods": [], "facts": rows}
+    result = []
+    for group in groups:
+        if group["label"] == "獎勵" or (group is quantities and rewards is None):
+            result.append(replacement)
+        elif group is not quantities:
+            result.append(group)
+    return result
+
+
 def present_note(note, source_order, period_sources=None):
     """Group periods with facts; deduplicate only full text with shared evidence."""
     period_sources = period_sources or {}
@@ -444,6 +471,7 @@ def present_note(note, source_order, period_sources=None):
         )
     pending_short = None
     for view in views.values():
+        view["layout_groups"] = merge_reward_groups(view["layout_groups"])
         view["layout_groups"] = [
             {
                 **g,

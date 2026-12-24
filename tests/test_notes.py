@@ -262,6 +262,7 @@ def test_note_routes_are_read_only_and_share_data(
                 s.lstrip().upper().startswith("SELECT") for s in statements
             )
             assert page.status_code == 200
+            assert client.get("/api/activities/" + aid).json() == data
             soup = BeautifulSoup(page.text, "html.parser")
             assert soup.h1.text == data["title"]
             assert soup.select_one('nav a[href="/"]')
@@ -327,17 +328,19 @@ def test_note_routes_are_read_only_and_share_data(
                         for f in method["facts"]
                         if f not in view["duplicates"]
                     }
-                    cells = section.select("li.note-fact")
+                    cells = section.select(".note-fact[data-fact-id]")
                     header_text = html.select_one(".activity-meta").text
                     for fid in set(displayed) - {c["data-fact-id"] for c in cells}:
                         assert displayed[fid]["label"] == "參加資格"
                         assert displayed[fid]["text"] in header_text
                     assert {c["data-fact-id"] for c in cells} <= set(displayed)
                     for cell in cells:
-                        assert (
-                            cell.select_one(".fact-text").text
-                            == displayed[cell["data-fact-id"]]["text"]
-                        )
+                        expected = displayed[cell["data-fact-id"]]["text"]
+                        if cell.name == "span":
+                            import re
+
+                            expected = re.split(r"[：:]", expected, maxsplit=1)[1]
+                        assert cell.select_one(".fact-text").text == expected
                         assert not cell.select("details")
                     blocks = section.select(
                         "details.method-originals, details.official-originals"
