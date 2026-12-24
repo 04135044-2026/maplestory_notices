@@ -46,6 +46,16 @@ def highlight_key_terms(text, label):
             spans.append(
                 match.span("term") if "term" in rule.groupindex else match.span()
             )
+    if label == "參加資格":
+        pattern = (
+            r"(?i:Lv)\s*\d+(?:\s*[~～－–-]\s*\d+)?(?:以上|以下)?"
+            r"|\d+\s*(?:等級|級)(?:以上|以下)?"
+            r"|等級\s*\d+(?:以上|以下)?"
+        )
+        for match in re.finditer(pattern, searchable):
+            prefix = re.split(r"[，,。；;\n：:]", searchable[: match.start()])[-1]
+            if not re.search(r"技能[^，,。；;\n]*$", prefix):
+                spans.append(match.span())
     merged = []
     for start, end in sorted(spans):
         if any(

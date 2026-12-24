@@ -42,6 +42,7 @@ from app.key_terms import highlight_key_terms, highlight_reward_sentence
 from app.list_cards import notice_groups, question_days
 from app.manage import apply_edit
 from app.model_stats import install_model_stats
+from app.note_display import activity_header_rows
 from app.notes import activity_note
 from app.notice_alert_service import NoticeAlerts
 from app.notice_schedule import NoticeSchedule
@@ -85,9 +86,13 @@ def valid_span(value):
     )
 
 
+templates.env.filters["activity_header_rows"] = activity_header_rows
 templates.env.tests["valid_span"] = valid_span
 templates.context_processors.append(
-    lambda request: {"read_only": request.app.state.read_only}
+    lambda request: {
+        "read_only": request.app.state.read_only,
+        "maintainer_tools": request.app.state.maintainer_tools,
+    }
 )
 
 
@@ -208,6 +213,7 @@ def create_app(
 
     app.state.database = database
     app.state.read_only = settings.maple_py_read_only
+    app.state.maintainer_tools = settings.maple_py_maintainer_tools
     app.state.notice_recheck_hours = settings.notice_recheck_hours
     app.state.official_http = (
         official_http if official_http is not None else OfficialHTTP()
@@ -447,10 +453,14 @@ def create_app(
     ):
         return note_result(connection, activity_id)
 
+    def require_maintainer(request: Request):
+        if not request.app.state.maintainer_tools:
+            raise HTTPException(404, "找不到這個頁面")
+
     @app.get(
         "/activities/{activity_id}/manage",
         response_class=HTMLResponse,
-        dependencies=[Depends(require_private_page)],
+        dependencies=[Depends(require_maintainer), Depends(require_private_page)],
     )
     def manage_page(
         request: Request,
@@ -470,7 +480,10 @@ def create_app(
             },
         )
 
-    @app.post("/activities/{activity_id}/manage", dependencies=[Depends(require_write)])
+    @app.post(
+        "/activities/{activity_id}/manage",
+        dependencies=[Depends(require_maintainer), Depends(require_write)],
+    )
     def manage_write(
         activity_id: str,
         form: Annotated[dict, Depends(correction_form)],

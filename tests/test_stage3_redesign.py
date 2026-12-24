@@ -320,8 +320,17 @@ def test_header_qualification_has_only_one_label_and_keeps_text(text):
     note = note_with([])
     note["eligibility"] = {"text": text}
     before = deepcopy(note)
-    header = render_activity(note).select_one(".activity-meta").get_text()
-    expected = text if "資格" in text.split("Lv")[0] else f"參加資格：{text}"
-    assert expected in header
-    assert f"參加資格：{text}" not in header if expected == text else True
+    header = render_activity(note).select_one("dl.activity-meta")
+    rows = header.select(".summary-row")
+    qualification = [row for row in rows if "資格" in row.select_one("dt").text]
+    assert len(qualification) == 1
+    row = qualification[0]
+    label, content = (
+        text.replace(":", "：").split("：", 1)
+        if "資格" in text.split("Lv")[0]
+        else ("參加資格", text)
+    )
+    assert row.select_one("dt").get_text() == f"{label}："
+    assert row.select_one("dd").get_text().strip() == content.strip()
+    assert header.get_text().count("資格") == 1
     assert note == before

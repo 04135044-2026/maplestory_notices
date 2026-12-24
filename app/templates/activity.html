@@ -16,20 +16,19 @@
 <nav class="activity-nav"><a href="/">← 返回</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a><a href="/activities/{{ note.id }}/infographic">一圖懶人包</a></nav>
 <h1>{{ (note.title)|activity_title }}</h1>
 <p role="status">這個活動已不在目前版本，內容可能已併入同公告的其他活動。</p>
-{% if not read_only %}<div class="note-toolbar"><a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
+{% if not read_only and maintainer_tools|default(true) %}<div class="note-toolbar"><a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
 {% else %}
 <header class="activity-heading">
-<h1>{{ (note.title)|activity_title }}</h1>
-<div class="activity-heading-row"><div class="activity-meta">{{ state_badge(note) }}
-{% for row in note.display.summary_rows if row.kind is defined %}<span class="summary-row" data-label="{{ row.label }}">{{ row.label }}：{{ row.text }}</span>{% endfor %}
-{% for row in note.display.summary_rows if row.kind is not defined %}<span class="summary-row" data-label="{{ row.label }}">{{ labeled_text(row.label, row.text) }}</span>{% endfor %}
-{% if note.display.header_eligibility %}<span class="header-eligibility">{{ labeled_text('參加資格', note.display.header_eligibility) }}</span>{% endif %}
-</div><nav class="activity-actions" aria-label="活動操作">
-{% if not read_only and watch is defined %}{{ watch_controls(watch, request.url.path, read_only) }}{% endif %}
+<div class="activity-title-row"><div class="activity-title-watch"><h1>{{ (note.title)|activity_title }}</h1>
+{% if not read_only and watch is defined %}<div class="activity-watch">{{ watch_controls(watch, request.url.path, read_only) }}</div>{% endif %}</div>
+<nav class="activity-actions" aria-label="活動操作">
 {% if not read_only and qa_available %}<a href="#activity-question" data-disclosure="activity-question" aria-controls="activity-question">問這個活動</a>{% endif %}
 <a href="/activities/{{ note.id }}/infographic">一圖懶人包</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a>
-</nav></div></header>
-{% if not read_only %}<div class="note-toolbar"><a href="/activities/{{ note.id }}/manage">管理筆記</a></div>{% endif %}
+{% if not read_only and maintainer_tools|default(true) %}<a class="manage-link" href="/activities/{{ note.id }}/manage">管理筆記</a>{% endif %}
+</nav></div>
+<div class="activity-state">{{ state_badge(note) }}</div>
+<dl class="activity-meta">{% for row in note.display|activity_header_rows %}<div class="summary-row" data-label="{{ row.label }}"><dt>{{ row.label }}：</dt><dd>{% if row.eligibility %}{{ row.text|key_terms('參加資格') }}{% else %}{{ row.text }}{% endif %}</dd></div>{% endfor %}</dl>
+</header>
 {% if not read_only and qa_available %}<details class="qa-activity" id="activity-question" open><summary>問這個活動（含同一篇公告的其他活動）</summary><form method="post" action="/qa" class="qa-form" data-loading="chat-search"><input type="hidden" name="activity_id" value="{{ note.id }}"><label>問題<textarea name="question" maxlength="300" rows="2" required placeholder="這個活動有哪些獎勵？"></textarea></label><label><input type="checkbox" name="include_all" value="1"> 也找已結束與尚未開始的活動</label><button{% if not qa_key_ready %} disabled{% endif %}>發問</button></form><p>目前活動優先，包含同一篇公告的其他活動。</p>{% if not qa_key_ready %}<p>尚未設定 Gemini 金鑰</p>{% endif %}</details>{% endif %}
 {% if note.needs_reanalysis %}<p role="status">這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據</p>{% endif %}
 {% if note.incomplete %}<p role="status">整理未完成，請核對原文</p>{% endif %}

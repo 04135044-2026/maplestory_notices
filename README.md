@@ -730,3 +730,5 @@ claude mcp add --transport stdio maple -- uv run --no-sync --directory <專案�
 活動的「一圖懶人包」頁可下載 1080×1920 PNG、SVG 與包含整張及各區塊 PNG 的 ZIP；下載使用已儲存版本，唯讀模式也可下載。圖片在請求時產生。
 
 隨附 `app/assets/fonts/NotoSansTC.ttf` 來自 Google Fonts 的 Noto Sans TC，採 SIL Open Font License 1.1（OFL）；來源、版本及 SHA-256 見 [SOURCE.md](app/assets/fonts/SOURCE.md)，授權全文見 [OFL.txt](app/assets/fonts/OFL.txt)。SVG 內嵌字型子集，PNG 使用本機字型，不需下載字型。
+
+`MAPLE_PY_MAINTAINER_TOOLS` 預設 `true`；設為 `false` 隱藏活動頁管理筆記，管理 GET／POST 回傳 404。關注與問答仍可使用，唯讀模式行為不變。

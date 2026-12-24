@@ -605,3 +605,29 @@ def present_note(note, source_order, period_sources=None):
         ),
         "methods": views,
     }
+
+
+def activity_header_rows(display):
+    """Project header-only line breaks without changing shared summary data."""
+    rows = []
+    originals = sorted(display.get("summary_rows", []), key=lambda r: "kind" not in r)
+    if display.get("header_eligibility"):
+        originals = [
+            *originals,
+            {"label": "參加資格", "text": display["header_eligibility"]},
+        ]
+    qualification = r"[^；\n：:]*資格[：:]"
+    for row in originals:
+        label, text = row["label"], row["text"]
+        eligibility = label in {"參加資格", "版本共用資格"}
+        if label == "參加資格":
+            headings = list(re.finditer(r"(?:^|；|\n)(" + qualification + r")", text))
+            if len(headings) == 1 and headings[0].start() == 0:
+                prefix = headings[0].group(1)
+                label, text = prefix[:-1], text[len(prefix) :].lstrip()
+            text = re.sub(r"；(?=" + qualification + r")", "\n", text)
+        elif "kind" in row:
+            text = text.replace("；", "\n")
+        if text.strip():
+            rows.append({"label": label, "text": text, "eligibility": eligibility})
+    return rows

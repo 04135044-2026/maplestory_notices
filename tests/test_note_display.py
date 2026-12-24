@@ -388,7 +388,7 @@ def test_method_badge_is_hidden_only_when_state_and_expiry_match(
 ):
     page = render(note_with([], state=state, expiring_soon=expiring))
     assert bool(page.select("article > .state-badge")) is shown
-    assert len(page.select(".activity-meta > .state-badge")) == 1
+    assert len(page.select(".activity-state > .state-badge")) == 1
 
 
 def test_header_omits_empty_rows_and_collapses_unique_originals():

@@ -161,11 +161,21 @@ def test_numbered_eligibility_stops_at_first_other_line_and_deduplicates():
         ],
         rule_sources=sources,
     )
+    before = deepcopy(note)
     page = render(note)
     assert not page.select('[data-fact-id="duplicate"]')
     # Common qualifications move to the header; the distinct fact stays visible.
     assert page.get_text().count("需要特別通行證") == 1
-    assert "※ 其他說明" not in page.select_one(".header-eligibility").text
+    header = page.select_one("dl.activity-meta")
+    qualification = header.select_one('.summary-row[data-label="活動資格"]')
+    assert qualification.select_one("dt").text == "活動資格："
+    assert qualification.select_one("dd").text == (
+        "(1) 角色達200級\n（2） 完成任務；需要特別通行證"
+    )
+    assert header.get_text().count("資格") == 1
+    assert "※ 其他說明" not in header.text
+    assert "(3) 不屬資格" not in header.text
+    assert note == before
     line = {**source("single"), "text": "活動資格：每個帳號"}
     assert rule_eligibility([line])["text"] == line["text"]
 

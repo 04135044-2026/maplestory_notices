@@ -5,17 +5,27 @@
   .activity-heading-row { justify-content: space-between; }
   .activity-meta { color: var(--muted); flex: 1 1 24rem; gap: .3rem .65rem; }
   .activity-meta > span:not(.state-badge) { white-space: pre-line; }
-  .activity-meta .state-badge { border-radius: 0; font-size: .85rem; }
-  .activity-meta .status-active { background: var(--brand); color: var(--surface); }
+  .activity-state .state-badge { border-radius: 0; font-size: .85rem; }
+  .activity-state .status-active { background: var(--brand); color: var(--surface); }
   .activity-actions { flex: 0 1 auto; }
   .activity-actions a, .note-toolbar a, .method-jumps a, .method-heading a { text-decoration: none; }
   .activity-actions a, .method-heading a { font-weight: 700; }
   .activity-actions form { margin: 0; }
-  .activity-actions button { width: auto; border: 0; border-radius: 0; }
+  .activity-actions button, .activity-watch button { width: auto; border: 0; border-radius: 0; }
   .activity-actions .official-button { background: none; border: 0; padding: 0; color: var(--deep); }
   .note-toolbar { margin: .3rem 0; font-size: .8rem; }
   .note-toolbar a { color: var(--muted); }
   .activity-actions a:hover, .note-toolbar a:hover, .method-heading a:hover { color: var(--deep); text-decoration: underline; }
+  .activity-title-row, .activity-title-watch, .activity-watch { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-width: 0; }
+  .activity-title-row { justify-content: space-between; }
+  .activity-title-watch h1 { overflow-wrap: anywhere; }
+  .activity-watch form { margin: 0; }
+  .activity-state { margin: .5rem 0; }
+  dl.activity-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; gap: .3rem .5rem; margin: .5rem 0; }
+  .activity-meta .summary-row { display: contents; }
+  .activity-meta dt { font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .activity-meta dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+  .activity-actions .manage-link { color: var(--muted); font-size: .8rem; font-weight: 400; }
   .method-jumps { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--brand); margin: 1rem 0; }
   .method-jumps a { color: var(--ink); font-weight: 700; padding: .6rem 1rem; }
   .method-jumps a:hover, .method-jumps a:focus-visible { background: var(--soft); color: var(--deep); }
