@@ -1,5 +1,6 @@
 """Preflight the local Windows website, then run app in this same process."""
 
+import ctypes
 import os
 import runpy
 import socket
@@ -14,6 +15,50 @@ from app.config import ROOT, Settings, postgres_url
 from app.site_log import DailyLog
 
 PORT = 3221
+
+
+def disable_power_throttling():
+    """Explicitly opt only this process out of Windows execution throttling."""
+    if sys.platform != "win32":
+        raise OSError(50, "Windows power throttling is unavailable")
+
+    class PowerThrottlingState(ctypes.Structure):
+        _fields_ = [
+            ("Version", ctypes.c_uint32),
+            ("ControlMask", ctypes.c_uint32),
+            ("StateMask", ctypes.c_uint32),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.argtypes = []
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel32.SetProcessInformation.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+    ]
+    kernel32.SetProcessInformation.restype = ctypes.c_int
+    state = PowerThrottlingState(1, 1, 0)
+    if not kernel32.SetProcessInformation(
+        kernel32.GetCurrentProcess(), 4, ctypes.byref(state), ctypes.sizeof(state)
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def configure_process_power(log):
+    """Power tuning is best effort and must never prevent website startup."""
+    try:
+        disable_power_throttling()
+    except Exception as exc:
+        code = getattr(exc, "winerror", None) or getattr(exc, "errno", None)
+        log.record(
+            "WARNING: Could not disable Windows power throttling "
+            f"(error code: {code if code is not None else 'unavailable'}, "
+            f"{type(exc).__name__}); continuing website startup."
+        )
+    else:
+        log.record("Windows power throttling disabled for this website process.")
 
 
 def website_process(process, root):
@@ -121,6 +166,7 @@ def serve(log, *, root=ROOT, settings_factory=Settings, run_module=None):
     if state != "free":
         log.record(f"Port 3221 became {state} while waiting; no process was started.")
         return 0 if state == "website" else 1
+    configure_process_power(log)
     log.record(f"Starting website in foreground on port 3221 (PID {os.getpid()}).")
     (run_module or runpy.run_module)("app", run_name="__main__", alter_sys=True)
     return 0

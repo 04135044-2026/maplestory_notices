@@ -1,6 +1,8 @@
 """Offline startup preflights; never launch the real site or register tasks."""
 
+import subprocess
 import sys
+import textwrap
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -136,6 +138,7 @@ def test_wait_database_never_exceeds_two_minutes():
 
 @pytest.fixture
 def startup(tmp_path, monkeypatch):
+    monkeypatch.setattr(site_start, "disable_power_throttling", lambda: None)
     monkeypatch.setenv("HF_HUB_OFFLINE", "0")
     monkeypatch.setenv("TRANSFORMERS_OFFLINE", "0")
     monkeypatch.setattr(sys, "executable", str(tmp_path / ".venv/Scripts/pythonw.exe"))
@@ -149,17 +152,110 @@ def startup(tmp_path, monkeypatch):
     lines, calls = [], []
     log = SimpleNamespace(record=lines.append)
 
-    def run():
+    def run(run_module=None):
         return site_start.serve(
             log,
             root=tmp_path,
             settings_factory=lambda: settings,
-            run_module=lambda *a, **kw: calls.append((a, kw)),
+            run_module=run_module or (lambda *a, **kw: calls.append((a, kw))),
         )
 
     return SimpleNamespace(
         run=run, lines=lines, calls=calls, settings=settings, root=tmp_path
     )
+
+
+@pytest.mark.parametrize(
+    "failure", [None, OSError(5, "denied"), RuntimeError("broken")]
+)
+def test_power_configuration_finishes_and_logs_before_site_load(
+    startup, monkeypatch, failure
+):
+    events = []
+
+    def configure():
+        events.append("power")
+        if failure:
+            raise failure
+
+    monkeypatch.setattr(
+        site_start, "port_state", lambda _: events.append("port") or "free"
+    )
+    monkeypatch.setattr(
+        site_start, "wait_database", lambda _: events.append("database") or True
+    )
+
+    def configure_and_check():
+        assert events == ["port", "database", "port"]
+        configure()
+
+    monkeypatch.setattr(site_start, "disable_power_throttling", configure_and_check)
+
+    def load(*args, **kwargs):
+        assert events == ["port", "database", "port", "power"]
+        assert "power throttling" in startup.lines[-2]
+        events.append("app")
+
+    assert startup.run(run_module=load) == 0
+    assert events == ["port", "database", "port", "power", "app"]
+    message = startup.lines[-2]
+    if failure:
+        assert "continuing website startup" in message
+        assert (
+            f"error code: {5 if isinstance(failure, OSError) else 'unavailable'}"
+            in message
+        )
+    else:
+        assert "power throttling disabled" in message
+
+
+def test_non_windows_power_failure_is_logged_and_startup_continues(monkeypatch):
+    # Test the platform guard without invoking any native API.
+    monkeypatch.setattr(site_start.sys, "platform", "linux")
+    lines = []
+    site_start.configure_process_power(SimpleNamespace(record=lines.append))
+    assert len(lines) == 1
+    assert "error code: 50" in lines[0]
+    assert "continuing website startup" in lines[0]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows process power API")
+def test_windows_child_process_really_disables_power_throttling():
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            textwrap.dedent("""
+            import ctypes
+            from app.site_start import disable_power_throttling
+
+            disable_power_throttling()
+            class State(ctypes.Structure):
+                _fields_ = [(name, ctypes.c_uint32) for name in
+                            ('Version', 'ControlMask', 'StateMask')]
+            kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+            kernel.GetCurrentProcess.argtypes = []
+            kernel.GetCurrentProcess.restype = ctypes.c_void_p
+            kernel.GetProcessInformation.argtypes = [
+                ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+            kernel.GetProcessInformation.restype = ctypes.c_int
+            state = State(1, 0, 0)
+            if not kernel.GetProcessInformation(
+                kernel.GetCurrentProcess(), 4, ctypes.byref(state), ctypes.sizeof(state)
+            ):
+                raise ctypes.WinError(ctypes.get_last_error())
+            assert (state.ControlMask, state.StateMask) == (1, 0), (
+                state.ControlMask, state.StateMask)
+            print('ControlMask=1 StateMask=0')
+        """),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        cwd=site_start.ROOT,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "ControlMask=1 StateMask=0"
 
 
 @pytest.mark.parametrize(
