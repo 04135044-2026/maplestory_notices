@@ -46,7 +46,7 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["database: integration tests restricted to maple_test"]
+markers = ["database: integration tests restricted to maple_test", "scale: synthetic production-scale page measurements"]
 
 [tool.ruff]
 target-version = "py312"
