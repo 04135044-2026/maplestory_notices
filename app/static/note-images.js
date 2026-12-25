@@ -89,8 +89,12 @@ document.addEventListener('toggle', event => {
     if (spacer) spacer.style.height = '0px';
   }
   for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(type, userScroll, {passive: true});
-  for (const link of links) link.addEventListener('click', () => {
+  for (const link of links) link.addEventListener('click', (event = {}) => {
+    if (event.defaultPrevented || (event.button !== undefined && event.button !== 0) || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target || link.hasAttribute('download')) return;
+    event.preventDefault?.();
+    history.replaceState(history.state, '', link.hash);
     selectedMethod = methods.find(method => link.hash === `#${method.id}`);
+    settleHash();
     track();
   });
   const navHeight = () => nav?.getBoundingClientRect().height || 0;

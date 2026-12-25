@@ -138,7 +138,8 @@
         form.querySelector('[name="month"]').after(input);
       }
     });
-    setURL(url, '#calendar-content', 'calendar', push);
+    if (push) history.replaceState(history.state, '', url);
+    displayedURL = new URL(url);
     focusHeading(region.querySelector('.calendar-details'));
     if (push && matchMedia('(max-width: 900px)').matches) {
       region.querySelector('.calendar-details h2').scrollIntoView({

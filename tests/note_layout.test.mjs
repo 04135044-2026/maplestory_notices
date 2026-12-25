@@ -165,7 +165,7 @@ function comparisonPage(hash = '') {
   let button;
   const panel = {id: 'original-m0', open: false, matches() { return true; },
     closest() { return methods[0]; }, querySelector() { return {}; }, addEventListener() {}};
-  const methods = [0, 1, 2].map(i => ({id: `m${i}`,
+  const methods = [0, 1, 2].map(i => ({id: `m${i}`, matches() { return false; },
     classList: {toggle(k, open) { if (i === 0) contentHeight = open ? 700 : 1000; }},
     querySelector(s) { return i === 0 ? s === '[data-method-original]' ? panel : {append(b) { button = b; }} : null; },
     scrollIntoView() { alignmentCount++; y = 352; },
@@ -175,17 +175,30 @@ function comparisonPage(hash = '') {
     createElement() { return {style: {}, setAttribute() {}, addEventListener(k, f) { this[k] = f; }}; },
     querySelector() { return nav; }, querySelectorAll() { return methods; },
     getElementById(id) { return id === panel.id ? panel : methods.find(m => m.id === id); }};
-  const context = {document, location: {hash}, innerHeight: 600,
+  const history = {state: {marker: 42}, replaceState(state, _, hash) { this.state = state; context.location.hash = hash; }};
+  const context = {document, history, location: {hash}, innerHeight: 600,
     get scrollY() { return y; },
     addEventListener(k, f) { listeners[k] = f; }, requestAnimationFrame(f) { frames.push(f); },
     scrollBy({top}) { y = Math.max(0, Math.min(root.scrollHeight - 600, y + top)); }};
   const source = readFileSync('app/static/note-images.js', 'utf8').split('// Native details')[1];
   vm.runInNewContext(source.slice(source.indexOf('(() =>')), context);
-  return {listeners, links, attrs, methods, panel, button, root,
+  return {listeners, links, attrs, methods, panel, button, root, context,
     get spacer() { return spacer; }, get y() { return y; },
     get alignmentCount() { return alignmentCount; },
     flush() { while (frames.length) frames.shift()(); }};
 }
+
+test('method clicks replace URL and explicitly align without native hash navigation', () => {
+  const p = comparisonPage();
+  let prevented = false;
+  p.links[1].click({button: 0, preventDefault() { prevented = true; }});
+  assert.equal(prevented, true, 'prevent native hash history entry');
+  assert.equal(p.context.location.hash, '#m1');
+  assert.equal(p.context.history.state.marker, 42);
+  p.flush();
+  assert.ok(p.alignmentCount > 0);
+  assert.equal(p.attrs[1]['aria-current'], 'location');
+});
 
 test('original hash aligns after native load and restored history scrolling', () => {
   const p = comparisonPage('#original-m0');
@@ -239,4 +252,12 @@ test('completed and unfinished original panels share comparison selectors', () =
   assert.match(css, /\.note-method > \[data-method-original\] \{ margin: 0/);
   assert.doesNotMatch(css, /\.method-originals/);
   assert.equal(readFileSync('tests/partial_history.test.mjs', 'utf8').charCodeAt(0) === 0xFEFF, false);
+});
+
+test('modified method clicks retain native navigation', () => {
+  for (const options of [{ctrlKey: true}, {metaKey: true}, {shiftKey: true}, {altKey: true}, {button: 1}]) {
+    const p = comparisonPage();
+    p.links[1].click({...options, preventDefault() { assert.fail('native click intercepted'); }});
+    assert.equal(p.context.location.hash, '');
+  }
 });

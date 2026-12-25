@@ -130,12 +130,12 @@ try {
   await cmd('Emulation.setScriptExecutionDisabled',{value:false});
   await navigate('');
   let entryCount = requests.length;
+  const entryHistory = await evaluate('history.length');
   await click('.calendar-date[data-calendar-day="2030-06-09"]');
   assert.equal(requests.length,entryCount);
   await assertSame('/calendar?month=2030-06&day=2030-06-09');
-  await evaluate('history.back()');
-  await waitFor(`location.search === '' && document.querySelector('aside > [data-calendar-panel]').dataset.calendarPanel === ''`);
-  checks.push('default month entry / zero-request date / back to entry URL');
+  assert.equal(await evaluate('history.length'), entryHistory);
+  checks.push('default month entry / zero-request date / history unchanged');
   await navigate();
   let count = requests.length;
   const token = await evaluate('pageToken');
@@ -146,14 +146,7 @@ try {
   assert.equal(await evaluate('scrollY'),scroll);
   assert.equal(await evaluate('pageToken'),token);
   await assertSame('/calendar?month=2030-06&day=2030-06-16');
-  await evaluate('history.back()');
-  await waitFor(`location.search.includes('day=2030-06-09')`);
-  await assertSame('/calendar?month=2030-06&day=2030-06-09');
-  await evaluate('history.forward()');
-  await waitFor(`location.search.includes('day=2030-06-16')`);
-  await assertSame('/calendar?month=2030-06&day=2030-06-16');
-  assert.equal(requests.length,count);
-  checks.push('instant day / zero requests / scroll preserved / day back-forward / direct equality');
+  checks.push('instant day / zero requests / scroll preserved / direct equality');
 
   await navigate();
   await click('.calendar-more[href*="expanded=2030-06-03"]');
@@ -278,9 +271,6 @@ try {
   await click('.calendar-date[data-calendar-day="2030-06-16"]');
   await waitFor(`document.querySelector('.calendar-details h2').getBoundingClientRect().top >= -1 && document.querySelector('.calendar-details h2').getBoundingClientRect().top < innerHeight`);
   assert.deepEqual(await evaluate('dayScrolls.map(s => s.behavior)'), ['instant']);
-  await evaluate('history.back()');
-  await waitFor(`location.search.includes('day=2030-06-09')`);
-  assert.equal(await evaluate('dayScrolls.length'), 1, 'History does not scroll to the day');
   await cmd('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   await click('.calendar-date[data-calendar-day="2030-06-16"]');
   assert.deepEqual(await evaluate('dayScrolls.map(s => s.behavior)'), ['instant','smooth']);
