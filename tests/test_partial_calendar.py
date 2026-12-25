@@ -1,9 +1,5 @@
 """Server-rendered calendar fragments remain the source for local navigation."""
 
-import json
-import os
-from pathlib import Path
-
 import pytest
 from bs4 import BeautifulSoup
 from test_calendar_page import web as web
@@ -71,34 +67,3 @@ def test_partial_requests_render_identical_full_pages_and_read_only(web):
         assert client.get(asset).status_code == 200
     assert client.get("/loading/missing.svg").status_code == 404
     assert client.get("/partial.txt").status_code == 404
-
-
-def test_export_isolated_calendar_browser_pages(web):
-    """Optional export: PARTIAL_PREVIEW_DIR=<new dir> uv run pytest ... ."""
-    output = os.environ.get("PARTIAL_PREVIEW_DIR")
-    if not output:
-        pytest.skip("Set PARTIAL_PREVIEW_DIR to export isolated browser fixtures")
-    out = Path(output)
-    out.mkdir(parents=True, exist_ok=False)
-    client, _, _ = web
-    queries = [
-        "",
-        "month=2030-06",
-        "month=2030-06&day=2030-06-09",
-        "month=2030-06&day=2030-06-16",
-        "month=2030-07",
-        "month=2030-08",
-        "month=2030-06&day=2030-06-09&expanded=2030-06-03",
-        "month=2030-06&day=2030-06-09&watched=1",
-        "month=2030-06&day=2030-06-09&notice=n0",
-        "month=2030-06&day=2030-06-02&notice=n0",
-    ]
-    pages = []
-    for i, query in enumerate(queries):
-        url = "/calendar?" + query
-        response = client.get(url)
-        assert response.status_code == 200
-        filename = f"calendar-{i}.html"
-        (out / filename).write_text(response.text, encoding="utf-8")
-        pages.append({"url": url, "file": filename})
-    (out / "preview-manifest.json").write_text(json.dumps(pages), encoding="utf-8")
