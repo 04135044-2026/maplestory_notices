@@ -431,21 +431,21 @@ def test_all_75_activity_images_against_actual_node_player_renderer(
         for method in note["methods"]:
             assert len(
                 page.find(id=method["id"]).select(
-                    ":scope > .official-image > .verified-image-text"
+                    ":scope > .method-organized > .official-image"
+                    " > .verified-image-text"
                 )
             ) == sum(bool(image["verified_text"]) for image in method["images"])
         for method in note["methods"]:
             section = page.find(id=method["id"])
-            direct = section.select(":scope > figure.official-image")
+            direct = section.select(
+                ":scope > .method-organized > figure.official-image"
+            )
             assert [f.img["src"] for f in direct] == [
                 image["src"] for image in method["images"]
             ]
             assert all(f.img["loading"] == "lazy" for f in direct)
             if direct:
-                assert direct[-1].find_next_sibling("details")["class"] in [
-                    ["method-originals"],
-                    ["official-originals"],
-                ]
+                assert section.select_one(":scope > [data-method-original]")
         assert all(not image.has_attr("src") for image in page.select("details img"))
     assert verified_count == 2
     assert image_count == 35 and remote_count == 10

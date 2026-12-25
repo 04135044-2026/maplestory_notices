@@ -209,7 +209,7 @@ def test_verified_text_only_appears_below_a_placed_image_not_its_original(placem
     assert not originals.select(".verified-image-text")
     if placement:
         selector = (
-            ".note-method > .official-image > .verified-image-text"
+            ".method-organized > .official-image > .verified-image-text"
             if placement == "method"
             else "main > .official-image > .verified-image-text"
         )
@@ -266,11 +266,9 @@ def test_group_order_relative_order_missing_data_and_one_originals_block():
         "missing2",
     ]
     assert not page.select_one(".missing-data").has_attr("open")
-    assert page.select_one(".missing-data").find_next_sibling("details").get(
-        "class"
-    ) == ["method-originals"]
+    assert page.select_one("article > [data-method-original]")
     originals = page.select("article details.method-originals")
-    assert len(originals) == 1 and originals[0].summary.text == "本段官方原文"
+    assert len(originals) == 1 and originals[0].summary.text == "看官方原文 ＋"
     assert not originals[0].has_attr("open")
     assert [s["data-source-id"] for s in originals[0].select("section")] == [
         "D",
@@ -387,7 +385,7 @@ def test_method_badge_is_hidden_only_when_state_and_expiry_match(
     state, expiring, shown
 ):
     page = render(note_with([], state=state, expiring_soon=expiring))
-    assert bool(page.select("article > .state-badge")) is shown
+    assert bool(page.select("article > .method-organized > .state-badge")) is shown
     assert len(page.select(".activity-state > .state-badge")) == 1
 
 
@@ -422,7 +420,7 @@ def test_no_accepted_facts_keeps_pending_message_and_fallback_originals():
     page = render(note, ["B", "A"])
     assert "活動摘要尚未完成" in page.text
     blocks = page.select("article details")
-    assert len(blocks) == 1 and blocks[0].summary.text == "官方原文"
+    assert len(blocks) == 1 and blocks[0].summary.text == "看官方原文 ＋"
     assert [s["data-source-id"] for s in blocks[0].select("section")] == ["B", "A"]
 
 

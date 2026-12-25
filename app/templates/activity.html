@@ -39,7 +39,9 @@
 <div class="note-methods">
 {% for method in note.methods %}
 {% set view = note.display.methods[method.id] %}
-<article class="note-method{% if view.wide %} method-wide{% endif %}{% if view.compact %} method-compact{% endif %}" id="{{ method.id }}"><div class="method-heading"><h3>{{ (method.title)|activity_title }}</h3><a href="#original-{{ method.id }}">看官方原文 ＋</a></div>{% if view.show_state %}{{ state_badge(method) }}{% endif %}
+<article class="note-method{% if view.wide %} method-wide{% endif %}{% if view.compact %} method-compact{% endif %}" id="{{ method.id }}"><div class="method-heading"><h3>{{ (method.title)|activity_title }}</h3></div>
+{% if view.originals %}<details class="{% if method.summary_pending %}official-originals{% else %}method-originals{% endif %}" id="original-{{ method.id }}" data-method-original><summary>看官方原文 ＋</summary><div class="original-scroll">{% for source in view.originals %}<section data-source-id="{{ source.source_id }}">{{ original(source) }}</section>{% endfor %}</div></details>{% endif %}
+<div class="method-organized">{% if view.show_state %}{{ state_badge(method) }}{% endif %}
 <div class="method-content"><div class="method-description">
 <dl>{% for group in view.layout_groups|default(view.groups) %}<dt class="fact-label">{{ group.label }}</dt><dd>{% if group.periods %}<ul class="period-list">{% for period in group.periods %}<li>{{ period.text }}</li>{% endfor %}</ul>{% endif %}{% if group.table_reference %}<p>見下方官方表格</p>{% endif %}{% if group.facts %}<ul class="fact-list">{% for fact in group.facts %}{{ fact_item(fact) }}{% endfor %}</ul>{% endif %}</dd>{% endfor %}</dl>
 {% if view.empty_message %}<p>{{ view.empty_message }}</p>{% endif %}
@@ -59,7 +61,7 @@
 {% if view.missing %}<details class="missing-data"><summary>資料缺漏（{{ view.missing|length }}）</summary><ul class="fact-list">{% for fact in view.missing %}{{ fact_item(fact) }}{% endfor %}</ul></details>{% endif %}
 {% for image in method.images %}{{ image_figure(image) }}{% endfor %}
 {% if method.collapsed_images %}<details class="method-images"><summary>官方圖片（{{ method.collapsed_images|length }}）</summary>{% for image in method.collapsed_images %}{{ image_figure(image, true) }}{% endfor %}</details>{% endif %}
-{% if method.summary_pending %}{{ sources_block(view.originals, '官方原文', 'official-originals', method.id) }}{% else %}{{ sources_block(view.originals, '本段官方原文', 'method-originals', method.id) }}{% endif %}
+</div>
 </article>
 {% endfor %}
 </div>

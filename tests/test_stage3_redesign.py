@@ -37,6 +37,16 @@ def test_activity_header_jumps_and_all_methods_preserve_facts_and_sources():
     note["methods"].append(
         {**deepcopy(note["methods"][0]), "id": "second", "title": "另一玩法"}
     )
+    for method in note["methods"]:
+        method["facts"][0]["evidences"] = [
+            {
+                "source_id": f"{method['id']}-{i}",
+                "kind": "text",
+                "text": f"{method['title']}原文{i}<script>",
+                "structure": {},
+            }
+            for i in (1, 2)
+        ]
     before = deepcopy(note)
     soup = render_activity(
         note,
@@ -58,11 +68,27 @@ def test_activity_header_jumps_and_all_methods_preserve_facts_and_sources():
     assert [a["id"] for a in soup.select("article.note-method")] == ["method", "second"]
     assert all(not a.has_attr("hidden") for a in soup.select("article.note-method"))
     assert [f.text for f in soup.select(".fact-text")] == ["登入後領取<script>"] * 2
-    assert len(soup.select(".method-heading a")) == 2
-    assert [s["data-source-id"] for s in soup.select(".method-originals section")] == [
-        "A",
-        "A",
-    ]
+    assert len(soup.select("details[data-method-original]")) == 2
+    for method in before["methods"]:
+        card = soup.select_one(f"article#{method['id']}")
+        entrances = card.select("details[data-method-original]")
+        assert len(entrances) == 1
+        entrance = entrances[0]
+        assert entrance["id"] == f"original-{method['id']}"
+        assert len(soup.select(f"#{entrance['id']}")) == 1
+        assert [s.text for s in entrance.select(":scope > summary")] == [
+            "看官方原文 ＋"
+        ]
+        assert not entrance.has_attr("open")
+        originals = entrance.select(".original-scroll > section")
+        expected = method["facts"][0]["evidences"]
+        assert [s["data-source-id"] for s in originals] == [
+            s["source_id"] for s in expected
+        ]
+        assert [s.get_text(strip=True) for s in originals] == [
+            s["text"] for s in expected
+        ]
+        assert not entrance.select("script")
     assert not soup.select(".note-fact script")
     assert note == before
 

@@ -273,8 +273,12 @@
   });
 
   addEventListener('popstate', event => {
-    for (const selector of [...pending.keys()]) cancel(selector);
     const url = new URL(location.href);
+    if (url.origin === displayedURL.origin && url.pathname === displayedURL.pathname && url.search === displayedURL.search) {
+      displayedURL = url;
+      return;
+    }
+    for (const selector of [...pending.keys()]) cancel(selector);
     if (selectDay(url, false)) return;
     const state = event.state?.partial;
     if (state) update(url, state.selector, state.kind, false);

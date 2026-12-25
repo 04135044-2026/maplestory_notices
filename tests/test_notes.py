@@ -370,7 +370,9 @@ def test_note_routes_are_read_only_and_share_data(
                             if method["id"] in s["method_ids"]
                         }
                     assert (
-                        bool(section.select(":scope > .state-badge"))
+                        bool(
+                            section.select(":scope > .method-organized > .state-badge")
+                        )
                         == view["show_state"]
                     )
                     assert (

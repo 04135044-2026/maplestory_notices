@@ -22,6 +22,7 @@ function page(hash = '') {
     addEventListener(k, fn) { this[k] = fn; }};
   rows[39].parentElement = detail;
   const document = {
+    querySelector() { return null; },
     addEventListener(k, fn) { listeners[k] = fn; },
     querySelectorAll(selector) { return selector === '[data-reward-block]' ? [block] : selector === '[data-disclosure]' ? [questionLink] : []; },
     getElementById(id) { return {'method': method, 'row40': rows[39], 'original-method': detail, 'activity-question': question}[id]; },
@@ -77,4 +78,165 @@ test('original links reopen the same closed target on every click', () => {
   detail.open = false;
   listeners.click(event);
   assert.equal(detail.open, true);
+});
+
+test('comparison controls preserve heading position and synchronize native details', () => {
+  const summary = {}, attrs = {}, handlers = {}, classes = new Set();
+  let button, shift;
+  const panel = {id: 'original-one', open: false,
+    querySelector() { return summary; }, addEventListener(k, fn) { handlers[k] = fn; }};
+  const method = {id: 'one', classList: {toggle(k, on) { on ? classes.add(k) : classes.delete(k); }},
+    querySelector(s) { return s === '[data-method-original]' ? panel : {append(b) { button = b; }}; },
+    getBoundingClientRect() { return {top: panel.open ? 130 : 100}; }};
+  const document = {querySelector() { return null; },
+    querySelectorAll() { return [method]; },
+    documentElement: {style: {setProperty() {}}, scrollHeight: 1000},
+    body: {append() {}},
+    createElement() { return {style: {}, setAttribute(k,v) { attrs[k]=v; }, addEventListener(k,fn) { this[k]=fn; }}; }};
+  const source = readFileSync('app/static/note-images.js', 'utf8').split('// Native details')[1];
+  vm.runInNewContext(source.slice(source.indexOf('(() =>')), {document, location: {hash: ''},
+    innerHeight: 600, scrollY: 0, addEventListener() {}, scrollBy(v) { shift=v.top; }});
+  assert.equal(summary.hidden, true);
+  assert.equal(attrs['aria-expanded'], 'false');
+  button.click();
+  assert.equal(panel.open, true);
+  assert.equal(button.textContent, '收合官方原文 −');
+  assert.equal(shift, 30);
+  assert.ok(classes.has('original-open'));
+  button.click();
+  assert.equal(attrs['aria-expanded'], 'false');
+  assert.equal(shift, -30);
+  panel.open = true;
+  handlers.toggle();
+  assert.equal(attrs['aria-expanded'], 'true');
+});
+
+test('sticky navigation selects the last visible method at page end and reveals its tab', () => {
+  const listeners = {}, attrs = [{}, {}];
+  const links = attrs.map((a, i) => ({hash: `#m${i}`, hasAttribute(k) { return k in a; },
+    setAttribute(k,v) { a[k]=v; }, removeAttribute(k) { delete a[k]; },
+    addEventListener() {},
+    getBoundingClientRect() { return {left: i*120, right: i*120+120}; }}));
+  const nav = {scrollLeft: 0, querySelectorAll() { return links; },
+    getBoundingClientRect() { return {height: 45, left: 0, right: 120}; }};
+  const methods = [0,1].map(i => ({id: `m${i}`, querySelector() { return null; },
+    getBoundingClientRect() { return {top: i === 0 ? -200 : 150}; }}));
+  const document = {querySelector() { return nav; }, querySelectorAll() { return methods; },
+    documentElement: {scrollHeight: 1000, style: {setProperty() {}}}};
+  const source = readFileSync('app/static/note-images.js', 'utf8').split('// Native details')[1];
+  const context = {document, location: {hash: ''}, innerHeight: 600, scrollY: 0,
+    addEventListener(k,f) { listeners[k]=f; }};
+  vm.runInNewContext(source.slice(source.indexOf('(() =>')), context);
+  assert.equal(attrs[0]['aria-current'], 'location');
+  context.scrollY = 400;
+  listeners.scroll();
+  assert.equal(attrs[1]['aria-current'], 'location');
+  assert.equal(attrs[0]['aria-current'], undefined);
+  assert.equal(nav.scrollLeft, 120);
+});
+
+test('original images are requested only after their details open', () => {
+  let toggle;
+  class Details {}
+  const detail = new Details();
+  const image = {dataset: {src: '/images/example'}, closest() { return detail; },
+    removeAttribute(k) { delete this.dataset[k.slice(5)]; }};
+  detail.querySelectorAll = () => [image];
+  const source = readFileSync('app/static/note-images.js', 'utf8').split('// Keep the complete')[0];
+  vm.runInNewContext(source, {HTMLDetailsElement: Details,
+    document: {addEventListener(k,f) { toggle=f; }}});
+  toggle({target: detail});
+  assert.equal(image.src, undefined);
+  detail.open = true;
+  toggle({target: detail});
+  assert.equal(image.src, '/images/example');
+  assert.equal(image.dataset.src, undefined);
+});
+
+// Model document height and scroll clamping so page-end compensation is exercised.
+function comparisonPage(hash = '') {
+  const listeners = {}, frames = [], attrs = [{}, {}, {}];
+  let y = 400, contentHeight = 1000, spacer, alignmentCount = 0;
+  const links = attrs.map((a, i) => ({hash: `#m${i}`,
+    addEventListener(k, f) { this[k] = f; }, hasAttribute(k) { return k in a; },
+    setAttribute(k,v) { a[k] = v; }, removeAttribute(k) { delete a[k]; },
+    getBoundingClientRect() { return {left: 0, right: 100}; }}));
+  const nav = {querySelectorAll() { return links; }, getBoundingClientRect() { return {height: 48, left: 0, right: 300}; }};
+  let button;
+  const panel = {id: 'original-m0', open: false, matches() { return true; },
+    closest() { return methods[0]; }, querySelector() { return {}; }, addEventListener() {}};
+  const methods = [0, 1, 2].map(i => ({id: `m${i}`,
+    classList: {toggle(k, open) { if (i === 0) contentHeight = open ? 700 : 1000; }},
+    querySelector(s) { return i === 0 ? s === '[data-method-original]' ? panel : {append(b) { button = b; }} : null; },
+    scrollIntoView() { alignmentCount++; y = 352; },
+    getBoundingClientRect() { return {top: (i === 2 ? 900 : panel.open ? 700 : 400) - y}; }}));
+  const root = {style: {setProperty() {}}, get scrollHeight() { return contentHeight + Number.parseFloat(spacer?.style.height || 0); }};
+  const document = {documentElement: root, body: {append(el) { spacer = el; }},
+    createElement() { return {style: {}, setAttribute() {}, addEventListener(k, f) { this[k] = f; }}; },
+    querySelector() { return nav; }, querySelectorAll() { return methods; },
+    getElementById(id) { return id === panel.id ? panel : methods.find(m => m.id === id); }};
+  const context = {document, location: {hash}, innerHeight: 600,
+    get scrollY() { return y; },
+    addEventListener(k, f) { listeners[k] = f; }, requestAnimationFrame(f) { frames.push(f); },
+    scrollBy({top}) { y = Math.max(0, Math.min(root.scrollHeight - 600, y + top)); }};
+  const source = readFileSync('app/static/note-images.js', 'utf8').split('// Native details')[1];
+  vm.runInNewContext(source.slice(source.indexOf('(() =>')), context);
+  return {listeners, links, attrs, methods, panel, button, root,
+    get spacer() { return spacer; }, get y() { return y; },
+    get alignmentCount() { return alignmentCount; },
+    flush() { while (frames.length) frames.shift()(); }};
+}
+
+test('original hash aligns after native load and restored history scrolling', () => {
+  const p = comparisonPage('#original-m0');
+  for (const type of ['load', 'pageshow', 'hashchange']) {
+    const before = p.alignmentCount;
+    p.listeners[type]();
+    assert.equal(p.alignmentCount, before);
+    p.flush();
+    assert.equal(p.alignmentCount, before + 1);
+    assert.equal(p.methods[0].getBoundingClientRect().top, 48);
+  }
+});
+
+test('same-row navigation picks first unless clicked, including at page end', () => {
+  const p = comparisonPage();
+  // Page-end selection normally wins, but the clicked card has priority.
+  assert.equal(p.attrs[2]['aria-current'], 'location');
+  p.links[1].click();
+  p.listeners.scroll();
+  assert.equal(p.attrs[1]['aria-current'], 'location');
+  p.listeners.wheel({type: 'wheel'});
+  p.listeners.scroll();
+  assert.equal(p.attrs[2]['aria-current'], 'location');
+  // Move away from the end, retaining two headings in the same row.
+  p.methods[0].scrollIntoView();
+  p.listeners.scroll();
+  assert.equal(p.attrs[0]['aria-current'], 'location');
+  p.links[1].click();
+  p.listeners.scroll();
+  assert.equal(p.attrs[1]['aria-current'], 'location');
+  p.listeners.keydown({type: 'keydown', key: 'ArrowDown'});
+  p.listeners.scroll();
+  assert.equal(p.attrs[0]['aria-current'], 'location');
+});
+
+test('page-end expansion and collapse reserve only required room until user scrolls', () => {
+  const p = comparisonPage();
+  const top = p.methods[0].getBoundingClientRect().top;
+  p.button.click();
+  assert.equal(p.methods[0].getBoundingClientRect().top, top);
+  assert.ok(Number.parseFloat(p.spacer.style.height) > 0);
+  p.button.click();
+  assert.equal(p.methods[0].getBoundingClientRect().top, top);
+  p.listeners.touchmove({type: 'touchmove'});
+  assert.equal(p.spacer.style.height, '0px');
+});
+
+test('completed and unfinished original panels share comparison selectors', () => {
+  const css = readFileSync('app/templates/activity_style.html', 'utf8');
+  assert.match(css, /\.original-open > \[data-method-original\] \{[^}]*position: sticky/);
+  assert.match(css, /\.note-method > \[data-method-original\] \{ margin: 0/);
+  assert.doesNotMatch(css, /\.method-originals/);
+  assert.equal(readFileSync('tests/partial_history.test.mjs', 'utf8').charCodeAt(0) === 0xFEFF, false);
 });

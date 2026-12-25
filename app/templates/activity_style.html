@@ -73,4 +73,30 @@
     .method-heading { gap: .5rem; }
     .method-jumps a { padding: .5rem .65rem; }
   }
+  .method-jumps { position: sticky; top: 0; z-index: 5; flex-wrap: nowrap; overflow-x: auto; background: var(--surface); max-width: 100%; }
+  .method-jumps a { flex: 0 0 auto; white-space: nowrap; }
+  .method-jumps:empty { display: none; }
+  .method-jumps a[aria-current] { background: var(--brand); color: var(--surface); }
+  .note-method { min-width: 0; scroll-margin-top: calc(var(--method-nav-height, 0px) + 12px); }
+  .method-heading h3 { overflow-wrap: anywhere; }
+  .note-method > [data-method-original] { margin: 0 0 .75rem; }
+  [data-method-original] > summary { font-size: .9rem; cursor: pointer; }
+  .original-scroll { min-width: 0; overflow-wrap: anywhere; }
+  .original-toggle { width: auto; flex: 0 0 auto; background: none; color: var(--brand); padding: 0; border: 0; font-weight: 700; font-size: .9rem; }
+  .original-toggle:hover { background: none; color: var(--deep); }
+  [data-method-original] > summary[hidden] { display: none; }
+  @media (min-width: 901px) {
+    .note-method.original-open { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.5rem; align-items: start; }
+    .original-open > .method-heading { grid-column: 1 / -1; }
+    .original-open > .method-organized { grid-column: 1; grid-row: 2; min-width: 0; }
+    .original-open > [data-method-original] { grid-column: 2; grid-row: 2; position: sticky; top: calc(var(--method-nav-height, 0px) + 12px); }
+    .original-open .original-scroll { max-height: calc(100dvh - var(--method-nav-height, 0px) - 40px); overflow: auto; }
+    .original-open .method-content:has(.method-rewards) { grid-template-columns: minmax(0, 1fr); }
+    .original-open .reward-rows { columns: 1; }
+  }
+  @media (max-width: 900px) {
+    .note-method.original-open { grid-column: 1 / -1; }
+    .original-open .method-content:has(.method-rewards) { grid-template-columns: minmax(0, 1fr); }
+    .original-open .reward-rows { columns: 1; }
+  }
 </style>
