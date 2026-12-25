@@ -7,6 +7,59 @@
   let activeOverlay;
   let inertElements = [];
   let shownAt = 0;
+  function newEntry() { return `${Date.now()}-${Math.random()}`; }
+  let entry = history.state?.partialEntry || newEntry();
+  history.replaceState({...history.state, partialEntry: entry}, '', location.href);
+  function storedView() {
+    try { return JSON.parse(sessionStorage.getItem(`partial:${entry}:${location.href}`)); }
+    catch { return null; }
+  }
+  let restoring = storedView() || history.state?.partialView || null;
+  let viewGeneration = 0;
+  let restorationCancelled = false;
+  function otherActivityPanels() {
+    return [...document.querySelectorAll('.home-notice')]
+      .filter(card => card.querySelector('h2')?.textContent === '其他活動')
+      .flatMap(card => [...card.querySelectorAll('.home-methods')]);
+  }
+  function saveView() {
+    const currentURL = new URL(location.href);
+    if (restoring || currentURL.origin !== displayedURL.origin || currentURL.pathname !== displayedURL.pathname || currentURL.search !== displayedURL.search) return;
+    displayedURL = currentURL;
+    const view = {x: scrollX, y: scrollY, other: otherActivityPanels().map(panel => panel.open)};
+    // Session storage is independent of history mutation quotas and survives reload.
+    try { sessionStorage.setItem(`partial:${entry}:${displayedURL.href}`, JSON.stringify(view)); }
+    catch { /* Leave native restoration in charge when storage is unavailable. */ }
+
+  }
+  function restoreView(view, region = null) {
+    if (!view) return;
+    otherActivityPanels().forEach((panel, i) => { panel.open = !!view.other?.[i]; });
+    const generation = viewGeneration;
+    // The card layout observer runs before these frames.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (generation !== viewGeneration || restoring !== view) return;
+      if (region) focusHeading(region);
+      scrollTo({left: view.x, top: view.y, behavior: 'instant'});
+      restoring = null;
+    }));
+  }
+  function stopRestoring(event) {
+    if (event.type === 'keydown' && !['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)) return;
+    if (event.type === 'pointerdown' && event.target !== document.documentElement) return;
+    restoring = null;
+    restorationCancelled = true;
+    viewGeneration++;
+  }
+  for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(type, stopRestoring, {passive: true});
+  // Save at navigation boundaries, never at scroll-event frequency.
+  document.addEventListener('click', event => {
+    if (!event.defaultPrevented && event.target.closest?.('a[href]')) saveView();
+  }, true);
+  document.addEventListener('submit', saveView, true);
+  addEventListener('scroll', saveView, {passive: true});
+  addEventListener('beforeunload', saveView);
+  addEventListener('pagehide', saveView);
   function syncCalendarSelection(form) {
     const toggle = form.querySelector('[data-calendar-select-all]');
     if (!toggle) return;
@@ -94,7 +147,8 @@
   function setURL(url, selector, kind, push) {
     if (push) {
       history.replaceState({...history.state, partial: {selector, kind}}, '', location.href);
-      history.pushState({partial: {selector, kind}}, '', url);
+      entry = newEntry();
+      history.pushState({partial: {selector, kind}, partialEntry: entry}, '', url);
     }
     displayedURL = new URL(url);
   }
@@ -120,6 +174,7 @@
     const panel = [...region.querySelector('template[data-calendar-days]').content.children]
       .find(e => e.dataset.calendarPanel === day);
     if (!panel) return false;
+    if (push) { restoring = null; viewGeneration++; }
     cancel('#calendar-content');
     region.querySelector('.calendar-details > [data-calendar-panel]').replaceWith(panel.cloneNode(true));
     region.querySelectorAll('.calendar-date').forEach(link => {
@@ -150,6 +205,12 @@
   }
 
   async function update(url, selector, kind, push = true) {
+    if (push) {
+      saveView();
+      restoring = null;
+      viewGeneration++;
+    }
+    const view = restoring;
     const job = {url, selector, kind, controller: new AbortController()};
     cancel(selector, job);
     pending.set(selector, job);
@@ -169,7 +230,10 @@
       enhanceCalendar();
       document.title = page.title;
       setURL(url, selector, kind, push);
-      if (await finish(job)) focusHeading(region);
+      if (await finish(job) && !job.cancelled) {
+        if (!push && view && restoring === view) restoreView(view, region);
+        else if (push) focusHeading(region);
+      }
     } catch {
       if (pending.get(selector) === job) {
         await finish(job);
@@ -275,12 +339,17 @@
 
   addEventListener('popstate', event => {
     const url = new URL(location.href);
+    for (const selector of [...pending.keys()]) cancel(selector);
+    viewGeneration++;
+    restorationCancelled = false;
+    entry = event.state?.partialEntry || newEntry();
+    restoring = storedView() || event.state?.partialView || null;
     if (url.origin === displayedURL.origin && url.pathname === displayedURL.pathname && url.search === displayedURL.search) {
       displayedURL = url;
+      restoreView(restoring);
       return;
     }
-    for (const selector of [...pending.keys()]) cancel(selector);
-    if (selectDay(url, false)) return;
+    if (selectDay(url, false)) { restoreView(restoring); return; }
     const state = event.state?.partial;
     if (state) update(url, state.selector, state.kind, false);
     else location.reload();
@@ -288,6 +357,8 @@
   addEventListener('pageshow', event => {
     if (event.persisted) for (const selector of [...pending.keys()]) cancel(selector);
     document.querySelectorAll('[data-submitting]').forEach(e => { delete e.dataset.submitting; });
+    restoring = restorationCancelled ? null : storedView() || history.state?.partialView || null;
+    restoreView(restoring);
     enhanceCalendar();
     focusCalendarExportError();
   });

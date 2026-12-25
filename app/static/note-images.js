@@ -94,6 +94,17 @@ document.addEventListener('toggle', event => {
     event.preventDefault?.();
     history.replaceState(history.state, '', link.hash);
     selectedMethod = methods.find(method => link.hash === `#${method.id}`);
+    if (selectedMethod) {
+      // Keep the keyboard entry point without drawing a new container outline.
+      const method = selectedMethod;
+      const outline = method.style.outline;
+      if (outline !== 'none') {
+        method.style.outline = 'none';
+        method.addEventListener('blur', () => { method.style.outline = outline; }, {once: true});
+      }
+      selectedMethod.tabIndex = -1;
+      selectedMethod.focus({preventScroll: true});
+    }
     settleHash();
     track();
   });

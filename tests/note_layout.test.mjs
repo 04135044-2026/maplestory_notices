@@ -168,6 +168,8 @@ function comparisonPage(hash = '') {
   const methods = [0, 1, 2].map(i => ({id: `m${i}`, matches() { return false; },
     classList: {toggle(k, open) { if (i === 0) contentHeight = open ? 700 : 1000; }},
     querySelector(s) { return i === 0 ? s === '[data-method-original]' ? panel : {append(b) { button = b; }} : null; },
+    style: {outline: ''}, addEventListener(k, f) { this[k] = f; },
+    focus(options) { this.focused = options; },
     scrollIntoView() { alignmentCount++; y = 352; },
     getBoundingClientRect() { return {top: (i === 2 ? 900 : panel.open ? 700 : 400) - y}; }}));
   const root = {style: {setProperty() {}}, get scrollHeight() { return contentHeight + Number.parseFloat(spacer?.style.height || 0); }};
@@ -260,4 +262,20 @@ test('modified method clicks retain native navigation', () => {
     p.links[1].click({...options, preventDefault() { assert.fail('native click intercepted'); }});
     assert.equal(p.context.location.hash, '');
   }
+});
+
+test('method activation moves keyboard focus into the selected content', () => {
+  const p = comparisonPage();
+  p.links[1].click();
+  p.flush();
+  assert.equal(p.methods[1].tabIndex, -1);
+  assert.equal(p.methods[1].focused?.preventScroll, true);
+});
+
+test('R3 method container outline is suppressed only until blur', () => {
+  const p = comparisonPage();
+  p.links[1].click({preventDefault() {}});
+  assert.equal(p.methods[1].style.outline, 'none');
+  p.methods[1].blur();
+  assert.equal(p.methods[1].style.outline, '');
 });
