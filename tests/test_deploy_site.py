@@ -302,7 +302,9 @@ def test_f5_step_diagnostics():
 
 
 def test_f6_readme_placement():
-    text = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    text = (Path(__file__).parents[1] / "docs/guide/maintenance.md").read_text(
+        encoding="utf-8"
+    )
     assert (
         text.index("### Windows")
         < text.index("scripts/deploy-site.ps1")

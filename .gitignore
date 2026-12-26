@@ -10,7 +10,9 @@ __pycache__/
 /.ruff_cache/
 /logs/
 /.scratch/
-/docs/
+/docs/*
+!/docs/guide/
+!/docs/adr/
 /AGENTS.md
 /CLAUDE.local.md
 /GLOSSARY.md
