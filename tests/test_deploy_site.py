@@ -128,9 +128,12 @@ def test_deploy_boundaries(tmp_path, scenario):
 
 
 def test_f1_cli_default_source(tmp_path):
+    shell = shutil.which("powershell.exe")
+    if not shell:
+        pytest.skip("Windows PowerShell required")
     result = subprocess.run(
         [
-            shutil.which("powershell.exe"),
+            shell,
             "-NoProfile",
             "-NonInteractive",
             "-ExecutionPolicy",

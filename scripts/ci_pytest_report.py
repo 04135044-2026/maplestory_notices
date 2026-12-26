@@ -1,6 +1,5 @@
-"""Publish allowlisted JUnit diagnostics without exposing assertion payloads."""
+"""Publish complete pytest failures and skip reasons from CI-generated JUnit."""
 
-import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -17,7 +16,7 @@ def report(path: Path) -> list[str]:
     counts = Counter()
     skips = Counter()
     details = []
-    for index, case in enumerate(root.iter("testcase"), 1):
+    for case in root.iter("testcase"):
         outcome = next(
             (
                 tag
@@ -32,64 +31,29 @@ def report(path: Path) -> list[str]:
         item = case.find(outcome)
         message = item.get("message", "")
         if outcome == "skipped":
-            category = next(
-                (
-                    word
-                    for word in ("backup", "fixture", "database", "snapshot")
-                    if word in message.lower()
-                ),
-                "other",
+            skips[message] += 1
+        else:
+            details.append(
+                f"{case.get('classname', '')}::{case.get('name', '')}: {message}\n"
+                + "".join(item.itertext())
             )
-            skips[category] += 1
-            continue
-        # Parameter values and arbitrary exception messages may contain private data.
-        name = case.get("name", "").split("[", 1)[0]
-        name = name if re.fullmatch(r"test_[A-Za-z0-9_]+", name) else "collection/setup"
-        module = case.get("classname", "")
-        module = module if re.fullmatch(r"tests\.[A-Za-z0-9_.]+", module) else "tests"
-        kind = next(
-            (
-                word
-                for word in (
-                    "AssertionError",
-                    "ImportError",
-                    "ModuleNotFoundError",
-                    "TypeError",
-                    "ValueError",
-                    "RuntimeError",
-                    "OperationalError",
-                    "TimeoutError",
-                    "KeyError",
-                    "AttributeError",
-                    "PermissionError",
-                    "FileNotFoundError",
-                )
-                if word in message
-            ),
-            "test/setup failure",
-        )
-        details.append(f"#{index} {module}::{name}: {kind}")
     lines = [
         "pytest: "
         + ", ".join(
             f"{key}={counts[key]}" for key in ("passed", "failure", "skipped", "error")
         )
     ]
-    lines.extend(f"skipped {key}: {value}" for key, value in sorted(skips.items()))
+    lines.extend(
+        f"skipped ({value}): {reason}" for reason, value in sorted(skips.items())
+    )
     return lines + details
 
 
 def annotations(lines: list[str]) -> list[str]:
-    # Pack all cases into bounded notices rather than hitting per-step error limits.
     chunks = []
-    chunk = ""
     for line in lines:
-        if len(chunk) + len(line) > 4000:
-            chunks.append(chunk)
-            chunk = ""
-        chunk += line + "\n"
-    if chunk:
-        chunks.append(chunk)
+        # Split long tracebacks as well so every annotation stays bounded.
+        chunks.extend(line[i : i + 4000] for i in range(0, len(line), 4000))
     return [
         "::notice title=pytest results::"
         + part.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")

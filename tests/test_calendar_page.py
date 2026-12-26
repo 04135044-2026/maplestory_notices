@@ -216,6 +216,25 @@ def test_year_edges_and_url_values_are_safe():
     )
 
 
+@pytest.mark.parametrize("month", ["0001-01", "0999-12", "2030-06", "9999-12"])
+def test_month_padding_is_independent_of_platform(monkeypatch, month):
+    from datetime import date
+
+    from app import calendar, calendar_display
+
+    class UnpaddedYear(date):
+        def strftime(self, fmt):
+            if fmt == "%Y-%m":
+                return f"{self.year}-{self.month:02d}"
+            return super().strftime(fmt)
+
+    first = UnpaddedYear.fromisoformat(month + "-01")
+    monkeypatch.setattr(calendar, "month_start", lambda *a, **kw: first)
+    monkeypatch.setattr(calendar_display, "month_start", lambda *a, **kw: first)
+    assert build_month([], month, now=NOW)["month"] == month
+    assert calendar_selection(month, "", now=NOW) == (month, "")
+
+
 def test_weekly_bars_prioritize_new_and_short_notices_before_long_endings():
     data = build_month([], "2030-06", now=NOW)
     # Catalogue order deliberately differs from the weekly priority.

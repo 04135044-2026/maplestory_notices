@@ -1,16 +1,17 @@
-"""Public diagnostics contain counts and safe identifiers only."""
+"""CI diagnostics retain complete failures and exact skip reasons."""
 
 from scripts.ci_pytest_report import annotations, report
 
 
-def test_failures_and_skips_are_complete_and_private(tmp_path):
+def test_failures_and_skips_are_complete(tmp_path):
     path = tmp_path / "result.xml"
     path.write_text(
         "<testsuite>"
         + "".join(
             f'<testcase classname="tests.test_demo" name="test_case[secret-{i}]">'
             '<failure message="AssertionError: private-password '
-            'postgresql://private official-text"/></testcase>'
+            'postgresql://private official-text">'
+            "assert actual == expected</failure></testcase>"
             for i in range(120)
         )
         + '<testcase name="test_skip"><skipped message="private backup missing"/>'
@@ -20,10 +21,11 @@ def test_failures_and_skips_are_complete_and_private(tmp_path):
     lines = report(path)
     output = "\n".join(annotations(lines))
     assert "failure=120" in output and "error=1" in output
-    assert "skipped backup: 1" in output
-    assert output.count("test_case: AssertionError") == 120
-    assert "secret" not in output and "private" not in output
-    assert "postgresql" not in output and "official-text" not in output
+    assert "skipped (1): private backup missing" in output
+    assert output.count(": AssertionError") == 120
+    assert "test_case[secret-119]" in output
+    assert output.count("assert actual == expected") == 120
+    assert "postgresql://private official-text" in output
 
 
 def test_all_passed(tmp_path):

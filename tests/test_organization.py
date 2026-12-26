@@ -187,6 +187,7 @@ def test_generator_passes_schema_to_fake_chat():
 
 @pytest.mark.database
 def test_frozen_split_persists_official_method_evidence_in_private_schema(
+    private_trial_inputs,
     test_database,
 ):
     from uuid import uuid4

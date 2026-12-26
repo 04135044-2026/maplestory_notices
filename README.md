@@ -429,7 +429,7 @@ uv run ruff format --check .
 
 GitHub Actions 在推送與 pull request 時執行 Ruff、Node 測試與 pytest，以 `uv.lock` 固定依賴。工作最多執行 20 分鐘，同一分支新執行會取消舊執行。CI 建立 PostgreSQL 18／pgvector 0.8.7 暫時服務、測試角色與 vector 擴充，使用可公開的臨時密碼，不需要 GitHub secret。主機維持 UTC，資料庫維持映像預設時區與語系。
 
-乾淨 checkout 不需要 `.env`、`data/` 或 `.scratch/`；依賴私有備份的測試附原因略過。CI 缺少測試庫設定或無法連線時失敗；本機未設定測試庫時維持略過行為。pytest 結束後，公開註記列出通過、失敗、略過與錯誤數量、全部失敗測試的名稱與錯誤類型，以及略過原因分類。參數值、原始例外文字與測試輸出不公開，避免洩漏官方內容與憑證；結果未產生時明確標示。pytest 失敗仍維持紅燈。
+乾淨 checkout 不需要 `.env`、`data/` 或 `.scratch/`；依賴私有備份的測試附原因略過。CI 缺少測試庫設定或無法連線時失敗；本機未設定測試庫時維持略過行為。pytest 完整輸出經 tee 顯示於執行記錄並保存於 runner 暫存檔；公開註記保留所有失敗測試的完整錯誤訊息、traceback 與參數化名稱，以及逐種原始略過原因與數量。CI 使用合成資料；結果未產生時明確標示。Bash pipefail 確保 pytest 經管線輸出失敗仍維持紅燈。
 
 ### 名稱搜尋
 

@@ -51,8 +51,10 @@ jobs:
           test ! -e .scratch
           test "$(date +%z)" = +0000
       - name: Python tests
+        shell: bash
         run: |
-          uv run pytest -n 2 --dist=worksteal --max-worker-restart=0 -q --tb=short -rf -rs --durations=25 --junitxml="$RUNNER_TEMP/pytest.xml" > "$RUNNER_TEMP/pytest.log" 2>&1
+          set -o pipefail
+          uv run pytest -n 2 --dist=worksteal --max-worker-restart=0 -q --tb=short -rf -rs --durations=25 --junitxml="$RUNNER_TEMP/pytest.xml" 2>&1 | tee "$RUNNER_TEMP/pytest.log"
       - name: Public pytest annotations
         if: always()
         run: python scripts/ci_pytest_report.py "$RUNNER_TEMP/pytest.xml"

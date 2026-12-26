@@ -294,7 +294,7 @@ def build_month(records, month, *, now, watched=False, notice=""):
                     }
                 )
     return {
-        "month": first.strftime("%Y-%m"),
+        "month": first.isoformat()[:7],
         "today": now.astimezone(TAIPEI).date().isoformat(),
         "days": days,
         "unknown": [e for e in unknown if not notice or e["notice_id"] == notice],

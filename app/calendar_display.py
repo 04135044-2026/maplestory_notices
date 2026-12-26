@@ -27,7 +27,7 @@ def calendar_selection(month, day, *, now):
                 raise ValueError("Day is outside the displayed month")
         except (ValueError, TypeError):
             first, selected = month_start(None, now=now), None
-    return first.strftime("%Y-%m"), selected.isoformat() if selected else ""
+    return first.isoformat()[:7], selected.isoformat() if selected else ""
 
 
 def present_calendar(
