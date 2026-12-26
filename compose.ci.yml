@@ -1,7 +1,5 @@
-﻿services:
-  web:
-    environment:
-      NOTICE_AUTO_CHECK_TIME: ''
+# CI installs an egress firewall before starting containers on this bridge.
 networks:
   default:
-    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: maple-ci0

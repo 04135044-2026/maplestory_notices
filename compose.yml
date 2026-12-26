@@ -12,23 +12,20 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
-  migrate:
+  web:
     build: .
-    environment: &database
+    environment:
       MAPLE_PY_DATABASE_URL: postgresql+psycopg://postgres:local-container-only@db:5432/maple_py
       NOTICE_AUTO_CHECK_TIME: ''
-    command: [alembic, upgrade, head]
+    command:
+      - /bin/sh
+      - -ec
+      - alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
     depends_on:
       db:
         condition: service_healthy
-  web:
-    build: .
-    environment: *database
     ports:
       - '127.0.0.1:${MAPLE_DOCKER_PORT:-3222}:8000'
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
       interval: 5s

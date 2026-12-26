@@ -265,6 +265,34 @@ Gemini 完全拒答的 **8 題**，正確方法全都不在檢索前 **5 名**�
 - **第 3 階段**：唯讀 MCP 工具已完成，活動日曆已完成；後續包括尚未搬遷的應用內排程、外觀主題與圖片操作；不包含已完成的 Windows 登入啟動排程。
 - **第 4 階段**：規劃 Docker、CI、架構圖、README 結構整理與展示內容等作品包裝；尚未開始，也尚未公開部署。
 
+## 用 Docker 啟動
+
+先安裝並啟動 Docker Desktop（Windows、macOS），或 Docker Engine 與 Compose v2 外掛（Linux），並下載本專案。在專案根目錄執行，三種系統的指令相同：
+
+```sh
+docker compose up --build -d --wait --wait-timeout 180
+```
+
+開啟 http://127.0.0.1:3222 。資料庫就緒後先執行遷移，成功後才開站；失敗時指令回報錯誤。首次建置需要下載依賴，可能花幾分鐘。
+
+首次啟動是空站。到「公告」頁按「檢查官方公告」取得最近 90 天的公告，也可貼上單篇官方公告網址。背景處理需要等待，官網連線失敗時可稍後重試。
+
+停止並保留資料：
+
+```sh
+docker compose down
+```
+
+再次執行啟動指令即可重新開站。資料保存在 `postgres` volume；確定要清除本機 Docker 資料時執行（無法復原）：
+
+```sh
+docker compose down -v
+```
+
+Docker 版不含 retrieval、qa 選用套件或模型快取，不能生成 AI 摘要或問答。缺 AI 套件時，公告處理可能連續失敗三次後暫停該篇；取得公告不代表已完成所有處理。
+
+網站只開放本機，資料庫不發布連接埠；公開密碼 `local-container-only` 僅供獨立本機容器，不適合公開部署。Compose 可讀 `.env` 的 `MAPLE_DOCKER_PORT` 調整本機埠（預設 3222）；其餘內容不會傳入容器，映像也不包含 `.env`、`data/` 或 `.scratch/`。自動公告檢查預設關閉。
+
 ## Python 安裝與使用
 
 使用 Python 3.12、uv、FastAPI、Jinja2、同步 SQLAlchemy 2.x 與 Alembic。以下指令從專案根目錄執行，環境設定使用根目錄的 `.env`；`eval/` 保持自己的 pyproject、lockfile 與虛擬環境，既有本機資料位於 `data/`。
@@ -426,6 +454,8 @@ uv run ruff format --check .
 匯入測試在 `maple_test` 的隨機 schema 驗證完整固定快照、凍結題目的 ID 與歸屬、重複匯入、歷史版本與手動修正。一般 CLI 的 `--database` 只接受 `maple_py`、`maple_test`；後者還必須用 `--schema py_test_<32位十六進位UUID>` 指定已遷移的隔離 schema，禁止借用 Node 的 public 資料。工具不建立向量，也不呼叫模型。
 
 ### 持續整合（CI）
+
+Docker 工作建置映像，從空 volume 驗證五頁、非 root、排除機密與 AI 套件、重啟資料保留。CI 專用 bridge 透過防火牆封鎖主動連外，並檢查使用者相同的本機發布埠；失敗時公開註記包含容器狀態與尾端紀錄，遮蔽密碼與連線字串。
 
 GitHub Actions 在推送與 pull request 時執行 Ruff、Node 測試與 pytest，以 `uv.lock` 固定依賴。工作最多執行 20 分鐘，同一分支新執行會取消舊執行。CI 建立 PostgreSQL 18／pgvector 0.8.7 暫時服務、測試角色與 vector 擴充，使用可公開的臨時密碼，不需要 GitHub secret。主機維持 UTC，資料庫維持映像預設時區與語系。
 
@@ -740,25 +770,3 @@ claude mcp add --transport stdio maple -- uv run --no-sync --directory <專案�
 隨附 `app/assets/fonts/NotoSansTC.ttf` 來自 Google Fonts 的 Noto Sans TC，採 SIL Open Font License 1.1（OFL）；來源、版本及 SHA-256 見 [SOURCE.md](app/assets/fonts/SOURCE.md)，授權全文見 [OFL.txt](app/assets/fonts/OFL.txt)。SVG 內嵌字型子集，PNG 使用本機字型，不需下載字型。
 
 `MAPLE_PY_MAINTAINER_TOOLS` 預設 `true`；設為 `false` 隱藏活動頁管理筆記，管理 GET／POST 回傳 404。關注與問答仍可使用，唯讀模式行為不變。
-
-### Docker 本機啟動
-
-Docker 版本只裝預設依賴，不含 retrieval、qa 選用套件或模型快取。使用 Docker Compose v2：
-
-```sh
-docker compose --env-file /dev/null up --build -d --wait
-# Windows PowerShell uses --env-file NUL instead of /dev/null
-```
-
-開啟 http://127.0.0.1:3222 。先等 PostgreSQL 健康，再執行 Alembic，成功後才啟動網站。網站以 UID 10001 執行；自動公告檢查預設關閉；只有 CI 使用 compose.ci.yml 隔離連外網路。預設密碼 `local-container-only` 只是本機容器的公開開發值：資料庫不發布連接埠，網站只綁定本機，不應改成公開部署。設定不讀取專案 `.env`；可用環境變數 `MAPLE_DOCKER_PORT` 改成其他未使用的本機埠。容器內連線指向獨立 Compose 資料庫，不會接觸 Windows 正式站。
-
-首次啟動是空站。到 `/discover` 貼上官方公告網址可操作匯入。沒有 AI 套件及快取時不能生成摘要或問答；索引失敗延後 30 分鐘再試，公告處理連續失敗三次會暫停該篇。真實公告匯入由維護者／Claude 驗收，CI 不連官網。
-
-```sh
-docker compose down                 # 停止，保留資料
-docker compose up --build -d --wait  # 更新及重新啟動，保留資料
-```
-
-資料放在 Compose 的 `postgres` named volume，重建容器也保留。要備份可執行 `docker compose exec -T db pg_dump -U postgres -d maple_py -Fc > maple.dump`（Windows 請用支援二進位重新導向的 shell）。僅在確定要清除這份本機資料時使用 `docker compose down -v`；這會刪除 volume。映像僅複製 app、migrations 與依賴設定，排除 `.env`、data、.scratch、docs。
-
-CI Docker 工作從新 volume 驗證空站五個頁面、非 root、無 AI 套件、映像排除項與重啟後資料保留。失敗步驟以公開註記列出，細節見步驟紀錄。

@@ -57,14 +57,43 @@ def test_import_missing_ai_stops_after_three_failures(monkeypatch):
 
 
 def test_docker_local_boundaries():
-    compose = Path("compose.yml").read_text(encoding="utf-8-sig")
+    compose = Path("compose.yml").read_text(encoding="utf-8")
     assert "127.0.0.1:${MAPLE_DOCKER_PORT:-3222}:8000" in compose
     assert "5432:5432" not in compose
-    dockerfile = Path("Dockerfile").read_text(encoding="utf-8-sig")
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
     assert "USER 10001" in dockerfile
     assert "uv sync --locked --no-dev" in dockerfile
     assert "--all-extras" not in dockerfile
-    ignore = Path(".dockerignore").read_text(encoding="utf-8-sig")
+    ignore = Path(".dockerignore").read_text(encoding="utf-8")
     assert ignore.startswith("**\n")
     for private in (".env", "data", ".scratch", "docs"):
         assert f"!{private}" not in ignore
+
+
+def test_docker_files_have_no_bom():
+    for name in (".dockerignore", "Dockerfile", "compose.ci.yml", "compose.yml"):
+        assert not Path(name).read_bytes().startswith(b"\xef\xbb\xbf"), name
+
+
+def test_migration_failure_prevents_server_start():
+    compose = Path("compose.yml").read_text(encoding="utf-8")
+    assert "alembic upgrade head && exec uvicorn" in compose
+    assert "- -ec" in compose
+    assert "condition: service_healthy" in compose
+    assert "  migrate:" not in compose
+    assert "env_file:" not in compose
+    assert "env_file:" not in compose
+
+
+def test_ci_uses_published_port_and_blocks_egress():
+    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    override = Path("compose.ci.yml").read_text(encoding="utf-8")
+    assert "internal: true" not in override
+    assert "com.docker.network.bridge.name: maple-ci0" in override
+    assert (
+        "-i maple-ci0 ! -o maple-ci0 -m conntrack --ctstate NEW -j REJECT" in workflow
+    )
+    assert workflow.index("sudo iptables -I") < workflow.index("docker compose up")
+    assert "http://127.0.0.1:3222$page" in workflow
+    assert "socket.create_connection" in workflow
+    assert "python -m scripts.ci_docker_report" in workflow
