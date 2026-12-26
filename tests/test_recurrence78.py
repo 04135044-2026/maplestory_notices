@@ -1,7 +1,5 @@
-import json
 from copy import deepcopy
 from datetime import datetime
-from pathlib import Path
 
 from test_summary_apply import summary_db as summary_db
 
@@ -9,9 +7,19 @@ from app.periods import TAIPEI, activity_state, period_text
 from app.recurrence import recurrence_rule
 
 SOURCE = {"id": "official", "text": "以兩週為週期進行，星期五18點 ~ 星期天22點"}
-ANCHOR = json.loads(
-    Path(".scratch/python-rewrite/78-stage2/anchor.json").read_text(encoding="utf-8")
-)
+# Synthetic maintainer evidence; never read private rollout artifacts.
+ANCHOR = {
+    "start": "2026-12-18T18:00:00+08:00",
+    "end": "2026-12-20T22:00:00+08:00",
+    "not_before": "2026-07-31T18:00:00+08:00",
+    "timezone": "Asia/Taipei",
+    "source_type": "maintainer",
+    "source_note": "Synthetic regression anchor",
+    "phases": [
+        {"name": "Test phase", "start_minutes": 3030, "end_minutes": 3060},
+        {"name": "Test closing", "start_minutes": 3060, "end_minutes": 3120},
+    ],
+}
 NOW = datetime(2026, 12, 22, tzinfo=TAIPEI)
 
 

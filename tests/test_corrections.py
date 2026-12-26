@@ -477,7 +477,7 @@ def test_management_has_seven_fields_per_method_and_escapes_user_text(client):
 @pytest.mark.parametrize(
     "baseline", [{"version": None}, {"facts": "bad"}, {"sources": [{}]}]
 )
-def test_node_import_rejects_malformed_baseline(baseline):
+def test_node_import_rejects_malformed_baseline(baseline, frozen_backup):
     with pytest.raises(ValueError, match="manual-edits.json"):
         changed_backup(
             {

@@ -1,3 +1,4 @@
+import os
 import socket
 from contextlib import contextmanager
 from uuid import uuid4
@@ -162,3 +163,35 @@ def _summary_template(test_database):
     with seeded_schema(test_database, seed) as template:
         connection, _, schema, _ = template
         yield connection, nid, schema
+
+
+@pytest.fixture
+def private_trial_inputs():
+    from app.organization_eval import FROZEN
+
+    if any(not (ROOT / path).exists() for path in FROZEN):
+        pytest.skip("Private frozen trial backup, manifest or model calls unavailable")
+
+
+def pytest_sessionstart(session):
+    if os.environ.get("CI", "").lower() not in {"true", "1"}:
+        return
+    settings = Settings(_env_file=None, maple_py_database_url=None)
+    if not settings.maple_test_database_url:
+        raise pytest.UsageError(
+            "CI requires MAPLE_TEST_DATABASE_URL; database tests must run"
+        )
+    database = create_database(
+        postgres_url(settings.maple_test_database_url, "maple_test")
+    )
+    try:
+        with database.engine.connect() as connection:
+            if connection.scalar(text("SELECT current_database()")) != "maple_test":
+                raise ValueError("Wrong test database")
+    except Exception:
+        # Do not expose connection strings or credentials in public CI logs.
+        raise pytest.UsageError(
+            "CI cannot connect to maple_test; check service and test role"
+        ) from None
+    finally:
+        database.close()

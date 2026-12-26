@@ -260,7 +260,7 @@ def test_import_watches_add_only_and_preserve_on_replay(imported):
     "record",
     [None, [], {}, {"label": 1, "version": "v"}, {"label": "a", "version": None}],
 )
-def test_import_rejects_invalid_watch(record):
+def test_import_rejects_invalid_watch(record, frozen_backup):
     with pytest.raises(ValueError, match="watches.json"):
         changed_backup({"watches.json": json.dumps({"id": record}).encode()})
 

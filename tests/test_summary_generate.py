@@ -215,7 +215,9 @@ def test_402_with_output_is_not_a_quota_stop(tmp_path):
     assert not (tmp_path / "quota-stops.jsonl").exists()
 
 
-def test_trial_is_reproducible_outside_org_v1_and_has_required_coverage():
+def test_trial_is_reproducible_outside_org_v1_and_has_required_coverage(
+    private_trial_inputs,
+):
     from app.organization_eval import frozen_sources
     from app.summary_content import prepare_input
     from app.summary_trial import choose_trial, trial_pool
@@ -232,7 +234,9 @@ def test_trial_is_reproducible_outside_org_v1_and_has_required_coverage():
     )
 
 
-def test_second_trial_retains_ten_and_adds_exact_four_issue08_methods():
+def test_second_trial_retains_ten_and_adds_exact_four_issue08_methods(
+    private_trial_inputs,
+):
     from app.summary_trial import choose_trial, trial_pool
 
     pool = trial_pool()
@@ -250,7 +254,7 @@ def test_second_trial_retains_ten_and_adds_exact_four_issue08_methods():
     assert choose_trial(list(reversed(pool)), revision=2) == (second, coverage)
 
 
-def test_third_trial_runs_only_the_three_approved_methods():
+def test_third_trial_runs_only_the_three_approved_methods(private_trial_inputs):
     from app.summary_trial import choose_trial, trial_pool
 
     selected, coverage = choose_trial(trial_pool(), revision=3)

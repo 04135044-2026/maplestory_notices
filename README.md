@@ -732,3 +732,15 @@ claude mcp add --transport stdio maple -- uv run --no-sync --directory <專案�
 隨附 `app/assets/fonts/NotoSansTC.ttf` 來自 Google Fonts 的 Noto Sans TC，採 SIL Open Font License 1.1（OFL）；來源、版本及 SHA-256 見 [SOURCE.md](app/assets/fonts/SOURCE.md)，授權全文見 [OFL.txt](app/assets/fonts/OFL.txt)。SVG 內嵌字型子集，PNG 使用本機字型，不需下載字型。
 
 `MAPLE_PY_MAINTAINER_TOOLS` 預設 `true`；設為 `false` 隱藏活動頁管理筆記，管理 GET／POST 回傳 404。關注與問答仍可使用，唯讀模式行為不變。
+
+
+## CI
+
+GitHub Actions runs Ruff, Node tests and Python tests on pushes and pull requests.
+Dependencies are locked with uv.lock. The workflow creates a disposable PostgreSQL
+18 / pgvector 0.8.7 service, test role and vector extension with temporary passwords;
+no GitHub secrets are required. The runner stays in UTC and PostgreSQL uses the
+image defaults for timezone and locale. A clean checkout needs no .env, data/ or
+.scratch/. Individual tests requiring private backups skip with a reason. CI fails
+if MAPLE_TEST_DATABASE_URL is missing or unreachable; local runs still skip database
+tests when the variable is not configured.
