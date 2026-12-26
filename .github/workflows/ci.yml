@@ -2,8 +2,12 @@ name: CI
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   checks:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -19,11 +23,11 @@ jobs:
     env:
       MAPLE_TEST_DATABASE_URL: postgresql+psycopg://maple_test:ephemeral-test-only@localhost:5432/maple_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v5.0.0
+      - uses: astral-sh/setup-uv@v7.0.0
         with:
           version: '0.9.18'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5.0.0
         with:
           node-version: '22'
       - run: uv sync --locked --all-extras
@@ -46,4 +50,9 @@ jobs:
           test ! -e data
           test ! -e .scratch
           test "$(date +%z)" = +0000
-      - run: uv run pytest -n 2 --dist=worksteal --max-worker-restart=0 -q --tb=short -rf -rs --durations=25
+      - name: Python tests
+        run: |
+          uv run pytest -n 2 --dist=worksteal --max-worker-restart=0 -q --tb=short -rf -rs --durations=25 --junitxml="$RUNNER_TEMP/pytest.xml" > "$RUNNER_TEMP/pytest.log" 2>&1
+      - name: Public pytest annotations
+        if: always()
+        run: python scripts/ci_pytest_report.py "$RUNNER_TEMP/pytest.xml"

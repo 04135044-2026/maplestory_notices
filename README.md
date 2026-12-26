@@ -1,5 +1,7 @@
 # 新楓之谷公告懶人包
 
+[![CI](https://github.com/04135044-2026/maplestory_notices/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/04135044-2026/maplestory_notices/actions/workflows/ci.yml?query=branch%3Amain)
+
 A local-first tool for browsing Taiwan MapleStory events and finding reward acquisition methods, built with FastAPI, Jinja2, SQLAlchemy, Alembic, and PostgreSQL.
 Baseline evaluation and core migration are complete, along with retrieval and player Q&A evaluations.
 The Python version includes live player Q&A, model-call statistics, command-line summary generation, Discord notice alerts, and Windows logon startup.
@@ -423,6 +425,12 @@ uv run ruff format --check .
 
 匯入測試在 `maple_test` 的隨機 schema 驗證完整固定快照、凍結題目的 ID 與歸屬、重複匯入、歷史版本與手動修正。一般 CLI 的 `--database` 只接受 `maple_py`、`maple_test`；後者還必須用 `--schema py_test_<32位十六進位UUID>` 指定已遷移的隔離 schema，禁止借用 Node 的 public 資料。工具不建立向量，也不呼叫模型。
 
+### 持續整合（CI）
+
+GitHub Actions 在推送與 pull request 時執行 Ruff、Node 測試與 pytest，以 `uv.lock` 固定依賴。工作最多執行 20 分鐘，同一分支新執行會取消舊執行。CI 建立 PostgreSQL 18／pgvector 0.8.7 暫時服務、測試角色與 vector 擴充，使用可公開的臨時密碼，不需要 GitHub secret。主機維持 UTC，資料庫維持映像預設時區與語系。
+
+乾淨 checkout 不需要 `.env`、`data/` 或 `.scratch/`；依賴私有備份的測試附原因略過。CI 缺少測試庫設定或無法連線時失敗；本機未設定測試庫時維持略過行為。pytest 結束後，公開註記列出通過、失敗、略過與錯誤數量、全部失敗測試的名稱與錯誤類型，以及略過原因分類。參數值、原始例外文字與測試輸出不公開，避免洩漏官方內容與憑證；結果未產生時明確標示。pytest 失敗仍維持紅燈。
+
 ### 名稱搜尋
 
 Python 首頁提供活動、獎勵取得方法與獎勵名稱搜尋，支援狀態／獎勵類型篩選、常見別名（例如「285水」、「碎片」、「加速器」）及公告中的獎勵分類。搜尋包含所有狀態，已結束的結果排在最後並列出結束日期；時間不確定時保留原文精度。名稱相符的方法已有獎勵結果時不重複列出方法，不影響其他活動的同字結果。
@@ -732,15 +740,3 @@ claude mcp add --transport stdio maple -- uv run --no-sync --directory <專案�
 隨附 `app/assets/fonts/NotoSansTC.ttf` 來自 Google Fonts 的 Noto Sans TC，採 SIL Open Font License 1.1（OFL）；來源、版本及 SHA-256 見 [SOURCE.md](app/assets/fonts/SOURCE.md)，授權全文見 [OFL.txt](app/assets/fonts/OFL.txt)。SVG 內嵌字型子集，PNG 使用本機字型，不需下載字型。
 
 `MAPLE_PY_MAINTAINER_TOOLS` 預設 `true`；設為 `false` 隱藏活動頁管理筆記，管理 GET／POST 回傳 404。關注與問答仍可使用，唯讀模式行為不變。
-
-
-## CI
-
-GitHub Actions runs Ruff, Node tests and Python tests on pushes and pull requests.
-Dependencies are locked with uv.lock. The workflow creates a disposable PostgreSQL
-18 / pgvector 0.8.7 service, test role and vector extension with temporary passwords;
-no GitHub secrets are required. The runner stays in UTC and PostgreSQL uses the
-image defaults for timezone and locale. A clean checkout needs no .env, data/ or
-.scratch/. Individual tests requiring private backups skip with a reason. CI fails
-if MAPLE_TEST_DATABASE_URL is missing or unreachable; local runs still skip database
-tests when the variable is not configured.
