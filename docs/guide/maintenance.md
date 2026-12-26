@@ -10,9 +10,7 @@
 
 固定啟動入口為 `scripts/start_site.py`。它會切到專案根目錄，要求使用本專案 `.venv` 的 Python，設定 `HF_HUB_OFFLINE=1`、`TRANSFORMERS_OFFLINE=1`，檢查 port 3221，並等待 `.env`／環境變數中 PostgreSQL 主機與 port 的 TCP 連線最多 120 秒。確認是本目錄的網站已在執行時正常結束；其他程序佔用或無法查明歸屬時記錄錯誤並以非零狀態結束。資料庫 TCP 逾時也以非零狀態結束，交由排程重試。載入網站前會嘗試讓網站自己的程序退出 Windows 省電限制，成功或失敗均記入網站日誌，失敗仍照常啟動。此入口固定使用 3221；其他埠仍可用[安裝頁的開發啟動指令](installation.md#python-安裝與使用)。
 
-
-
-以下命令從主目錄、以目前使用者的普通 PowerShell 執行。安裝不要求管理員權限或 Windows 密碼，不會立即啟動網站；第一個定時觸發從安裝後 5 分鐘開始，登入觸發也會保留。若同名工作已存在，會先顯示原設定後停止，絕不覆蓋。目前已安裝，日常套用使用 Restart，無需再次 Install。
+以下命令從主目錄、以目前使用者的普通 PowerShell 執行。安裝不要求管理員權限或 Windows 密碼，不會立即啟動網站；第一個定時觸發從安裝後 5 分鐘開始，登入觸發也會保留。若同名工作已存在，會先顯示原設定後停止，絕不覆蓋。已安裝排程時，日常套用使用 Restart，無需再次 Install。
 
 ```powershell
 # Preview the definition without connecting to or changing Task Scheduler.
@@ -46,15 +44,9 @@ Get-ScheduledTask -TaskName $siteTaskName | Get-ScheduledTaskInfo
 # Stop-ScheduledTask -TaskName $siteTaskName
 ```
 
-**往後工單套用新版本，一律使用 `scripts/site-task.ps1 -Action Restart`（排程停止再啟動），不再為每張工單另寫臨時啟動腳本或另開手動網站程序。** Restart 只對排程啟動的網站有效，無法重啟原本手動啟動的程序。移除排程不會停止正在執行的網站；若也要停止，請在 Remove 前先停止工作。
+**使用排程啟動網站時，套用新版本請使用 `scripts/site-task.ps1 -Action Restart`（排程停止再啟動）。** Restart 只對排程啟動的網站有效，無法重啟原本手動啟動的程序。移除排程不會停止正在執行的網站；若也要停止，請在 Remove 前先停止工作。
 
-
-
-
-
-
-
-暫停維護時，請先 `Disable-ScheduledTask -TaskName $siteTaskName`，再 `Stop-ScheduledTask -TaskName $siteTaskName`，避免定時觸發在 5 分鐘內重新啟動。恢復時先 `Enable-ScheduledTask -TaskName $siteTaskName`，再使用 Restart。若要一併移除，可在停用及停止後執行 Remove。實際意外結束恢復與維護者重開機登入驗收均已通過；後續套用沿用本節的固定排程指令。
+暫停維護時，請先 `Disable-ScheduledTask -TaskName $siteTaskName`，再 `Stop-ScheduledTask -TaskName $siteTaskName`，避免定時觸發在 5 分鐘內重新啟動。恢復時先 `Enable-ScheduledTask -TaskName $siteTaskName`，再使用 Restart。若要一併移除，可在停用及停止後執行 Remove。
 
 開發資料庫遷移只接受 `maple_py`，不會在網站啟動時自動執行：
 
@@ -86,10 +78,6 @@ uv run python -m maintenance.pytest_runner --output $pytestOutput --reverse -n 2
 強制終止後，先核對 `process.json`、逐筆事件與資料庫實際狀態，再決定只補跑哪些項目；已提交的範本可能殘留，不能刪除不明 schema，也不要直接重跑已有成功結果。
 
 pytest 在收集測試前覆寫正式與 Node 資料庫環境變數，並在 SQLAlchemy 連線池及 psycopg 同步／非同步入口拒絕非 `maple_test` 連線。Python 子程序透過 `sitecustomize` 繼承相同防護；即使提供自訂環境也會保留防護，禁止停用啟動防護的旗標。測試 CLI 時須一併替換後處理的持久化路徑，例如摘要產生後的 `auto_import`，不能只替換讀取來源或模型。
-
-
-
-
 
 ### 獨立網站資料夾的部署
 
@@ -154,7 +142,6 @@ Docker 工作建置映像，從空 volume 驗證五頁、非 root、排除機密
 GitHub Actions 在推送與 pull request 時執行 Ruff、Node 測試與 pytest，以 `uv.lock` 固定依賴。工作最多執行 20 分鐘，同一分支新執行會取消舊執行。CI 建立 PostgreSQL 18／pgvector 0.8.7 暫時服務、測試角色與 vector 擴充，使用可公開的臨時密碼，不需要 GitHub secret。主機維持 UTC，資料庫維持映像預設時區與語系。
 
 乾淨 checkout 不需要 `.env`、`data/` 或 `.scratch/`；依賴私有備份的測試附原因略過。CI 缺少測試庫設定或無法連線時失敗；本機未設定測試庫時維持略過行為。pytest 完整輸出經 tee 顯示於執行記錄並保存於 runner 暫存檔；公開註記保留所有失敗測試的參數化名稱、簡短錯誤說明與部分 traceback，以及逐種原始略過原因與數量，完整錯誤內容見執行紀錄。CI 使用合成資料；結果未產生時明確標示。Bash pipefail 確保 pytest 經管線輸出失敗仍維持紅燈。
-
 
 ## 備份與還原
 

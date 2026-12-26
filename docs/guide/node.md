@@ -2,6 +2,8 @@
 
 適合對照與重現 Node 舊版的使用者；以下不代表 Python 功能。
 
+Node 版已停止更新，保留於 `legacy/` 與標籤 `v1-node`，作為對照與重現舊資料用。
+
 [回 README](../../README.md)
 
 [觀看 Node 原版功能示範影片](https://youtu.be/oyM8pD48SiA)（影片展示 Node 原版；Python 功能與現況請見 [功能操作](features.md)）。
