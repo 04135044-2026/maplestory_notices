@@ -1,8 +1,10 @@
 """Publish complete pytest failures and skip reasons from CI-generated JUnit."""
 
+import re
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree as ET
 
 
@@ -50,10 +52,30 @@ def report(path: Path) -> list[str]:
 
 
 def annotations(lines: list[str]) -> list[str]:
-    chunks = []
-    for line in lines:
-        # Split long tracebacks as well so every annotation stays bounded.
-        chunks.extend(line[i : i + 4000] for i in range(0, len(line), 4000))
+    text = "\n".join(lines)
+    urls = re.findall(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s\"'<>]+", text)
+    secrets = set()
+    for url in urls:
+        try:
+            password = urlsplit(url).password
+            if password:
+                secrets.update((password, unquote(password)))
+        except ValueError:
+            pass
+    for url in urls:
+        text = text.replace(url, "[connection redacted]")
+    for secret in sorted(secrets, key=len, reverse=True):
+        text = text.replace(secret, "[password redacted]")
+    # One notice avoids GitHub's per-step annotation count limit. Keep all
+    # identities first; shorten diagnostics before spending space on tracebacks.
+    records = text.splitlines()
+    identities = []
+    for line in records:
+        if "::" in line:
+            name, _, reason = line.partition(": ")
+            identities.append(name + ": " + reason[:120])
+    summary = [line for line in records if line.startswith(("pytest:", "skipped ("))]
+    chunks = ["\n".join(summary + identities) + "\n" + text[:2000]]
     return [
         "::notice title=pytest results::"
         + part.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")

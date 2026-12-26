@@ -1,0 +1,7 @@
+﻿services:
+  web:
+    environment:
+      NOTICE_AUTO_CHECK_TIME: ''
+networks:
+  default:
+    internal: true

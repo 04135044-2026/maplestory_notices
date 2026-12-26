@@ -58,3 +58,60 @@ jobs:
       - name: Public pytest annotations
         if: always()
         run: python scripts/ci_pytest_report.py "$RUNNER_TEMP/pytest.xml"
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.yml:compose.ci.yml
+      COMPOSE_PROJECT_NAME: maple-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5.0.0
+      - name: Build image
+        id: build
+        run: docker compose --env-file /dev/null build
+      - name: Start with empty volume and migrate
+        id: start
+        run: |
+          docker compose --env-file /dev/null down -v --remove-orphans
+          docker compose --env-file /dev/null up -d --wait --wait-timeout 180
+      - name: Check image contents and unprivileged user
+        id: contents
+        run: |
+          docker compose exec -T web python - <<'PY'
+          import importlib.util
+          import os
+          from pathlib import Path
+          assert os.getuid() != 0
+          for name in ('.env', 'data', '.scratch', 'docs'):
+              assert not (Path('/opt/maple') / name).exists(), name
+          for module in ('torch', 'sentence_transformers', 'langchain_huggingface', 'langchain_google_genai'):
+              assert importlib.util.find_spec(module) is None, module
+          PY
+      - name: Check empty site pages
+        id: pages
+        run: |
+          for page in / /calendar /discover /qa /api/health; do
+            curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:3222$page" > /dev/null
+          done
+      - name: Save persistence probe
+        id: save
+        run: |
+          docker compose exec -T db psql -U postgres -d maple_py -v ON_ERROR_STOP=1 -c "CREATE TABLE docker_persistence_probe (value text); INSERT INTO docker_persistence_probe VALUES ('retained');"
+      - name: Restart and verify persistence and pages
+        id: restart
+        run: |
+          docker compose down
+          docker compose up -d --wait --wait-timeout 180
+          test "$(docker compose exec -T db psql -U postgres -d maple_py -Atc 'SELECT value FROM docker_persistence_probe')" = retained
+          for page in / /calendar /discover /qa /api/health; do
+            curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:3222$page" > /dev/null
+          done
+      - name: Public Docker failure annotations
+        if: failure()
+        run: |
+          echo '::error title=Docker validation::build=${{ steps.build.outcome }}; start/migrations=${{ steps.start.outcome }}; image/user=${{ steps.contents.outcome }}; pages=${{ steps.pages.outcome }}; save=${{ steps.save.outcome }}; restart/persistence=${{ steps.restart.outcome }}'
+          docker compose ps -a
+          docker compose logs --no-color --tail 80
+      - name: Remove disposable containers and volume
+        if: always()
+        run: docker compose down -v --remove-orphans
