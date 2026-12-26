@@ -289,7 +289,7 @@ docker compose down
 docker compose down -v
 ```
 
-Docker 版不含 retrieval、qa 選用套件或模型快取，不能生成 AI 摘要或問答。缺 AI 套件時，公告處理可能連續失敗三次後暫停該篇；取得公告不代表已完成所有處理。
+Docker 版可使用公告匯入、活動查閱與日曆；不含 retrieval、qa 選用套件或模型快取，不能生成 AI 摘要或使用 AI 問答。
 
 網站只開放本機，資料庫不發布連接埠；公開密碼 `local-container-only` 僅供獨立本機容器，不適合公開部署。Compose 可讀 `.env` 的 `MAPLE_DOCKER_PORT` 調整本機埠（預設 3222）；其餘內容不會傳入容器，映像也不包含 `.env`、`data/` 或 `.scratch/`。自動公告檢查預設關閉。
 

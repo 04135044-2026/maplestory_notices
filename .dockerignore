@@ -6,5 +6,8 @@
 !app/**
 !migrations/
 !migrations/**
+!eval/
+!eval/reward-classes-principles.md
+!eval/qa_recovery.py
 **/__pycache__/
 **/*.pyc
