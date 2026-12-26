@@ -2,77 +2,117 @@
 
 [![CI](https://github.com/04135044-2026/maplestory_notices/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/04135044-2026/maplestory_notices/actions/workflows/ci.yml?query=branch%3Amain)
 
-A local-first tool for browsing Taiwan MapleStory events and finding reward acquisition methods, built with FastAPI, Jinja2, SQLAlchemy, Alembic, and PostgreSQL.
-Baseline evaluation and core migration are complete, along with retrieval and player Q&A evaluations.
-The Python version includes live player Q&A, model-call statistics, website and command-line summary generation, Discord notice alerts, and Windows logon startup.
-The original Node.js application remains available for reference.
-Reward-table normalization and classification are complete; image recognition and remaining presentation work are planned. Read-only MCP tools are complete; users configure their preferred assistant to connect.
+把台灣《新楓之谷》官方公告整理成可搜尋的活動、期限與獎勵，並用附官方原文引用的 AI 問答回答玩家問題。在自己的電腦上執行。
 
-Python 改寫已完成第 0 階段（建立基準）與第 1 階段（核心搬遷）；第 2 階段已完成檢索與玩家問答評估，網站問答、模型呼叫統計、摘要產生指令、官網新公告 Discord 通知及 Windows 登入後自動啟動均已啟用。目前日常使用 Python 版，在本機查閱台灣《新楓之谷》活動、搜尋獎勵取得方法及核對官方來源；獎勵表正規化與分類、Docker 與 CI 已完成；圖片辨識與其餘作品展示內容仍待完成；唯讀 MCP 工具已完成，是否接上助理由使用者自行設定。Node 版停止更新，保留於 `legacy/` 與標籤 `v1-node`，作為對照與重現舊資料用。
+A local-first site that turns Taiwan MapleStory notices into searchable events, deadlines and rewards, with retrieval-based Q&A that cites the official text. Built with FastAPI, PostgreSQL + pgvector and LangChain, and measured against the original Node.js version.
 
-## Python 版：已完成的功能
+![首頁依公告整理活動，顯示活動期限、狀態與獎勵搜尋入口](docs/guide/images/home.png)
 
-- **活動總覽**：依公告分組，顯示狀態、期限、方法子項及近期已結束項目。
-- **活動日曆**：`/calendar` 顯示開始、截止、領獎截止及星期天楓之谷逐日優惠；提供公告與關注篩選，可分享月份、日期及展開狀態。
-- **名稱搜尋**：搜尋活動、方法、獎勵與常見別名；單獨篩選狀態時，活動不符合但方法符合會列出方法卡片。
-- **網站玩家問答**：預設只找進行中與仍可領獎的活動，可擴大搜尋範圍；回答依活動分卡、附官方表格清單，提問紀錄支援關鍵字、日期與狀態篩選。
-- **術語與類別詞管理**：維護者可新增、修改、停用與啟用術語和類別詞，下一次搜尋與問答檢索立即生效。
-- **活動筆記與圖片**：顯示既有整理事實、期間、資格、引用原文及已選用圖片，保留資料缺漏與來源精度。
-- **個人修正與管理筆記**：保存修改、確認、移除及還原紀錄，來源改變時提示重新核對。
-- **關注與唯讀模式**：關注活動或獎勵，保留來源更新提示；唯讀模式隱藏個人關注資訊並拒絕網站寫入。
-- **公告探索與單篇匯入**：檢查官方公告、保存來源快照、背景處理整個佇列、重試與追蹤相關異動。
-- **導覽列候選公告**：離線讀取仍有效活動專頁的導覽列，找出尚未保存的 EventAD 公告；可略過／取消略過，或勾選排入既有佇列。
-- **官網新公告通知（Discord）**：定期檢查官網新公告，依分類與去重規則送出通知；首次檢查只建立基準，檢查僅在網站執行時進行。
-- **模型呼叫統計**：保存逐次嘗試的用量、耗時與成敗；維護者可按期間查看統計與最近失敗，不保存提示詞、原文或回答全文。
-- **人工拆分**：指定活動、方法與共用條件，保留版本紀錄、還原及來源更新後的核對提示。
-- **規則拆分 v2**：新公告依橫線、標題與段落日期分組；既有公告保留版本，無使用者資料的 v1 公告可由維護指令明確升級，人工拆分可繼續調整。
-- **摘要產生與套用指令**：v2 方法可逐筆產生、續跑並保存完整引用；審查後明確套用，筆記頁顯示摘要與官方表格。
-- **Node 備份匯入**：保留相容 ID、既有整理內容、圖片與可恢復的使用者資料，重複匯入不產生重複資料。
-- **Windows 登入後自動啟動**：目前使用者登入後背景啟動網站，定時觸發提供意外結束恢復；重開機登入及實際恢復驗收均已通過。
+## 成果
 
-### 工程重點
+以固定快照與題庫比較改寫前的 Node 版及 Python 版：
 
-- AI 評估使用 SHA-256 鎖定的 **63 題**凍結集（**38 題檢索、25 題回答**，含陷阱題），固定時間的 Node 既有混合檢索基準為方法 **Recall@5 18.287%、MRR 0.25**，問答來源 ID 正確率（micro）為 **50%**、不可回答陷阱題正確拒答 **4／4**（檢索與回答各 **2／2**）。後續診斷發現固定距離門檻 **0.45** 下 vector-all 有 **27／38 題**回傳零筆；第 2 階段已完成門檻實測，結果見 [評估結果](docs/guide/evaluation.md)。
-- 最近一次完整 Python 回歸為 **2224 passed**；測試涵蓋離線匯入、問答、模型紀錄、防護與資料庫整合。
-- 檢索與問答評估採用 pgvector 自有向量表、sentence-transformers、Ollama，以及 LangChain 的 Embeddings、結構化輸出（Pydantic）、Retriever 與 `with_fallbacks`。Gemini 透過 `langchain-google-genai` 呼叫，Codex 則作為開發用對照組。
-- 個人修正、人工拆分與規則選擇以新增版本保留歷史，拆分及規則版本另有資料庫 trigger 拒絕更新與刪除，來源匯入不覆寫使用者版本。
+| 項目 | Node 版 → Python 版 | 題數 |
+| --- | --- | --- |
+| 找到正確取得方法（Recall@5） | 18.3% → **67.4%** | 36 題可回答題 |
+| 引用來源正確率（micro，指定活動問答） | 50.0% → **73.9%** | 25 題 |
+| 資料沒有答案時拒答（完整流程） | — → **22／22** | 22 題陷阱 |
 
-- 規則初版以 **25 篇**固定來源試算，舊規則可拆的 **15 篇**活動數不退步、原本不可拆的 **10／10 篇**可拆，其中有 Node 整理對照的活動名稱一對一比對為 **40／44（召回率 90.91%、F1 89.89%）**，名稱比對包含部分相符，這些數值不代表內容正確率。
-- AI 代理分工由 Codex 實作程式與測試、Claude 規劃與審查，維護者決定重要設計並驗收成果。
+題目少，沒有獨立驗證集；22 題拒答中有 1 題是部分回答並註明資料不足。引用正確率只核對來源 ID，不代表事實完整或每句都有原文支持。
 
-## 後續計畫
+算法、完整數字與失敗案例見[評估結果](docs/guide/evaluation.md)。
 
-- **第 2 階段**：已完成，涵蓋檢索／問答評估、網站問答、摘要、統計、通知、術語管理與登入自動啟動。獎勵表正規化與分類已完成；只有圖片的箱子內容屬於圖片辨識，之後再規劃。
-- **第 3 階段**：唯讀 MCP 工具已完成，活動日曆已完成；後續包括外觀主題與官方圖片辨識；每日自動公告檢查與匯入已提供（預設關閉）；不包含已完成的 Windows 登入啟動排程。
-- **第 4 階段**：Docker 與 CI 已完成；後續規劃架構圖、README 結構整理與展示內容等作品包裝，尚未公開部署。
+## 架構
 
+```mermaid
+flowchart TD
+    A[官方公告] --> B[匯入與規則拆分]
+    B --> C[PostgreSQL + pgvector]
+    C --> D[FastAPI 網站]
+    C --> E[玩家問答]
+    C --> F[唯讀 MCP]
+    D --> G[瀏覽器]
+    E --> H[LangChain 檢索與生成]
+    H --> I[附原文引用的回答]
+    F --> J[使用者的 AI 助理]
+```
 
-## 安裝與設定
+網站以 Jinja2 產生頁面，SQLAlchemy 與 Alembic 管理資料及結構。問答使用本機 e5-small 區塊檢索，再由 Gemini 讀原文回答；模型呼叫支援重試與備援。
 
-詳見 [安裝與設定](docs/guide/installation.md)。
+## 工程重點
 
-## 功能操作
+- **先量測再決定**：三種向量模型、兩種文件切法都用固定題目比較，再選定 e5-small 區塊檢索
+- **回答可核對**：模型只能引用實際提供的原文區塊，引用不存在的區塊就判為無效
+- **修正保留歷史**：個人修正與人工拆分保留每一版，重新匯入不覆蓋使用者資料
+- **持續驗證**：GitHub Actions 執行風格檢查、PostgreSQL 整合測試與 Docker 啟動驗證；最近一次完整本機回歸為 2,224 項通過
 
-詳見 [功能操作](docs/guide/features.md)。
+規則拆分試算、凍結題庫與評估工具見[評估方法](docs/guide/evaluation.md#評估方法與規則拆分試算)。
 
-## 維護與部署
+## 功能
 
-詳見 [維護與部署](docs/guide/maintenance.md)。
+- **查活動**：名稱與別名搜尋、狀態篩選、活動頁對照官方原文
+- **看期限**：日曆顯示開始、截止、領獎截止與星期天優惠，支援匯出 .ics
+- **問問題**：網站問答附引用；也可透過 MCP 讓 AI 助理唯讀查詢
+- **更新資料**：可設定每天自動檢查並匯入公告，預設關閉；另可設定 Discord 通知
+- **整理與修正**：摘要產生與核對、人工拆分、個人修正、一圖懶人包下載
 
-## 評估結果
+![活動日曆依日期列出活動與期限，支援公告及關注篩選](docs/guide/images/calendar.png)
 
-詳見 [評估結果](docs/guide/evaluation.md)。
+![玩家問答依活動分卡回答，附官方原文引用供核對](docs/guide/images/answer.png)
 
-## Node 舊版
+詳細操作與維護指令見[功能操作](docs/guide/features.md)。
 
-詳見 [Node 舊版](docs/guide/node.md)。
+## 快速開始
 
-## MCP 設定
+先安裝並啟動 Docker Desktop，或 Docker Engine 與 Compose v2。下載本專案後，在專案根目錄執行：
 
-詳見 [MCP 設定](docs/guide/mcp.md)。
+```sh
+docker compose up --build -d --wait --wait-timeout 180
+```
 
-備份入口：請見 [備份與還原](docs/guide/maintenance.md#備份與還原)，內含 `pg_dump`／`pg_restore` 指令與停止網站的警告。
+開啟 http://127.0.0.1:3222 。資料庫與網站會一起啟動；首次建置需要下載依賴，可能花幾分鐘。
 
-## 著作權與公開範圍
+首次啟動是空站。到「公告」頁按「檢查官方公告」取得最近 90 天的公告，也可貼上單篇官方公告網址；背景匯入需要等待。
 
-官方公告文字、圖片與截圖的著作權屬原權利人，僅供本機查閱與來源核對，不部署含官方圖文的公開站；本機資料快照與憑證不公開。
+Docker 版可匯入公告、查活動與看日曆，**不含 AI 問答與摘要生成**。完整 AI 環境與 Python 安裝見[安裝與設定](docs/guide/installation.md)。
+
+網站只開放本機；容器範例密碼只適用於本機，不能用來公開部署。8 GB 記憶體電腦建置時可能不足，建議先關閉其他程式。
+
+停止網站並保留資料：
+
+```sh
+docker compose down
+```
+
+## 說明文件
+
+| 想做什麼 | 文件 |
+| --- | --- |
+| 安裝、環境設定、Docker | [安裝與設定](docs/guide/installation.md) |
+| 匯入、問答、摘要、人工拆分與通知 | [功能操作](docs/guide/features.md) |
+| 備份、升級、自動啟動與部署 | [維護與部署](docs/guide/maintenance.md) |
+| 備份並還原資料庫 | [備份與還原：pg_dump／pg_restore](docs/guide/maintenance.md#備份與還原) |
+| 讓 AI 助理查詢活動 | [MCP 設定](docs/guide/mcp.md) |
+| 核對題目、算法、完整數字 | [評估結果](docs/guide/evaluation.md) |
+| 重現 Node 舊版 | [Node 舊版](docs/guide/node.md) |
+
+## 開發流程
+
+Codex 實作程式與測試，Claude 規劃與審查，維護者決定重要設計並驗收。設計理由保存在 ADR：
+
+- [為什麼全面改寫為 Python](docs/adr/0001-rewrite-in-python.md)
+- [為什麼由不同 AI 代理分工實作與審查](docs/adr/0002-codex-implements-claude-reviews.md)
+- [為什麼單人本機使用，且修正保留每一版](docs/adr/0003-single-user-writes.md)
+
+## 限制與後續
+
+- 只出現在圖片裡的獎勵目前讀不到，圖片辨識仍待規劃
+- 問答可能漏列或引用不完整，請以官方原文為準
+- 單人在本機使用，沒有登入，也沒有公開部署
+- 官方公告更新後，既有摘要與人工修正可能需要重新核對
+
+## 著作權與字型授權
+
+官方公告文字、圖片與截圖的著作權屬原權利人。本專案不提供官方圖文資料集，也不部署含官方圖文的公開站；本機資料快照與憑證不公開。
+
+一圖懶人包隨附 Noto Sans TC 字型，採 SIL Open Font License 1.1。來源、版本及雜湊見 [SOURCE.md](app/assets/fonts/SOURCE.md)，授權全文見 [OFL.txt](app/assets/fonts/OFL.txt)。

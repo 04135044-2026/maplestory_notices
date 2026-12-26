@@ -4,9 +4,11 @@
 
 [回 README](../../README.md)
 
+正式資料庫升級前，請先[備份](#備份與還原)，確認備份可讀且可還原，再執行遷移或套用資料變更。
+
 ### Windows 自動啟動
 
-固定啟動入口為 `scripts/start_site.py`。它會切到專案根目錄，要求使用本專案 `.venv` 的 Python，設定 `HF_HUB_OFFLINE=1`、`TRANSFORMERS_OFFLINE=1`，檢查 port 3221，並等待 `.env`／環境變數中 PostgreSQL 主機與 port 的 TCP 連線最多 120 秒。確認是本目錄的網站已在執行時正常結束；其他程序佔用或無法查明歸屬時記錄錯誤並以非零狀態結束。資料庫 TCP 逾時也以非零狀態結束，交由排程重試。載入網站前會嘗試讓網站自己的程序退出 Windows 省電限制，成功或失敗均記入網站日誌，失敗仍照常啟動。此入口固定使用 3221；其他埠仍可用上面的開發啟動指令。
+固定啟動入口為 `scripts/start_site.py`。它會切到專案根目錄，要求使用本專案 `.venv` 的 Python，設定 `HF_HUB_OFFLINE=1`、`TRANSFORMERS_OFFLINE=1`，檢查 port 3221，並等待 `.env`／環境變數中 PostgreSQL 主機與 port 的 TCP 連線最多 120 秒。確認是本目錄的網站已在執行時正常結束；其他程序佔用或無法查明歸屬時記錄錯誤並以非零狀態結束。資料庫 TCP 逾時也以非零狀態結束，交由排程重試。載入網站前會嘗試讓網站自己的程序退出 Windows 省電限制，成功或失敗均記入網站日誌，失敗仍照常啟動。此入口固定使用 3221；其他埠仍可用[安裝頁的開發啟動指令](installation.md#python-安裝與使用)。
 
 
 
@@ -35,7 +37,7 @@ powershell -NoProfile -File .\scripts\site-task.ps1 -Action Remove
 
 每日 UTF-8 日誌位於 `logs/site-YYYY-MM-DD.log`，包含啟動檢查、網站 stdout／stderr 與例外；跨日自動分檔。寫入前會遮蔽資料庫網址及密碼、Webhook、API 金鑰等已設定機密；不輸出 `.env` 設定內容，`logs/` 已加入 `.gitignore`。沒有自動刪除日誌。`Status` 的 State 4 代表執行中，LastTaskResult 0 表示上次正常結束；執行中仍應以 HTTP 回應確認可用性。
 
-階段 2 第一次切換前，須先停止既有手動啟動的網站，否則新工作會判定網站已存在而正常退出，無法接管該手動程序。安裝後首次啟動可使用以下原生命令；也可用同名的 Stop／Start 查看或控制排程：
+第一次切換到自動啟動前，須先停止既有手動啟動的網站，否則新工作會判定網站已存在而正常退出，無法接管該手動程序。安裝後首次啟動可使用以下原生命令；也可用同名的 Stop／Start 查看或控制排程：
 
 ```powershell
 $siteTaskName = 'MapleNotice-' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value

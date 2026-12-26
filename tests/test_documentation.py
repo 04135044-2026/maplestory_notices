@@ -9,7 +9,14 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = [ROOT / "README.md", *sorted((ROOT / "docs/guide").glob("*.md"))]
+PUBLIC = [
+    ROOT / "README.md",
+    *sorted((ROOT / "docs/guide").glob("*.md")),
+    *sorted((ROOT / "docs/adr").glob("*.md")),
+]
+IMAGES = [
+    ROOT / f"docs/guide/images/{name}.png" for name in ("home", "calendar", "answer")
+]
 
 
 def anchors(text):
@@ -36,8 +43,8 @@ def test_public_document_links():
     )
     # Explicit publication manifest accepts new guide files before staging;
     # it never admits other untracked/private files as link targets.
-    publishable = tracked | {p.relative_to(ROOT).as_posix() for p in PUBLIC}
-    assert len(PUBLIC) == 7
+    publishable = tracked | {p.relative_to(ROOT).as_posix() for p in PUBLIC + IMAGES}
+    assert len(PUBLIC) == 10
     for path in PUBLIC:
         text = path.read_text(encoding="utf-8")
         assert not text.startswith("\ufeff")
@@ -62,7 +69,6 @@ def test_public_scope_and_privacy():
         assert not re.search(r"(?<![A-Za-z])[A-Za-z]:[\\/]|/Users/|/home/", text)
         assert not re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", text)
         assert not re.search(r"工單\s*\d+", text)
-        assert "docs/adr/" not in text
     ignored = (
         subprocess.run(
             ["git", "check-ignore", "--stdin", "-z"],
