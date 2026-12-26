@@ -60,7 +60,6 @@ def test_migration_failure_prevents_server_start():
     assert "condition: service_healthy" in compose
     assert "  migrate:" not in compose
     assert "env_file:" not in compose
-    assert "env_file:" not in compose
 
 
 def test_ci_uses_published_port_and_blocks_egress():

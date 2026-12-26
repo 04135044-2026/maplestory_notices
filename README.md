@@ -263,11 +263,13 @@ Gemini 完全拒答的 **8 題**，正確方法全都不在檢索前 **5 名**�
 
 - **第 2 階段**：工單 28–47 已完成，涵蓋檢索／問答評估、網站問答、摘要、統計、通知、術語管理與登入自動啟動。剩餘獎勵表正規化與分類尚未開工單；只有圖片的箱子內容屬於圖片辨識，之後再規劃。
 - **第 3 階段**：唯讀 MCP 工具已完成，活動日曆已完成；後續包括尚未搬遷的應用內排程、外觀主題與圖片操作；不包含已完成的 Windows 登入啟動排程。
-- **第 4 階段**：規劃 Docker、CI、架構圖、README 結構整理與展示內容等作品包裝；尚未開始，也尚未公開部署。
+- **第 4 階段**：Docker 與 CI 已完成；後續規劃架構圖、README 結構整理與展示內容等作品包裝，尚未公開部署。
 
 ## 用 Docker 啟動
 
-先安裝並啟動 Docker Desktop（Windows、macOS），或 Docker Engine 與 Compose v2 外掛（Linux），並下載本專案。在專案根目錄執行，三種系統的指令相同：
+先安裝並啟動 Docker Desktop（Windows、macOS），或 Docker Engine 與 Compose v2 外掛（Linux），並下載本專案。在 8 GB 記憶體的 Windows 電腦上，同時開著其他程式時曾實測記憶體不足，建議先關閉其他程式。
+
+在專案根目錄執行，三種系統的指令相同：
 
 ```sh
 docker compose up --build -d --wait --wait-timeout 180
@@ -459,7 +461,7 @@ Docker 工作建置映像，從空 volume 驗證五頁、非 root、排除機密
 
 GitHub Actions 在推送與 pull request 時執行 Ruff、Node 測試與 pytest，以 `uv.lock` 固定依賴。工作最多執行 20 分鐘，同一分支新執行會取消舊執行。CI 建立 PostgreSQL 18／pgvector 0.8.7 暫時服務、測試角色與 vector 擴充，使用可公開的臨時密碼，不需要 GitHub secret。主機維持 UTC，資料庫維持映像預設時區與語系。
 
-乾淨 checkout 不需要 `.env`、`data/` 或 `.scratch/`；依賴私有備份的測試附原因略過。CI 缺少測試庫設定或無法連線時失敗；本機未設定測試庫時維持略過行為。pytest 完整輸出經 tee 顯示於執行記錄並保存於 runner 暫存檔；公開註記保留所有失敗測試的完整錯誤訊息、traceback 與參數化名稱，以及逐種原始略過原因與數量。CI 使用合成資料；結果未產生時明確標示。Bash pipefail 確保 pytest 經管線輸出失敗仍維持紅燈。
+乾淨 checkout 不需要 `.env`、`data/` 或 `.scratch/`；依賴私有備份的測試附原因略過。CI 缺少測試庫設定或無法連線時失敗；本機未設定測試庫時維持略過行為。pytest 完整輸出經 tee 顯示於執行記錄並保存於 runner 暫存檔；公開註記保留所有失敗測試的參數化名稱、簡短錯誤說明與部分 traceback，以及逐種原始略過原因與數量，完整錯誤內容見執行紀錄。CI 使用合成資料；結果未產生時明確標示。Bash pipefail 確保 pytest 經管線輸出失敗仍維持紅燈。
 
 ### 名稱搜尋
 
