@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     maple_py_database_url: SecretStr | None = None
     maple_test_database_url: SecretStr | None = None
+    image_text_enabled: bool = False
     maple_py_read_only: bool = False
     maple_py_maintainer_tools: bool = True
     maple_py_port: int = Field(default=3221, ge=1, le=65535)

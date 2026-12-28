@@ -13,6 +13,7 @@ dependencies = [
     "langchain-core>=1.8.5",
     "mcp>=2.4,<3",
     "pgvector>=0.5.1",
+    "pillow>=11,<13",
     "psutil>=7.2.2",
     "psycopg[binary]>=3.2,<4",
     "pydantic-settings>=2.7,<3",
