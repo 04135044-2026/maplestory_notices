@@ -453,6 +453,11 @@ class PlayerQA:
                         "method_id": context["method_id"],
                         "source_id": block["source_id"],
                         "block_id": block["id"],
+                        **(
+                            {"image_reference": block["image_reference"]}
+                            if "image_reference" in block
+                            else {}
+                        ),
                     }
                 )
         prompt, prompt_version = PROMPT, "qa-v1"
@@ -460,12 +465,23 @@ class PlayerQA:
             from app.qa_category_contexts import PROMPT_SUFFIX
 
             allowed = category_pack["allowed"]
+            for context in contexts:
+                for block in context["blocks"]:
+                    if "image_reference" in block:
+                        for citation in allowed.get(block["id"], []):
+                            citation["image_reference"] = block["image_reference"]
             prompt, prompt_version = PROMPT + PROMPT_SUFFIX, "qa-v2"
             if self.qa_v3:
                 from app.qa_category_contexts import PARTIAL_ANSWER_SUFFIX
 
                 prompt += PARTIAL_ANSWER_SUFFIX
                 prompt_version = "qa-v3"
+        if any("image_reference" in b for c in contexts for b in c["blocks"]):
+            from app.image_evidence import PROMPT as IMAGE_PROMPT
+
+            prompt += IMAGE_PROMPT
+        from app.image_evidence import public_contexts
+
         messages = [
             SystemMessage(prompt),
             HumanMessage(
@@ -473,7 +489,7 @@ class PlayerQA:
                     {
                         "now": self.now.isoformat(),
                         "question": question,
-                        "contexts": contexts,
+                        "contexts": public_contexts(contexts),
                         **(
                             {"category_scope": category_pack["category_scope"]}
                             if category_pack is not None and self.qa_v3

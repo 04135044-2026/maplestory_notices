@@ -70,7 +70,8 @@ def test_quoted_official_names_use_the_existing_batch_query(
     sa.event.listen(web.conn, "before_cursor_execute", capture)
     try:
         hits = site.keyword_methods(web.conn, question, methods)
-        assert len(statements) == 12  # Ten fixed snapshot reads, two batches.
+        # Includes two fixed reads for review availability and latest versions.
+        assert len(statements) == 14
         assert all(sql.lstrip().upper().startswith("SELECT") for sql in statements)
     finally:
         sa.event.remove(web.conn, "before_cursor_execute", capture)

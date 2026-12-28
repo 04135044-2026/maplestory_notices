@@ -100,11 +100,13 @@ def category_scope(terms, question, *, unknown_slots=0):
 
 
 def human_json(contexts, question, now, *, category_scope=None):
+    from app.image_evidence import public_contexts
+
     return json.dumps(
         {
             "now": now.isoformat(),
             "question": question,
-            "contexts": contexts,
+            "contexts": public_contexts(contexts),
             **(
                 {"category_scope": category_scope} if category_scope is not None else {}
             ),
@@ -274,6 +276,8 @@ def assemble_contexts(
     seen_blocks = set()
     for source, target in zip(contexts, selected, strict=False):
         for block in source["blocks"]:
+            if "image_reference" in block:
+                continue
             if block["id"] in seen_blocks:
                 continue
             target["blocks"].append(block)
@@ -284,6 +288,10 @@ def assemble_contexts(
             seen_blocks.add(block["id"])
         if context_truncated:
             break
+    from app.image_evidence import append_images
+
+    context_truncated |= append_images(selected, contexts, question, fits)
+    seen_blocks.update(b["id"] for c in selected for b in c["blocks"])
     allowed = {}
     for source, target, entry in zip(contexts, selected, material, strict=False):
         listed = {i["block_id"] for i in target["reward_list"] + target["table_rows"]}

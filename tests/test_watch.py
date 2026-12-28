@@ -365,9 +365,9 @@ def test_select_counts_fixed_with_many_watches(client):
                     ) == (len(targets) if populated else 0)
                 current.append(len(statements))
             counts.append(current)
-        # Search adds slot snapshot reads; activity HTML is unchanged.
+        # Keyword searches and activity HTML add two fixed image review reads.
         # Home includes five SELECTs for the shared calendar week.
-        assert counts[0] == counts[1] == [22, 22, 14, 15, 16, 18]
+        assert counts[0] == counts[1] == [22, 24, 16, 15, 16, 18]
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)
 
@@ -555,7 +555,12 @@ def test_read_only_ignores_watch_filter_and_never_reads_private_watches(
     try:
         for path in ("/", "/?q=椅子", "/activities/" + reward["activity_id"]):
             # Search includes terminology, class and slot snapshots; notes do not.
-            response = read(path, 10 if path.startswith("/activities/") else 20)
+            response = read(
+                path,
+                12
+                if path.startswith("/activities/")
+                else (22 if "?q=" in path else 20),
+            )
             html = BeautifulSoup(response.text, "html.parser")
             assert not html.select(
                 'a[href="/watch"], form[method="post"], input[name="watched"]'
@@ -574,12 +579,15 @@ def test_read_only_ignores_watch_filter_and_never_reads_private_watches(
             {"q": "椅子"},
             {"q": "椅子", "status": reward["state"], "type": reward["reward"]["type"]},
         ):
-            plain_html = read("/", 20, params=params)
-            watched_html = read("/", 20, params={**params, "watched": "1"})
+            extra = 2 if params.get("q") and not params.get("type") else 0
+            plain_html = read("/", 20 + extra, params=params)
+            watched_html = read("/", 20 + extra, params={**params, "watched": "1"})
             assert watched_html.text == plain_html.text
-            plain_api = read("/api/search", 15, params=params).json()
+            plain_api = read("/api/search", 15 + extra, params=params).json()
             watched_api = read(
-                "/api/search", 15, params={**params, "watched": "1"}
+                "/api/search",
+                15 + extra,
+                params={**params, "watched": "1"},
             ).json()
             assert watched_api == plain_api
 

@@ -221,7 +221,8 @@ def test_search_is_select_only_and_returns_current_versions(imported, monkeypatc
     try:
         rows = search_catalog(connection, "椅子", now=FIXED_NOW)
         # Slot snapshot adds two existence checks and two reference/history reads.
-        assert rows and len(statements) == 15
+        # Empty image reviews add availability and latest-version reads.
+        assert rows and len(statements) == 17
     finally:
         sa.event.remove(connection, "before_cursor_execute", record)
     for row in rows:

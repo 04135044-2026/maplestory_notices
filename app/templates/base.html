@@ -319,7 +319,7 @@
     {% macro admin() %}{% if not read_only %}
       {% set admin_paths = ['/discover', '/terms', '/rewards/classes', '/stats/models', '/image-text'] %}
       <details class="admin-menu"><summary{% if current_path in admin_paths %} aria-current="page"{% endif %}>管理</summary><div class="admin-links">
-        {% if request is defined and request.state.image_review_ready|default(false) %}<a href="/image-text"{% if current_path == "/image-text" %} aria-current="page"{% endif %}>圖片文字</a>{% endif %}
+        {% if image_review_ready|default(false) %}<a href="/image-text"{% if current_path == "/image-text" %} aria-current="page"{% endif %}>圖片文字</a>{% endif %}
         {% for path, label in [('/discover', '公告'), ('/terms', '術語'), ('/rewards/classes', '獎勵分類'), ('/stats/models', '模型統計')] %}<a href="{{ path }}"{% if current_path == path %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
       </div></details>
     {% endif %}{% endmacro %}

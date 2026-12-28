@@ -180,6 +180,20 @@ def compact_note(note, method_id=None):
 
 def get_activity(connection, activity_id, method_id=None, *, now):
     result = compact_note(activity_note(connection, activity_id, now=now), method_id)
+    image_blocks = [
+        b
+        for context in evidence(
+            connection,
+            activity_id=activity_id if method_id is None else None,
+            methods=[{"activity_id": activity_id, "method_id": method_id}],
+        )
+        for b in context["blocks"]
+        if "image_reference" in b
+    ]
+    if image_blocks:
+        from app.image_evidence import public_contexts
+
+        result["image_text"] = public_contexts([{"blocks": image_blocks}])[0]["blocks"]
     if not result["announcement_period"]:
         row = next(
             (

@@ -100,12 +100,19 @@ def test_public_readers_on_both_schema_versions(summary_db, settings, monkeypatc
     app.dependency_overrides[search_connection] = lambda: conn
     paths = ["/", f"/activities/{aid}", "/?q=test", "/calendar?month=2026-12", "/qa"]
     with TestClient(app) as client:
+        from app.mcp_data import get_activity
+        from app.qa_evidence import evidence
+
+        old_evidence = evidence(conn, activity_id=aid)
+        old_mcp = get_activity(conn, aid, now=FIXED_NOW)
         newer = [client.get(path) for path in paths]
         assert all(r.status_code == 200 for r in newer)
         command.downgrade(config, "0030_recurrence_anchors")
         try:
             older = [client.get(path) for path in paths]
             assert [r.status_code for r in older] == [200] * len(paths)
+            assert evidence(conn, activity_id=aid) == old_evidence
+            assert get_activity(conn, aid, now=FIXED_NOW) == old_mcp
         finally:
             command.upgrade(config, "head")
 

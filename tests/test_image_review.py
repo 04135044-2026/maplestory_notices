@@ -351,3 +351,33 @@ def test_review_longest_real_name_is_multiline_editable(web, image_engine):
     assert page.select_one('textarea[name="a-0-currency"]').text == "硬幣"
     assert page.select_one("#image-review-area .image-confirm-bar")
     assert not page.select_one("#image-selection .image-confirm-bar")
+
+
+@pytest.mark.parametrize("ready", [False, True])
+def test_image_menu_uses_shared_context(ready):
+    from starlette.requests import Request
+
+    from app.main import templates
+
+    app = create_app(Settings(_env_file=None), database=Database())
+    app.state.image_review_ready = ready
+    request = Request({"type": "http", "path": "/", "headers": [], "app": app})
+    context = {}
+    for processor in templates.context_processors:
+        context.update(processor(request))
+    html = templates.env.get_template("base.html").render(request=request, **context)
+    assert ('href="/image-text"' in html) is ready
+
+
+@pytest.mark.parametrize("with_request", [False, True])
+def test_image_menu_without_app(with_request):
+    from starlette.requests import Request
+
+    from app.main import templates
+
+    context = {}
+    if with_request:
+        context["request"] = Request({"type": "http", "path": "/", "headers": []})
+    html = templates.env.get_template("base.html").render(**context)
+    assert 'href="/discover"' in html
+    assert 'href="/image-text"' not in html

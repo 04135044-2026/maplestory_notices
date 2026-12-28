@@ -160,6 +160,9 @@ def search_catalog(
     )
     targets = current_targets(connection) if include_watches and for_display else {}
 
+    from app.image_evidence import live
+
+    image_hits = live(connection) if query and not reward_type else []
     entries = {}
 
     def entry(activity, method=None, reward=None):
@@ -256,9 +259,16 @@ def search_catalog(
                         if (row := entry(activity, method))["state"] == status
                     )
                 continue
-            activity_matches = literal_contains(
-                activity["title"], query
-            ) or alias_match(activity["title"])
+            activity_matches = (
+                literal_contains(activity["title"], query)
+                or alias_match(activity["title"])
+                or any(
+                    r["activity_id"] == activity["id"]
+                    and not r["methods"]
+                    and literal_contains(r["search_text"], query)
+                    for r in image_hits
+                )
+            )
             if not reward_type and activity_matches:
                 candidate = entry(activity)
                 if not status or candidate["state"] == status:
@@ -286,6 +296,12 @@ def search_catalog(
                     and (
                         literal_contains(method["title"], query)
                         or alias_match(method["title"])
+                        or any(
+                            r["activity_id"] == activity["id"]
+                            and mid in r["methods"]
+                            and literal_contains(r["search_text"], query)
+                            for r in image_hits
+                        )
                     )
                 ):
                     candidates.append(method_entry)

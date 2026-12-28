@@ -94,6 +94,7 @@ templates.context_processors.append(
     lambda request: {
         "read_only": request.app.state.read_only,
         "maintainer_tools": request.app.state.maintainer_tools,
+        "image_review_ready": getattr(request.app.state, "image_review_ready", False),
     }
 )
 
@@ -105,7 +106,6 @@ def search_connection(request: Request, q: Annotated[str, Query(max_length=500)]
         return
     try:
         with database.engine.connect() as connection:
-            request.state.image_review_ready = image_review_available(connection)
             yield connection
     except SQLAlchemyError:
         is_note = request.url.path.startswith(("/activities/", "/api/activities/"))
@@ -176,10 +176,18 @@ def create_app(
             if indexer is not None and callable(getattr(indexer, "run_once", None)):
                 indexer.run_once = activity.track(indexer.run_once)
         try:
-            if app.state.image_worker and not app.state.read_only:
-                with app.state.image_worker.engine.connect() as c:
-                    if image_review_available(c):
-                        app.state.image_worker.recover()
+            if database.engine is not None:
+                try:
+                    with database.engine.connect() as c:
+                        app.state.image_review_ready = image_review_available(c)
+                        if (
+                            app.state.image_review_ready
+                            and app.state.image_worker
+                            and not app.state.read_only
+                        ):
+                            app.state.image_worker.recover()
+                except SQLAlchemyError:
+                    logger.exception("Image review startup check failed")
             if app.state.qa_worker and not app.state.read_only:
                 app.state.qa_worker.start()
             if app.state.class_worker and not app.state.read_only:
@@ -219,6 +227,7 @@ def create_app(
             request_anchors.reset(token)
 
     app.state.database = database
+    app.state.image_review_ready = False
     app.state.read_only = settings.maple_py_read_only
     app.state.maintainer_tools = settings.maple_py_maintainer_tools
     app.state.notice_recheck_hours = settings.notice_recheck_hours

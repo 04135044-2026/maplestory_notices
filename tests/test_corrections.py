@@ -564,8 +564,8 @@ def test_fixed_query_counts_and_sync_write_handlers(client):
                         "Method",
                     )
             for path, count in (
-                # Includes two fixed QA migration availability checks.
-                ("/activities/" + aid, 14),
+                # Includes fixed QA availability and image review reads.
+                ("/activities/" + aid, 16),
                 ("/activities/" + aid + "/manage", 10),
             ):
                 statements.clear()
@@ -576,7 +576,7 @@ def test_fixed_query_counts_and_sync_write_handlers(client):
         app.state.read_only = True
         statements.clear()
         assert web.get("/activities/" + aid).status_code == 200
-        assert len(statements) == 10
+        assert len(statements) == 12
         statements.clear()
         assert web.get("/activities/" + aid + "/manage").status_code == 404
         assert statements == []

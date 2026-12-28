@@ -28,13 +28,19 @@ MAX_CONTEXT_JSON_CHARS = 60_000
 
 def limit_contexts(contexts, question, now):
     """Count exactly the human JSON sent to the model; never split a block."""
+    from app.image_evidence import append_images, public_contexts
+
     selected = []
 
     def fits(values):
         return (
             len(
                 json.dumps(
-                    {"now": now.isoformat(), "question": question, "contexts": values},
+                    {
+                        "now": now.isoformat(),
+                        "question": question,
+                        "contexts": public_contexts(values),
+                    },
                     ensure_ascii=False,
                 )
             )
@@ -49,11 +55,13 @@ def limit_contexts(contexts, question, now):
             return selected, True
         selected.append(candidate)
         for block in context["blocks"]:
+            if "image_reference" in block:
+                continue
             candidate["blocks"].append(block)
             if not fits(selected):
                 candidate["blocks"].pop()
                 return selected, True
-    return selected, False
+    return selected, append_images(selected, contexts, question, fits)
 
 
 def catalog(connection, now, terms=None):
@@ -284,6 +292,25 @@ def keyword_methods(connection, question, methods, terms=None):
             reward_matches({"name": text}, term, terms=terms) for term in query_terms
         ):
             hits.add(mid)
+    from app.image_evidence import live
+
+    for image in live(connection):
+        names = [
+            r.get("name", "")
+            for r in image["image_reference"]["content"].get("rows", [])
+        ]
+        title = image["image_reference"]["content"].get("title") or ""
+        if (
+            (len(normalize_search(title)) >= 4 and full_name(title))
+            or any(full_name(name) for name in names)
+            or any(literal_contains(image["search_text"], value) for value in quoted)
+        ):
+            for mid, method in methods.items():
+                if method["activity_id"] == image["activity_id"] and (
+                    not image["methods"] or mid in image["methods"]
+                ):
+                    hits.add(mid)
+                    explicit.add(mid)
     return [{**methods[mid], "explicit_name_hit": mid in explicit} for mid in hits]
 
 

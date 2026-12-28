@@ -50,6 +50,9 @@ def evidence(connection, *, activity_id=None, methods=None, whole_activities=Fal
         .all()
     )
     links = connection.execute(sa.select(m.method_blocks)).mappings().all()
+    from app.image_evidence import live
+
+    images = live(connection)
     result = []
     for target in selected:
         aid, mid = target["activity_id"], target["method_id"]
@@ -93,6 +96,20 @@ def evidence(connection, *, activity_id=None, methods=None, whole_activities=Fal
                 "method_name": titles.get(mid),
                 "blocks": [
                     {k: r[k] for k in ("id", "source_id", "text")} for r in values
+                ]
+                + [
+                    {
+                        k: image[k]
+                        for k in ("id", "source_id", "text", "image_reference")
+                    }
+                    for image in images
+                    if image["activity_id"] == aid
+                    and (
+                        activity_id is not None
+                        or whole_activities
+                        or not image["methods"]
+                        or mid in image["methods"]
+                    )
                 ],
             }
         )

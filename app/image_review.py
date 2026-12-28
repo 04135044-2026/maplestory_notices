@@ -9,12 +9,15 @@ urls, versions = review_tables(sa.MetaData())
 
 
 def available(connection):
+    inspector = sa.inspect(connection, raiseerr=False)
+    if inspector is None:
+        return False
     schema = (
         connection.get_execution_options()
         .get("schema_translate_map", {})
         .get(None, "public")
     )
-    return sa.inspect(connection).has_table("image_reviews", schema=schema)
+    return inspector.has_table("image_reviews", schema=schema)
 
 
 def latest(connection):
@@ -38,6 +41,8 @@ def public_content(connection):
     if not available(connection):
         return {}
     current = latest(connection)
+    if not current:
+        return {}
     return {
         row.url: current[row.sha256]["content"]
         for row in connection.execute(sa.select(urls))

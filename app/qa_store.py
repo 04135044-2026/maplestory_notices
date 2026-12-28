@@ -167,6 +167,22 @@ def candidate_links(connection, ids):
 def answer_view(connection, row):
     answer = row.get("answer") or {}
     citations = answer.get("citations", [])
+    from app.image_evidence import STALE
+    from app.image_review import public_content
+
+    image_contents = (
+        public_content(connection)
+        if any("image_reference" in c for c in citations)
+        else {}
+    )
+
+    def citation_text(citation):
+        ref = citation.get("image_reference")
+        if ref:
+            stale = image_contents.get(ref["url"]) != ref["content"]
+            return ref["text"] + ("\n" + STALE if stale else "")
+        return blocks.get(citation["block_id"], {}).get("text", "")
+
     blocks = {
         r["id"]: dict(r)
         for r in connection.execute(
@@ -217,7 +233,7 @@ def answer_view(connection, row):
                         citation["activity_id"], "官方活動"
                     ),
                     "method_title": methods.get(citation.get("method_id")),
-                    "text": blocks.get(citation["block_id"], {}).get("text", ""),
+                    "text": citation_text(citation),
                 }
             )
         facts.append({**fact, "sources": sources})
