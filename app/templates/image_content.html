@@ -1,0 +1,6 @@
+{% set view = image_display(content) %}
+{% if content.title %}<h3>{{ content.title }}</h3>{% endif %}
+{% if content.rows %}<div class="image-table image-content-table"><table><thead><tr>{% for field in view.fields %}<th>{{ image_fields[field] }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in content.rows %}<tr>{% for field in view.fields %}<td>{{ image_quantity(row) if field == 'limit' else row.get(field) or '圖上未標示' }}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>{% if content.kind == 'shop' %}<p>數量是官方截圖當下的剩餘數量。共用範圍與重置時間請以遊戲內商品說明為準。</p>{% endif %}{% endif %}
+{% if view.text %}<pre>{{ view.text }}</pre>{% endif %}{% for text in content.unreadable %}<p>看不清楚：{{ text }}</p>{% endfor %}

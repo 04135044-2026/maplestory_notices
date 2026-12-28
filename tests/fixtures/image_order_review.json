@@ -1,0 +1,213 @@
+{
+  "044": {
+    "claude": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "SUPER\nCHALLENGER\n90000\n1名\n挑戰者硬幣 90000\n高級挑戰者硬幣 0\n開啟商店\n挑戰者世界\n2026年12月2日 (三) ~\n2027年4月6日 (二) 下午11時59分為止\n?\n獎勵\nBOSS/等級任務\n每週/賽季任務\nBOSS任務 自動完成低於完成難度以下的關卡\nSEASON BOSS\n點擊任務\n即可確認任務資訊。\n等級任務\n任務列表 挑戰者點數 挑戰者硬幣\n達到等級286 CLEAR 2,000 1,500\n達成287級 CLEAR 2,000 1,500\n達成288級 CLEAR 2,000 1,500\n達成289級 CLEAR 2,000 1,500\n達成290級 CLEAR 5,000 2,500",
+      "title": "挑戰者世界",
+      "unreadable": [
+        "等級任務第一列（達到等級286）文字及數值呈淡出狀態，部分被遮淡"
+      ]
+    },
+    "codex": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "挑戰者世界\n2026年12月2日(三)~\n2027年4月6日(二)下午11時59分為止\nSUPER\nCHALLENGER\n90000\n1名\n挑戰者硬幣 90000\n高級挑戰者硬幣 0\n開啟商店\n獎勵\nBOSS/等級任務\n每週/賽季任務\nBOSS任務\n自動完成低於完成難度以下的關卡\nSEASON BOSS\n點擊任務\n即可確認任務資訊。\n等級任務\n任務列表　挑戰者點數　挑戰者硬幣\n達到等級286　CLEAR　2,000　1,500\n達成287級　CLEAR　2,000　1,500\n達成288級　CLEAR　2,000　1,500\n達成289級　CLEAR　2,000　1,500\n達成290級　CLEAR　5,000　2,500",
+      "title": "挑戰者世界",
+      "unreadable": []
+    }
+  },
+  "092": {
+    "claude": {
+      "kind": "item",
+      "rows": [],
+      "text": "海澤爾機器人\n只能在同帳號內移動\n戰鬥力提升量\n0\n機器人\n裝備職業 共用\n要求等級 Lv. 10\n外型:\n長相酷似海澤爾的機器人。在機器人裝備欄點擊前往商店按鈕即可使用雜貨商店功能的機器人。必須一起裝備機器人心臟才能運作。\n機器人等級必須等於或高於機器人心臟等級才能一起裝備。\n無法變更髮型及整形，即使裝備現金道具也不會改變外型的非人類型機器人。",
+      "title": "海澤爾機器人",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "item",
+      "rows": [],
+      "text": "海澤雷機器人\n只能在同帳號內移動\n戰鬥力提升量\n0\n機器人\n裝備職業　共用\n要求等級　Lv.10\n外型:\n長相酷似海澤雷的機器人。在機器人裝備欄點擊前往商店按鈕即可使用雜貨商店功能的機器人。必須一起裝備機器人心臟才能運作。\n機器人等級必須等於或高於機器人心臟等級才能一起裝備。\n無法變更髮型及整形，即使裝備現金道具也不會改變外型的非人類型機器人。",
+      "title": "海澤雷機器人",
+      "unreadable": []
+    }
+  },
+  "063": {
+    "claude": {
+      "kind": "item",
+      "rows": [
+        {
+          "name": "雙重挑戰者稱號",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": null,
+          "currency": null,
+          "limit_marker": null
+        },
+        {
+          "name": "今天我是命運的引導者椅子",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": null,
+          "currency": null,
+          "limit_marker": null
+        },
+        {
+          "name": "梅琳機器人交換券 (兩名角色皆達成超級挑戰者時)",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": null,
+          "currency": null,
+          "limit_marker": null
+        }
+      ],
+      "text": "挑戰安可箱子\n只能在同帳號內移動\n到　　　　可以用\n雙擊時，可獲得下列道具。\n據說兩名角色皆達成超級挑戰者時，還能\n獲得特別的獎勵。\n[可獲得道具]\n- 雙重挑戰者稱號\n- 今天我是命運的引導者椅子\n- 梅琳機器人交換券 (兩名角色皆達成超級挑戰者時)",
+      "title": "挑戰安可箱子",
+      "unreadable": [
+        "「到」與「可以用」之間的日期時間（模糊遮蔽）"
+      ]
+    },
+    "codex": {
+      "kind": "item",
+      "rows": [
+        {
+          "name": "雙重挑戰者稱號",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": null,
+          "currency": null,
+          "limit_marker": null
+        },
+        {
+          "name": "今天我是命運的引導者椅子",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": null,
+          "currency": null,
+          "limit_marker": null
+        },
+        {
+          "name": "梅琳機器人交換券",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": null,
+          "currency": null,
+          "limit_marker": null
+        }
+      ],
+      "text": "挑戰認可箱子\n只能在同帳號內移動\n到可使用\n雙擊時，可獲得下列道具。\n據說兩名角色皆達成超級挑戰者時，還能\n獲得特別的獎勵。\n[可獲得道具]\n- 雙重挑戰者稱號\n- 今天我是命運的引導者椅子\n- 梅琳機器人交換券（兩名角色皆達成超級挑戰者時）",
+      "title": "挑戰認可箱子",
+      "unreadable": [
+        "「到」與「可使用」之間的文字"
+      ]
+    }
+  },
+  "069": {
+    "claude": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "挑戰者伺服器安可\n?\n2026年 12月 2日 (三)\n~ 2027年 4月 6日 (二)\n獎勵\n首領/等級任務\n賽季任務\nEncore\nPLATINUM\n23700\n安可硬幣 25200 個\n高級安可硬幣 0 個\n開啟商店\n賽季任務\n達成比例自達成波隆茲階級後開始統計\n類別 任務清單 安可硬幣 達成比例\n能力 達成能力罕見等級 100 0.00%\n能力 達成能力傳說等級 300 0.00%\n能力 能力重設後獲得下列傳說潛能之一\n- 攻擊首領怪物時增加傷害\n- 有n%機率不套用冷卻時間\n- 被動技能等級增加 1\n- 加持效果持續時間增加\n- 攻擊力\n- 魔力\n500 0.00%\n神祕力量 祕法符文成長等級總和達成60級 100 0.00%\n神祕力量 祕法符文成長等級總和達成80級 300 0.00%\n神祕力量 祕法符文成長等級總和達成100級 500 0.00%\n神祕力量 祕法符文成長等級總和達成120級 1,000 0.00%\n真實之力 原初符文成長等級總和達成20級 100 50.00%\n真實之力 原初符文成長等級總和達成25級 100 50.00%\n真實之力 原初符文成長等級總和達成30級 300 50.00%\n真實之力 原初符文成長等級總和達成35級 300 50.00%",
+      "title": "挑戰者伺服器安可",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "挑戰者伺服器安可\n2026年12月2日 (三)\n~2027年4月6日 (二)\n獎勵\n首領/等級任務\n賽季任務\nEncore\nPLATINUM\n23700\n賽季任務\n達成比例自達成波隆茲階級後開始統計\n類別\n任務清單\n安可硬幣\n達成比例\n能力　達成能力罕見等級　100　0.00%\n能力　達成能力傳說等級　300　0.00%\n能力　能力重設後獲得下列傳說潛能之一\n- 攻擊首領怪物時增加傷害\n- 有n%機率不套用冷卻時間\n- 被動技能等級增加 1\n- 加持效果持續時間增加\n- 攻擊力\n- 魔力\n500　0.00%\n神祕力量　祕法符文成長等級總和達成60級　100　0.00%\n神祕力量　祕法符文成長等級總和達成80級　300　0.00%\n神祕力量　祕法符文成長等級總和達成100級　500　0.00%\n神祕力量　祕法符文成長等級總和達成120級　1,000　0.00%\n真實之力　原初符文成長等級總和達成20級　100　50.00%\n真實之力　原初符文成長等級總和達成25級　100　50.00%\n真實之力　原初符文成長等級總和達成30級　300　50.00%\n真實之力　原初符文成長等級總和達成35級　300　50.00%\n安可硬幣　25200個\n高級安可硬幣　0個\n開啟商店",
+      "title": "挑戰者伺服器安可",
+      "unreadable": []
+    }
+  },
+  "016": {
+    "claude": {
+      "kind": "screen",
+      "rows": [],
+      "text": "重新設定第二組密碼\n直到260級為止1+4升級！\n指定究極燃燒MAX\n直到260-280級為止1+1升級！\n指定燃燒BEYOND\n挑戰者\nCH. 1\n角色欄位\n2/5\n職業養成現況\nLv.290\nLv.285\nLv.290\n蕾媞\n戰鬥力\n28萬316\n遊戲開始\n隱藏連線\n1\n2\n3\n4\n5\n創建角色\n角色管理\n刪除角色\n回到首頁\n返回\nVer.1.2.2.84",
+      "title": null,
+      "unreadable": [
+        "左側第一個角色名稱（模糊）",
+        "左側第二個角色名稱（模糊）",
+        "右側資訊欄角色名稱（模糊）"
+      ]
+    },
+    "codex": {
+      "kind": "screen",
+      "rows": [],
+      "text": "重新設定第二組密碼\n直到260級為止1+4升級！\n指定究極燃燒MAX\n直到260-280級為止1+1升級！\n指定燃燒BEYOND\n挑戰者\nCH. 1\n角色欄位 2/5\n職業養成現況\nLv. 290\nLv. 285\nLv. 290\n蕾媞\n戰鬥力\n28萬316\n遊戲開始\n隱藏連線\n1 2 3 4 5\n創建角色\n回到首頁\n返回\n角色管理\n刪除角色\nVer.1.2.2.84",
+      "title": null,
+      "unreadable": [
+        "角色名稱"
+      ]
+    }
+  },
+  "059": {
+    "claude": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "Challengers\n挑戰安可\n2026年 12月 2日 (三)\n~ 2027年 4月 6日 (二)\nEncore\n挑戰任務\n首領任務\nSUPER\nCHALLENGER\n111000\n1st\nLv.290\n達到285等\nCLEAR\nReward 500\n達到285等\nCLEAR\nReward 500\n創世武器\n2次解放\nCLEAR\nReward 500\n2000\n創世武器\n2次解放\nReward 500\n阿斯特拉副武器\n1次解放\nReward 500\n7000\n阿斯特拉副武器\n1次解放\nReward 500\n真實符文\n總和達成60級\nReward 500\n真實符文\n總和達成60級\nReward 500\n等級範圍怪物\n消滅50萬隻\nCLEAR\nReward 500\n等級範圍怪物\n消滅50萬隻\nReward 500\n達成挑戰者或\n超級挑戰者\nCLEAR\nReward 500\n達成挑戰者或\n超級挑戰者\nReward 500\n極限安可硬幣\n2500\n開啟商店\nEncore\nPLATINUM\n23700\nLv.285",
+      "title": "挑戰安可",
+      "unreadable": [
+        "左側角色名稱（模糊遮蔽）",
+        "右側角色名稱（模糊遮蔽）",
+        "中欄第一格圖示上的小字（被勾選標記遮住）"
+      ]
+    },
+    "codex": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "Challengers\n挑戰安可\n2026年 12月 2日 (三)\n~ 2027年 4月 6日 (二)\nEncore\n?\n×\n挑戰任務\n首領任務\nSUPER\nCHALLENGER\n111000\n1st\nLv.290\n達到28 等\nCLEAR\nReward 500\n達到285等\nCLEAR\nReward 500\n創世武器\n2次解放\nCLEAR\nReward 500\n2000\n創世武器\n2次解放\nReward 500\n阿斯特拉副武器\n1次解放\nReward 500\n7000\n阿斯特拉副武器\n1次解放\nReward 500\n真實符文\n總和達成60級\nReward 500\n真實符文\n總和達成60級\nReward 500\n等級範圍怪物\n消滅50萬隻\nCLEAR\nReward 500\n等級範圍怪物\n消滅50萬隻\nReward 500\n達成挑戰者或\n超級挑戰者\nCLEAR\nReward 500\n達成挑戰者或\n超級挑戰者\nReward 500\nEncore\nPLATINUM\n23700\nLv.285\n極限安可硬幣\n2500\n開啟商店",
+      "title": "挑戰安可",
+      "unreadable": [
+        "左側角色名稱",
+        "右側角色名稱",
+        "左側第一項任務被CLEAR遮住的等級數字",
+        "中央第一個獎勵圖示被勾選標記遮住的數字"
+      ]
+    }
+  },
+  "068": {
+    "claude": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "挑戰者伺服器安可\n2026年 12月 2日 (三)\n~ 2027年 4月 6日 (二)\n?\n獎勵\n首領/等級任務\n賽季任務\nEncore\nPLATINUM\n23700\n安可硬幣\n25200個\n高級安可硬幣\n0個\n開啟商店\n首領任務\n通關難易度以下自動完成\nSEASON BOSS\nMISSION\n梅琳單人擊破\nREWARD\nNORMAL 5000 1200 10\nHARD 9000 3000 60\n移動至首領\n等級任務\n任務清單 安可點數 安可硬幣\n達成286級 2,000 1,500\n達成287級 2,000 1,500\n達成288級 2,000 1,500\n達成289級 2,000 1,500\n達成290級 5,000 2,500",
+      "title": "挑戰者伺服器安可",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "挑戰者伺服器安可\n2026年12月2日 (三)\n~ 2027年4月6日 (二)\nEncore\nPLATINUM\n23700\n安可硬幣 25200 個\n高級安可硬幣 0 個\n開啟商店\n獎勵\n首領/等級任務\n賽季任務\n首領任務\n通關難易度以下自動完成\nSEASON BOSS\nMISSION\n梅琳單人擊破\nREWARD\nNORMAL 5000 1200 10\nHARD 9000 3000 60\n移動至首領\n等級任務\n任務清單 安可點數 安可硬幣\n達成286級 2,000 1,500\n達成287級 2,000 1,500\n達成288級 2,000 1,500\n達成289級 2,000 1,500\n達成290級 5,000 2,500",
+      "title": "挑戰者伺服器安可",
+      "unreadable": []
+    }
+  },
+  "060": {
+    "claude": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "Challengers\nSUPER CHALLENGER\n111000\n1st\nLv.290\n挑戰安可\n2026年 12月 2日 (三)\n~ 2027年 4月 6日 (二)\n挑戰任務\n首領任務\n貝蘿娜(簡單)\n擊破\nReward 500\nEASY\n貝蘿娜(簡單)\n擊破\nEASY\nReward 500\n最初的敵對者\n(普通)擊破\nReward 500\nNORMAL\n最初的敵對者\n(普通)擊破\nNORMAL\nReward 500\n史烏(終極)\n擊破\nReward 1000\nEXTREME\n史烏(終極)\n擊破\nEXTREME\nReward 1000\n燦爛的兇星\n(普通)擊破\nReward 1000\nNORMAL\n2\n燦爛的兇星\n(普通)擊破\nNORMAL\nReward 1000\n咖凌(普通)\n擊破\nReward 1500\nNORMAL\n咖凌(普通)\n擊破\nNORMAL\nReward 1500\n貝蘿娜(普通)\n擊破\nReward 1500\nNORMAL\n貝蘿娜(普通)\n擊破\nNORMAL\nReward 1500\n極限安可硬幣\n2500\n開啟商店\n?\nEncore\nEncore\nPLATINUM\n23700\nLv.285",
+      "title": "挑戰安可",
+      "unreadable": [
+        "左側角色 Lv.290 下方的名稱（模糊遮蔽）",
+        "右側角色 Lv.285 下方的名稱（模糊遮蔽）"
+      ]
+    },
+    "codex": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "Challengers\nSUPER CHALLENGER\n111000\n1st\nLv.290\n挑戰安可\n2026年 12月 2日 (三)\n~ 2027年 4月 6日 (二)\n挑戰任務\n首領任務\n貝蘿娜(簡單)\n擊破\nReward 500 EASY\n貝蘿娜(簡單)\n擊破\nEASY Reward 500\n最初的敵對者\n(普通)擊破\nReward 500 NORMAL\n最初的敵對者\n(普通)擊破\nNORMAL Reward 500\n史烏(終極)\n擊破\nReward 1000 EXTREME\n史烏(終極)\n擊破\nEXTREME Reward 1000\n燦爛的炎星\n(普通)擊破\nReward 1000 NORMAL\n2\n燦爛的炎星\n(普通)擊破\nNORMAL Reward 1000\n咖凌(普通)\n擊破\nReward 1500 NORMAL\n咖凌(普通)\n擊破\nNORMAL Reward 1500\n貝蘿娜(普通)\n擊破\nReward 1500 NORMAL\n貝蘿娜(普通)\n擊破\nNORMAL Reward 1500\n極限安可硬幣 2500\n開啟商店\nEncore\nEncore\nPLATINUM\n23700\nLv.285\n? ×",
+      "title": "挑戰安可",
+      "unreadable": [
+        "Lv.290 下方角色名稱",
+        "Lv.285 下方角色名稱"
+      ]
+    }
+  }
+}

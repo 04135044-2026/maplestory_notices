@@ -37,3 +37,27 @@ def tables(metadata):
         ),
     )
     return images, jobs
+
+
+def review_tables(metadata):
+    urls = sa.Table(
+        "image_urls",
+        metadata,
+        sa.Column("url", sa.Text, primary_key=True),
+        sa.Column("sha256", sa.Text, nullable=False),
+    )
+    versions = sa.Table(
+        "image_reviews",
+        metadata,
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("sha256", sa.Text, nullable=False, index=True),
+        sa.Column("content", JSONB),
+        sa.Column("unused", sa.Boolean, nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
+    )
+    return urls, versions

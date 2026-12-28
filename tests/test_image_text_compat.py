@@ -17,6 +17,7 @@ from test_summary_apply import summary_db as summary_db
 from app import models as m
 from app.db import Database
 from app.image_jobs import images
+from app.image_review import append, urls, versions
 from app.import_node import import_backup
 from app.main import create_app, search_connection
 from app.periods import FIXED_NOW
@@ -46,6 +47,24 @@ def test_reimport_and_split_preserve_drafts_and_legacy(split_web, monkeypatch):
         )
     )
     drafts = snapshot(conn, images)
+    append(
+        conn,
+        "a" * 64,
+        {
+            "kind": "tasks",
+            "title": None,
+            "text": "reviewed",
+            "rows": [],
+            "unreadable": [],
+        },
+    )
+    conn.execute(
+        urls.insert().values(
+            url="https://tw.hicdn.beanfun.com/review.png", sha256="a" * 64
+        )
+    )
+    reviews = snapshot(conn, versions)
+    mappings = snapshot(conn, urls)
     verified = snapshot(conn, m.image_records)
     protected = {
         t.name: snapshot(conn, t)
@@ -53,12 +72,16 @@ def test_reimport_and_split_preserve_drafts_and_legacy(split_web, monkeypatch):
     }
     import_backup(conn, backup)
     assert snapshot(conn, images) == drafts
+    assert snapshot(conn, versions) == reviews
+    assert snapshot(conn, urls) == mappings
     assert snapshot(conn, m.image_records) == verified
     assert all(
         snapshot(conn, m.metadata.tables[name]) == value
         for name, value in protected.items()
     )
     assert save(client, nid).status_code == 303
+    assert snapshot(conn, versions) == reviews
+    assert snapshot(conn, urls) == mappings
     assert snapshot(conn, images) == drafts
     assert snapshot(conn, m.image_records) == verified
 
@@ -97,8 +120,21 @@ def test_official_update_preserves_saved_drafts(summary_db):
         )
     )
     before = snapshot(conn, images)
+    append(
+        conn,
+        "b" * 64,
+        {
+            "kind": "tasks",
+            "title": None,
+            "text": "reviewed",
+            "rows": [],
+            "unreadable": [],
+        },
+    )
+    reviews = snapshot(conn, versions)
     reimport(conn, HTML.replace("完成任務可領取測試幣十枚", "更新後的官方內容"))
     assert snapshot(conn, images) == before
+    assert snapshot(conn, versions) == reviews
 
 
 def test_schedule_never_invokes_image_cli(background, monkeypatch):

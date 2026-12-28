@@ -96,6 +96,7 @@ def attach_images(
             }
             if verified
             else None,
+            "reviewed_content": record.get("reviewed_content"),
         }
 
     def selected(url):

@@ -36,6 +36,8 @@ from app.db import Database, create_database
 from app.discover_routes import install_discovery
 from app.discovery_worker import DiscoveryWorker
 from app.idle_preload import IdleActivity
+from app.image_review import available as image_review_available
+from app.image_routes import install_images
 from app.images import IMAGE_MIMES
 from app.infographic_routes import install_infographics
 from app.key_terms import highlight_key_terms, highlight_reward_sentence
@@ -103,6 +105,7 @@ def search_connection(request: Request, q: Annotated[str, Query(max_length=500)]
         return
     try:
         with database.engine.connect() as connection:
+            request.state.image_review_ready = image_review_available(connection)
             yield connection
     except SQLAlchemyError:
         is_note = request.url.path.startswith(("/activities/", "/api/activities/"))
@@ -173,6 +176,10 @@ def create_app(
             if indexer is not None and callable(getattr(indexer, "run_once", None)):
                 indexer.run_once = activity.track(indexer.run_once)
         try:
+            if app.state.image_worker and not app.state.read_only:
+                with app.state.image_worker.engine.connect() as c:
+                    if image_review_available(c):
+                        app.state.image_worker.recover()
             if app.state.qa_worker and not app.state.read_only:
                 app.state.qa_worker.start()
             if app.state.class_worker and not app.state.read_only:
@@ -276,6 +283,7 @@ def create_app(
         app.state.class_worker = ClassWorker(database.engine, clock=clock)
     install_reward_classes(app, templates, clock, search_connection)
     install_summaries(app, templates, clock, search_connection)
+    install_images(app, templates, clock, search_connection, settings)
     app.state.summary_worker = summary_worker
     if (
         summary_worker is None

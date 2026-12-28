@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import re
 import threading
 import unicodedata
@@ -15,6 +16,7 @@ from PIL import Image
 from sqlalchemy.dialects.postgresql import insert
 
 from app.image_cli import CliFailure, recognize
+from app.image_review import urls
 from app.image_schema import tables
 from app.images import official_image_url
 
@@ -71,10 +73,33 @@ def comparable(value, field="", title=None):
     return re.sub(r"[\s|、,?×◆]", "", value)
 
 
+def same_text(left, right):
+    """Ignore relocation of complete lines and line wrapping, not spelling."""
+    a, b = [comparable(left)], [comparable(right)]
+    lines = sorted(
+        {comparable(line) for text in (left, right) for line in text.splitlines()}
+        - {""},
+        key=len,
+        reverse=True,
+    )
+    # Extract shared complete lines before comparing the remaining text. Counts
+    # matter: a repeated reward or a missing digit must remain visible.
+    for line in lines:
+        if len(line) < 4:
+            continue
+        count = min(a[0].count(line), b[0].count(line))
+        if count:
+            a[0] = a[0].replace(line, "", count)
+            b[0] = b[0].replace(line, "", count)
+    return a == b
+
+
 def differences(left, right, path=""):
     if isinstance(left, dict) and isinstance(right, dict):
         result = []
         for key in sorted(left.keys() | right.keys()):
+            if key == "text" and same_text(left.get(key, ""), right.get(key, "")):
+                continue
             if key == "unreadable":
                 if bool(left.get(key)) != bool(right.get(key)):
                     result.append(f"{path}/{key}")
@@ -109,6 +134,18 @@ def differences(left, right, path=""):
             result.extend(differences(a, b, f"{path}/{key}"))
         return result
     if isinstance(left, list) and isinstance(right, list):
+
+        def key(value):
+            if isinstance(value, dict):
+                return json.dumps(
+                    {k: comparable(v, k) for k, v in value.items()},
+                    sort_keys=True,
+                    ensure_ascii=False,
+                )
+            return str(comparable(value))
+
+        if sorted(map(key, left)) == sorted(map(key, right)):
+            return []
         return [
             p
             for i in range(max(len(left), len(right)))
@@ -313,6 +350,14 @@ class ImageWorker:
                 f"圖片輸入失敗：{type(error).__name__}: {error}"
             ) from error
         sha = hashlib.sha256(content).hexdigest()
+        with self.engine.begin() as c:
+            c.execute(
+                insert(urls)
+                .values(url=url, sha256=sha)
+                .on_conflict_do_update(
+                    index_elements=[urls.c.url], set_={"sha256": sha}
+                )
+            )
         self.record(job_id, url, sha256=sha)
         if message:
             self.save(sha, message=message)

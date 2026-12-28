@@ -3,7 +3,7 @@
 import sqlalchemy as sa
 from alembic import op
 
-from app.image_schema import tables
+from app.image_schema import review_tables, tables
 
 revision = "0031_image_drafts"
 down_revision = "0030_recurrence_anchors"
@@ -12,7 +12,8 @@ depends_on = None
 
 
 def selected():
-    return tables(sa.MetaData(schema=op.get_context().opts.get("version_table_schema")))
+    metadata = sa.MetaData(schema=op.get_context().opts.get("version_table_schema"))
+    return (*tables(metadata), *review_tables(metadata))
 
 
 def upgrade():

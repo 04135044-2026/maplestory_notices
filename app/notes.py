@@ -13,6 +13,7 @@ from app.corrections import (
     edit_evidence,
     histories,
 )
+from app.image_review import public_content
 from app.images import attach_images
 from app.note_display import TABLE_KINDS, heading_ids, ordered_originals, present_note
 from app.note_fields import AGENT_LABELS
@@ -179,8 +180,12 @@ def activity_note(
         )
     ).scalar_one_or_none()
     image_records = {
-        r["url"]: r for r in connection.execute(select(m.image_records)).mappings()
+        r["url"]: dict(r)
+        for r in connection.execute(select(m.image_records)).mappings()
     }
+    if for_display:
+        for url, content in public_content(connection).items():
+            image_records.setdefault(url, {})["reviewed_content"] = content
 
     summaries = {}
     if summary_ready:

@@ -4,9 +4,41 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+
+
+def launch_options():
+    return {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+
+
+def executable(provider):
+    if os.name != "nt":
+        return [provider]
+    path = shutil.which(provider + ".exe") or shutil.which(provider)
+    if not path:
+        candidates = [Path.home() / ".local/bin" / (provider + ".exe")]
+        if provider == "codex" and os.environ.get("LOCALAPPDATA"):
+            candidates.append(
+                Path(os.environ["LOCALAPPDATA"]) / "Programs/OpenAI/Codex/bin/codex.exe"
+            )
+        path = next((str(p) for p in candidates if p.is_file()), None)
+    if not path:
+        raise FileNotFoundError(provider)
+    if Path(path).suffix.lower() in {".cmd", ".bat", ".ps1"}:
+        package = {
+            "codex": "@openai/codex/bin/codex.js",
+            "claude": "@anthropic-ai/claude-code/cli.js",
+        }[provider]
+        script = Path(path).parent / "node_modules" / package
+        node = shutil.which("node.exe")
+        if not node or not script.is_file():
+            raise FileNotFoundError(provider)
+        return [node, str(script)]
+    return [path]
+
 
 S = {"type": "string"}
 N = {"type": ["string", "null"]}
@@ -96,7 +128,7 @@ def codex(img, cwd, schema, prompt):
     o = cwd / "o.json"
     r = subprocess.run(
         [
-            "codex",
+            *executable("codex"),
             "-a",
             "never",
             "exec",
@@ -127,6 +159,7 @@ def codex(img, cwd, schema, prompt):
         cwd=cwd,
         env=clean_environment(),
         timeout=240,
+        **launch_options(),
     )
     if r.returncode:
         return None, None, r.stderr + r.stdout
@@ -150,13 +183,14 @@ def codex(img, cwd, schema, prompt):
 
 def claude(img, cwd, schema, prompt):
     status = subprocess.run(
-        ["claude", "auth", "status", "--json"],
+        [*executable("claude"), "auth", "status", "--json"],
         capture_output=True,
         text=True,
         encoding="utf8",
         cwd=cwd,
         env=clean_environment(),
         timeout=240,
+        **launch_options(),
     )
     try:
         auth = json.loads(status.stdout) if status.returncode == 0 else {}
@@ -190,7 +224,7 @@ def claude(img, cwd, schema, prompt):
     }
     r = subprocess.run(
         [
-            "claude",
+            *executable("claude"),
             "-p",
             "--model",
             "sonnet",
@@ -216,6 +250,7 @@ def claude(img, cwd, schema, prompt):
         cwd=cwd,
         env=clean_environment(),
         timeout=240,
+        **launch_options(),
     )
     if r.returncode:
         return None, None, r.stderr + r.stdout
@@ -234,6 +269,8 @@ class CliFailure(Exception):
         super().__init__(
             "login：需要訂閱登入；Claude 必須使用 claude.ai 登入。"
             if category == "login"
+            else "missing_cli：找不到 Claude／Codex 指令，請確認已安裝並重新啟動網站。"
+            if category == "missing_cli"
             else category
         )
 

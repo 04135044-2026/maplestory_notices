@@ -67,6 +67,54 @@
       @keyframes qa-spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) { [aria-current="step"] > .qa-spinner { animation: none; } }
       * { box-sizing: border-box; }
+      .image-table table { table-layout: auto; width: 100%; }
+      .image-table.image-content-table table { table-layout: fixed; min-width: 0; max-width: 100%; }
+      .image-table.image-content-table th, .image-table.image-content-table td { overflow-wrap: anywhere; white-space: normal; }
+      .image-table th, .image-table td { overflow-wrap: anywhere; white-space: normal; }
+      .image-columns { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1rem; }
+      .image-columns > *, .image-card { min-width: 0; overflow-wrap: anywhere; }
+      .image-card img { max-width: 100%; height: auto; }
+      .image-card textarea { width: 100%; }
+      .image-columns { align-items: start; }
+      .image-original { position: sticky; top: 0; max-height: 90vh; overflow: auto; }
+      .image-check { display: flex; align-items: center; gap: .4rem; }
+      .image-check input, .image-cards input { width: auto; margin: 0; }
+      .image-cards .image-card { display: block; padding: .75rem; border: 1px solid var(--line); }
+      .image-cards img { display: block; height: 90px; width: 100%; object-fit: contain; margin-bottom: .4rem; }
+      .image-cards small { display: block; }
+      .image-confirm-bar { position: sticky; bottom: 0; background: var(--surface); padding: .5rem; z-index: 5; }
+      .image-diff { background: var(--wash); border: 1px solid var(--line); padding: .4rem; }
+      .image-card pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+      .image-table input { width: 100%; min-width: 0; padding: .2rem; }
+      .image-table td { padding: .2rem; }
+      .image-table textarea { width: 100%; min-width: 0; resize: none; overflow: hidden; padding: .2rem; line-height: 1.5; }
+      @media(min-width:701px) {
+        .image-table [data-rows] td[data-field=name] { width: auto; }
+        .image-table [data-rows] td[data-field=currency] { width: 16%; }
+        .image-table [data-rows] td:is([data-field=pack],[data-field=price],[data-field=limit]) { width: 1%; }
+        .image-table [data-rows] td:is([data-field=pack],[data-field=price],[data-field=limit]) textarea { min-width: calc(var(--image-digits, 4) * 1ch + .6rem); }
+        .image-table [data-rows] td[data-field=limit_marker] { width: 1%; }
+        .image-table [data-rows] td[data-field=limit_marker] textarea { min-width: 2.5em; }
+        .image-table [data-rows] td[data-field=section] { width: 1%; }
+        .image-table [data-rows] td[data-field=section] textarea { min-width: 4.5em; }
+      }
+      .image-table [data-rows] td:last-child { width: 1%; white-space: nowrap; }
+      .image-table [data-rows] td:last-child button { padding: .2rem; }
+      .image-confirm-bar[hidden] { display: none; }
+      @media(max-width:700px) {
+        .image-confirm-bar { bottom: calc(3.6rem + env(safe-area-inset-bottom)); }
+        .image-table table[data-rows], .image-table table[data-rows] tbody { display: block; }
+        .image-table table[data-rows] thead { display: none; }
+        .image-table table[data-rows] tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border-bottom: 1px solid var(--line); padding: .4rem 0; }
+        .image-table table[data-rows] td:not([hidden]) { display: block; width: auto; min-width: 0; }
+        .image-table td[data-field=name], .image-table td[data-field=currency] { grid-column: 1 / -1; }
+        .image-table td[data-label]::before { content: attr(data-label); font-size: .85rem; }
+      }
+      @media(max-width:700px) { .image-original { position: static; max-height: 45vh; } }
+      .image-card fieldset { min-width: 0; max-width: 100%; }
+      .image-card input { max-width: 100%; }
+      .image-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: 1rem; }
+      @media(max-width:700px) { .image-columns { grid-template-columns: minmax(0,1fr); } }
       body { margin: 0; background: var(--wash); color: var(--ink); font: 1rem/1.65 system-ui, sans-serif; }
       header { padding: 1rem max(1rem, calc((100% - 76rem)/2)); background: var(--brand); color: var(--surface); }
       main { max-width: 78rem; margin: auto; padding: 1rem; }
@@ -269,8 +317,9 @@
       <a href="/qa" {% if current_path.startswith('/qa') %}aria-current="page"{% endif %}>問答</a>{% endif %}
     {% endmacro %}
     {% macro admin() %}{% if not read_only %}
-      {% set admin_paths = ['/discover', '/terms', '/rewards/classes', '/stats/models'] %}
+      {% set admin_paths = ['/discover', '/terms', '/rewards/classes', '/stats/models', '/image-text'] %}
       <details class="admin-menu"><summary{% if current_path in admin_paths %} aria-current="page"{% endif %}>管理</summary><div class="admin-links">
+        {% if request is defined and request.state.image_review_ready|default(false) %}<a href="/image-text"{% if current_path == "/image-text" %} aria-current="page"{% endif %}>圖片文字</a>{% endif %}
         {% for path, label in [('/discover', '公告'), ('/terms', '術語'), ('/rewards/classes', '獎勵分類'), ('/stats/models', '模型統計')] %}<a href="{{ path }}"{% if current_path == path %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
       </div></details>
     {% endif %}{% endmacro %}
