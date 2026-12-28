@@ -2,7 +2,9 @@
 
 import hashlib
 import io
+import re
 import threading
+import unicodedata
 import warnings
 from contextlib import contextmanager
 from uuid import uuid4
@@ -51,13 +53,61 @@ def inspect_image(content):
     return mime, ""
 
 
+def comparable(value, field="", title=None):
+    if not isinstance(value, str):
+        return value
+    value = unicodedata.normalize("NFKC", value)
+    if field == "limit":
+        value = re.sub(r"^[MW]?\s*剩餘數量\s*[:：]\s*", "", value)
+    if field == "section":
+        if value == "可獲得道具":
+            return None
+        if title and value.startswith(title):
+            value = value[len(title) :].lstrip("－- ")
+        elif "商店" in value:
+            value = re.split(r"[－-]", value)[-1]
+    if field == "title":
+        value = value.replace("/", "")
+    return re.sub(r"[\s|、,?×◆]", "", value)
+
+
 def differences(left, right, path=""):
     if isinstance(left, dict) and isinstance(right, dict):
-        return [
-            p
-            for key in sorted(left.keys() | right.keys())
-            for p in differences(left.get(key), right.get(key), f"{path}/{key}")
-        ]
+        result = []
+        for key in sorted(left.keys() | right.keys()):
+            if key == "unreadable":
+                if bool(left.get(key)) != bool(right.get(key)):
+                    result.append(f"{path}/{key}")
+                continue
+            # Compare table cells once, while retaining extra prose differences.
+            if (
+                key == "text"
+                and left.get("kind") == right.get("kind") == "shop"
+                and left.get("rows")
+                and right.get("rows")
+            ):
+                cells = {
+                    comparable(v)
+                    for data in (left, right)
+                    for row in data["rows"]
+                    for v in row.values()
+                    if isinstance(v, str) and v
+                }
+
+                def extra(data, cells=cells):
+                    text = re.sub(r"[MW](?=\s*\d)", "", data["text"])
+                    text = comparable(text)
+                    for cell in sorted(cells, key=len, reverse=True):
+                        text = text.replace(cell, "")
+                    return text
+
+                if extra(left) != extra(right):
+                    result.append(f"{path}/text")
+                continue
+            a = comparable(left.get(key), key, left.get("title"))
+            b = comparable(right.get(key), key, right.get("title"))
+            result.extend(differences(a, b, f"{path}/{key}"))
+        return result
     if isinstance(left, list) and isinstance(right, list):
         return [
             p
@@ -68,7 +118,7 @@ def differences(left, right, path=""):
                 f"{path}/{i}",
             )
         ]
-    return [] if left == right else [path]
+    return [] if comparable(left) == comparable(right) else [path]
 
 
 @contextmanager
@@ -82,6 +132,10 @@ def gate(engine):
             if acquired:
                 connection.execute(sa.text("SELECT pg_advisory_unlock(160095)"))
                 connection.commit()
+
+
+class ImageInputFailure(Exception):
+    pass
 
 
 class ImageStopped(Exception):
@@ -170,7 +224,7 @@ class ImageWorker:
                     .values(status="queued", stop_requested=False)
                 )
                 if not result.rowcount:
-                    raise ValueError("小圖示，略過")
+                    raise ValueError("此工作不存在或目前狀態無法繼續。")
 
     def stop(self, job_id):
         self.allowed()
@@ -215,14 +269,17 @@ class ImageWorker:
                     return
                 try:
                     self.process(job["urls"][index], job["operation"], job_id)
+                    self.record(job_id, job["urls"][index], error=None)
                 except ImageStopped:
                     self.state(job_id, status="stopped")
                     return
                 except CliFailure as error:
                     self.record(job_id, job["urls"][index], error=error.category)
                     if error.category in {"quota", "login", "missing_cli"}:
-                        self.state(job_id, status="paused", message=error.category)
+                        self.state(job_id, status="paused", message=str(error))
                         return
+                except ImageInputFailure as error:
+                    self.record(job_id, job["urls"][index], error=str(error))
                 except Exception:
                     self.state(
                         job_id,
@@ -237,13 +294,26 @@ class ImageWorker:
         with self.engine.begin() as c:
             saved = dict(c.scalar(sa.select(jobs.c.results).where(jobs.c.id == job_id)))
             saved[url] = {**saved.get(url, {}), **result}
+            if saved[url].get("error") is None:
+                saved[url].pop("error", None)
             c.execute(jobs.update().where(jobs.c.id == job_id).values(results=saved))
 
     def process(self, url, operation, job_id):
-        content = self.fetch(url)
+        try:
+            content = self.fetch(url)
+            mime, message = inspect_image(content)
+        except (
+            httpx.HTTPError,
+            ValueError,
+            OSError,
+            Image.DecompressionBombError,
+            Image.DecompressionBombWarning,
+        ) as error:
+            raise ImageInputFailure(
+                f"圖片輸入失敗：{type(error).__name__}: {error}"
+            ) from error
         sha = hashlib.sha256(content).hexdigest()
         self.record(job_id, url, sha256=sha)
-        mime, message = inspect_image(content)
         if message:
             self.save(sha, message=message)
             return

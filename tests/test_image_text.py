@@ -74,6 +74,12 @@ def test_fake_process(monkeypatch, provider, classify):
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "secret")
 
     def run(command, **kwargs):
+        if command[1:] == ["auth", "status", "--json"]:
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps({"loggedIn": True, "authMethod": "claude.ai"}),
+                stderr="",
+            )
         assert "secret" not in kwargs["env"].values()
         assert kwargs["timeout"] == 240
         assert (
@@ -107,12 +113,12 @@ def test_fake_process(monkeypatch, provider, classify):
 )
 def test_cli_errors(monkeypatch, failure, category):
     monkeypatch.setattr(
-        image_cli.subprocess,
-        "run",
-        lambda *a, **k: SimpleNamespace(returncode=1, stdout="", stderr=failure),
+        image_cli,
+        "codex",
+        lambda *a, **k: (None, None, failure),
     )
     with pytest.raises(CliFailure, match=category):
-        image_cli.recognize("claude", picture(), "image/png")
+        image_cli.recognize("codex", picture(), "image/png")
 
 
 def test_cli_timeout_invalid(monkeypatch):
@@ -261,3 +267,134 @@ def test_missing_cli(monkeypatch):
     monkeypatch.setattr(image_cli.subprocess, "run", missing)
     with pytest.raises(CliFailure, match="missing_cli"):
         image_cli.recognize("claude", picture(), "image/png")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ValueError("image too large"),
+        OSError("decode"),
+        __import__("httpx").ConnectError("offline"),
+    ],
+)
+def test_bad_image_continues_and_can_retry(image_engine, failure):
+    def fetch(url):
+        if url == URL:
+            raise failure
+        return picture()
+
+    worker = ImageWorker(image_engine, enabled=True, fetch=fetch, cli=fake_cli)
+    job = worker.create([URL, URL + "?good"], "classify")
+    worker.run(job)
+    with image_engine.connect() as c:
+        row = c.execute(sa.select(jobs).where(jobs.c.id == job)).mappings().one()
+        assert row["status"] == "completed"
+        assert row["cursor"] == 2
+        assert row["results"][URL]["error"]
+        assert "error" not in row["results"][URL + "?good"]
+    worker.fetch = lambda u: picture()
+    worker.run(worker.create([URL], "classify"))
+
+
+def test_real_output_comparison():
+    from pathlib import Path
+
+    samples = json.loads(
+        (Path(__file__).parent / "fixtures/image_text_outputs.json").read_text("utf8")
+    )
+    counts = [len(differences(s["claude"], s["codex"])) for s in samples]
+    assert 6 <= sum(counts) <= 8
+    assert counts[5] >= 5
+    assert counts[1] >= 1
+    assert differences({"rows": [{"name": "祕藥"}]}, {"rows": [{"name": "秘藥"}]})
+    assert differences({"text": "extra condition"}, {"text": ""})
+    left = {"kind": "shop", "rows": [{"name": "item"}], "text": "item extra condition"}
+    right = {**left, "text": "item"}
+    assert "/text" in differences(left, right)
+
+
+def test_program_error_interrupts(image_engine):
+    def fetch(url):
+        raise RuntimeError("program error")
+
+    worker = ImageWorker(image_engine, enabled=True, fetch=fetch, cli=fake_cli)
+    job = worker.create([URL], "classify")
+    worker.run(job)
+    with image_engine.connect() as c:
+        assert (
+            c.scalar(sa.select(jobs.c.status).where(jobs.c.id == job)) == "interrupted"
+        )
+
+
+def test_row_contract():
+    row = dict(
+        name="item",
+        pack=None,
+        price=None,
+        currency=None,
+        limit="100",
+        section="tab",
+        limit_marker="M",
+    )
+    data = fake_cli("claude", b"", "image/png")["data"]
+    data["rows"] = [row]
+    image_cli.validate(data, image_cli.SCHEMA)
+    row["limit"] = "M 剩餘數量: 100"
+    with pytest.raises(CliFailure):
+        image_cli.validate(data, image_cli.SCHEMA)
+
+
+@pytest.mark.parametrize("method, logged", [("api_key", True), ("claude.ai", False)])
+def test_claude_subscription_required(monkeypatch, method, logged):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        assert command[1:] == ["auth", "status", "--json"]
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({"loggedIn": logged, "authMethod": method}),
+            stderr="",
+        )
+
+    monkeypatch.setattr(image_cli.subprocess, "run", run)
+    with pytest.raises(CliFailure, match="login"):
+        image_cli.recognize("claude", picture(), "image/png")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "limit field invalid",
+        "author service unavailable",
+        "authentication proxy unavailable",
+    ],
+)
+def test_service_error_is_not_quota_or_login(monkeypatch, message):
+    monkeypatch.setattr(image_cli, "codex", lambda *a: (None, None, message))
+    with pytest.raises(CliFailure, match="service"):
+        image_cli.recognize("codex", picture(), "image/png")
+
+
+def test_resume_message_and_clear_retry_error(image_engine):
+    worker = ImageWorker(
+        image_engine, enabled=True, fetch=lambda u: picture(), cli=fake_cli
+    )
+    with pytest.raises(ValueError, match="無法繼續"):
+        worker.resume("missing")
+
+    def quota(*a, **k):
+        raise CliFailure("quota")
+
+    worker.cli = quota
+    job = worker.create([URL], "classify")
+    worker.run(job)
+    worker.cli = fake_cli
+    worker.resume(job)
+    worker.run(job)
+    with image_engine.connect() as c:
+        assert (
+            "error"
+            not in c.scalar(sa.select(jobs.c.results).where(jobs.c.id == job))[URL]
+        )

@@ -1,0 +1,1959 @@
+[
+  {
+    "claude": {
+      "kind": "shop",
+      "rows": [
+        {
+          "name": "黑副手武器箱子",
+          "pack": null,
+          "limit": "1",
+          "price": "100",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "經驗值3倍券(30分鐘)",
+          "pack": null,
+          "limit": "7",
+          "price": "100",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "VIP BUFF (經驗值)",
+          "pack": null,
+          "limit": null,
+          "price": "30",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "VIP BUFF (能力值)",
+          "pack": null,
+          "limit": null,
+          "price": "30",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "卡勒馬暗黑輪迴星火",
+          "pack": null,
+          "limit": "1000",
+          "price": "50",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "靈魂艾爾達碎片",
+          "pack": null,
+          "limit": "500",
+          "price": "40",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "靈魂艾爾達",
+          "pack": null,
+          "limit": "5",
+          "price": "2000",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "記憶黃金方塊(200級)",
+          "pack": null,
+          "limit": "50",
+          "price": "100",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "記憶白銀方塊(200級)",
+          "pack": null,
+          "limit": "500",
+          "price": "50",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "卡勒馬青銅附加方塊",
+          "pack": null,
+          "limit": "1000",
+          "price": "20",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "100",
+          "price": "500",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "稀有潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "30",
+          "price": "150",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "附加潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "30",
+          "price": "150",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "卡勒馬優質寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "10",
+          "price": "1000",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "回真卷軸100%",
+          "pack": null,
+          "limit": "10",
+          "price": "50",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "純白的咒文書100%",
+          "pack": null,
+          "limit": "10",
+          "price": "100",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "卡勒馬星力17星強化券(160級)",
+          "pack": null,
+          "limit": "3",
+          "price": "3000",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "卡勒馬優質飾品卷軸選擇券",
+          "pack": null,
+          "limit": "10",
+          "price": "1000",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "咒文的痕跡",
+          "pack": "1000",
+          "limit": null,
+          "price": "100",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "靈魂艾爾達碎片",
+          "pack": "10",
+          "limit": "30",
+          "price": "1",
+          "section": "特殊",
+          "currency": "高級安可硬幣"
+        },
+        {
+          "name": "卡勒馬深淵輪迴星火",
+          "pack": null,
+          "limit": "250",
+          "price": "1",
+          "section": "特殊",
+          "currency": "高級安可硬幣"
+        },
+        {
+          "name": "靈魂艾爾達",
+          "pack": null,
+          "limit": "20",
+          "price": "3",
+          "section": "特殊",
+          "currency": "高級安可硬幣"
+        },
+        {
+          "name": "卡勒馬恢復方塊",
+          "pack": null,
+          "limit": "20",
+          "price": "1",
+          "section": "特殊",
+          "currency": "高級安可硬幣"
+        },
+        {
+          "name": "卡勒馬珍貴附加方塊",
+          "pack": null,
+          "limit": "20",
+          "price": "2",
+          "section": "特殊",
+          "currency": "高級安可硬幣"
+        }
+      ],
+      "text": "使用至2027年4月6日(週二)\n下午 11點59分\n挑戰者安可商店\n一般\n特殊\n黑副手武器箱子\n100 安可硬幣\n剩餘數量: 1\n經驗值3倍券(30分鐘)\n100 安可硬幣\n剩餘數量: 7\nVIP BUFF (經驗值)\n30 安可硬幣\nVIP BUFF (能力值)\n30 安可硬幣\n卡勒馬暗黑輪迴星火\n50 安可硬幣\n剩餘數量: 1000\n靈魂艾爾達碎片\n40 安可硬幣\n剩餘數量: 500\n靈魂艾爾達\n2000 安可硬幣\n剩餘數量: 5\n記憶黃金方塊(200級)\n100 安可硬幣\n剩餘數量: 50\n記憶白銀方塊(200級)\n50 安可硬幣\n剩餘數量: 500\n卡勒馬青銅附加方塊\n20 安可硬幣\n剩餘數量: 1000\n寵物裝備卷軸選擇券\n500 安可硬幣\n剩餘數量: 100\n稀有潛在能力賦予卷軸100%\n150 安可硬幣\n剩餘數量: 30\n附加潛在能力賦予卷軸100%\n150 安可硬幣\n剩餘數量: 30\n卡勒馬優質寵物裝備卷軸選擇券\n1000 安可硬幣\n剩餘數量: 10\n回真卷軸100%\n50 安可硬幣\n剩餘數量: 10\n純白的咒文書100%\n100 安可硬幣\n剩餘數量: 10\n卡勒馬星力17星強化券(160級)\n3000 安可硬幣\n剩餘數量: 3\n卡勒馬優質飾品卷軸選擇券\n1000 安可硬幣\n剩餘數量: 10\n咒文的痕跡\n1000\n100 安可硬幣\n以滑鼠右鍵、雙擊即可進行販售與購買。\n使用至2027年4月6日(週二)\n下午 11點59分\n挑戰者安可商店\n一般\n特殊\n靈魂艾爾達碎片\n10\n1 高級安可硬幣\n剩餘數量: 30\n卡勒馬深淵輪迴星火\n1 高級安可硬幣\n剩餘數量: 250\n靈魂艾爾達\n3 高級安可硬幣\n剩餘數量: 20\n卡勒馬恢復方塊\n1 高級安可硬幣\n剩餘數量: 20\n卡勒馬珍貴附加方塊\n2 高級安可硬幣\n剩餘數量: 20\n以滑鼠右鍵、雙擊即可進行販售與購買。",
+      "title": "挑戰者安可商店",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "shop",
+      "rows": [
+        {
+          "name": "黑副手武器箱子",
+          "pack": null,
+          "limit": "1",
+          "price": "100",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "經驗值3倍券(30分鐘)",
+          "pack": null,
+          "limit": "7",
+          "price": "100",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "VIP BUFF (經驗值)",
+          "pack": null,
+          "limit": null,
+          "price": "30",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "VIP BUFF (能力值)",
+          "pack": null,
+          "limit": null,
+          "price": "30",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "卡勒馬暗黑輪迴星火",
+          "pack": null,
+          "limit": "1000",
+          "price": "50",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "靈魂艾爾達碎片",
+          "pack": null,
+          "limit": "500",
+          "price": "40",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "靈魂艾爾達",
+          "pack": null,
+          "limit": "5",
+          "price": "2000",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "記憶黃金方塊(200級)",
+          "pack": null,
+          "limit": "50",
+          "price": "100",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "記憶白銀方塊(200級)",
+          "pack": null,
+          "limit": "500",
+          "price": "50",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "卡勒馬青銅附加方塊",
+          "pack": null,
+          "limit": "1000",
+          "price": "20",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "100",
+          "price": "500",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "稀有潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "30",
+          "price": "150",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "附加潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "30",
+          "price": "150",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "卡勒馬優質寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "10",
+          "price": "1000",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "回真卷軸100%",
+          "pack": null,
+          "limit": "10",
+          "price": "50",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "純白的咒文書100%",
+          "pack": null,
+          "limit": "10",
+          "price": "100",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "卡勒馬星力17星強化券(160級)",
+          "pack": null,
+          "limit": "3",
+          "price": "3000",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "卡勒馬優質飾品卷軸選擇券",
+          "pack": null,
+          "limit": "10",
+          "price": "1000",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "咒文的痕跡",
+          "pack": "1000",
+          "limit": null,
+          "price": "100",
+          "section": "一般",
+          "currency": "安可硬幣"
+        },
+        {
+          "name": "靈魂艾爾達碎片",
+          "pack": "10",
+          "limit": "30",
+          "price": "1",
+          "section": "特殊",
+          "currency": "高級安可硬幣"
+        },
+        {
+          "name": "卡勒馬深淵輪迴星火",
+          "pack": null,
+          "limit": "250",
+          "price": "1",
+          "section": "特殊",
+          "currency": "高級安可硬幣"
+        },
+        {
+          "name": "靈魂艾爾達",
+          "pack": null,
+          "limit": "20",
+          "price": "3",
+          "section": "特殊",
+          "currency": "高級安可硬幣"
+        },
+        {
+          "name": "卡勒馬恢復方塊",
+          "pack": null,
+          "limit": "20",
+          "price": "1",
+          "section": "特殊",
+          "currency": "高級安可硬幣"
+        },
+        {
+          "name": "卡勒馬珍貴附加方塊",
+          "pack": null,
+          "limit": "20",
+          "price": "2",
+          "section": "特殊",
+          "currency": "高級安可硬幣"
+        }
+      ],
+      "text": "使用至2027年4月6日(週二)\n下午 11點59分\n挑戰者安可商店\n一般\n特殊\n黑副手武器箱子\n100 安可硬幣 剩餘數量: 1\n經驗值3倍券(30分鐘)\n100 安可硬幣 剩餘數量: 7\nVIP BUFF (經驗值)\n30 安可硬幣\nVIP BUFF (能力值)\n30 安可硬幣\n卡勒馬暗黑輪迴星火\n50 安可硬幣 剩餘數量:1000\n靈魂艾爾達碎片\n40 安可硬幣 剩餘數量: 500\n靈魂艾爾達\n2000 安可硬幣 剩餘數量: 5\n記憶黃金方塊(200級)\n100 安可硬幣 剩餘數量: 50\n記憶白銀方塊(200級)\n50 安可硬幣 剩餘數量: 500\n卡勒馬青銅附加方塊\n20 安可硬幣 剩餘數量:1000\n寵物裝備卷軸選擇券\n500 安可硬幣 剩餘數量: 100\n稀有潛在能力賦予卷軸100%\n150 安可硬幣 剩餘數量: 30\n附加潛在能力賦予卷軸100%\n150 安可硬幣 剩餘數量: 30\n卡勒馬優質寵物裝備卷軸選擇券\n1000 安可硬幣 剩餘數量: 10\n回真卷軸100%\n50 安可硬幣 剩餘數量: 10\n純白的咒文書100%\n100 安可硬幣 剩餘數量: 10\n卡勒馬星力17星強化券(160級)\n3000 安可硬幣 剩餘數量: 3\n卡勒馬優質飾品卷軸選擇券\n1000 安可硬幣 剩餘數量: 10\n1000 咒文的痕跡\n100 安可硬幣\n以滑鼠右鍵、雙擊即可進行販售與購買。\n使用至2027年4月6日(週二)\n下午 11點59分\n挑戰者安可商店\n一般\n特殊\n10 靈魂艾爾達碎片\n1 高級安可硬幣 剩餘數量: 30\n卡勒馬深淵輪迴星火\n1 高級安可硬幣 剩餘數量: 250\n靈魂艾爾達\n3 高級安可硬幣 剩餘數量: 20\n卡勒馬恢復方塊\n1 高級安可硬幣 剩餘數量: 20\n卡勒馬珍貴附加方塊\n2 高級安可硬幣 剩餘數量: 20\n以滑鼠右鍵、雙擊即可進行販售與購買。",
+      "title": "挑戰者安可商店",
+      "unreadable": []
+    }
+  },
+  {
+    "claude": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "挑戰者世界\n2026年12月2日 (三) ~\n2027年4月6日 (二) 下午11時59分為止\n獎勵\nBOSS/等級任務\n每週/賽季任務\nSUPER\nCHALLENGER\n90000\n1名\n挑戰者硬幣 90000\n高級挑戰者硬幣 0\n開啟商店\n每週成長任務\n獎勵 1500 1500 每週最多1次\n每週成長通行證 5 個 購買\n擊敗等級範圍內怪物 0 /5000\n完成怪物公園 0 /6\n符文每日任務完成 0 /12\n完成\n◆ 3個任務中只需達成其中1個即可完成任務。\n賽季任務\n達成比例從健二階級達成後開始統計\n目錄 任務清單 挑戰者硬幣 達成比例\n能力 達成能力罕見等級 100 37.50%\n能力 達成能力傳說等級 300 37.50%\n能力 重置內在潛能後獲得以下傳說潛能之一\n- 攻擊首領怪物時增加傷害\n- 以n%機率不套用冷卻時間\n- 被動技能等級增加 1\n- 加持效果持續時間增加\n- 攻擊力\n- 魔力\n500 25.00%\n神祕力量 達成祕法符文成長等級總和60級 100 62.50%\n神祕力量 祕法符文成長等級總和達成80級 300 50.00%\n神祕力量 祕法符文成長等級總和達成100級 500 50.00%",
+      "title": "挑戰者世界",
+      "unreadable": [
+        "賽季任務清單最下方被截斷的一列（目錄、任務內容、硬幣數、達成比例無法辨識）"
+      ]
+    },
+    "codex": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "挑戰者世界\n2026年12月2日 (三) ~\n2027年4月6日 (二) 下午11時59分為止\n獎勵\nBOSS/等級任務\n每週/賽季任務\nSUPER\nCHALLENGER\n90000\n1名\n挑戰者硬幣 90000\n高級挑戰者硬幣 0\n開啟商店\n每週成長任務\n獎勵 1500 1500 每週最多1次\n每週成長通行證 5 個 購買\n擊敗等級範圍內怪物 0 /5000\n完成怪物公園 0 /6\n符文每日任務完成 0 /12\n完成\n3個任務中只需達成其中1個即可完成任務。\n賽季任務\n目錄 任務清單 挑戰者硬幣 達成比例\n能力 達成能力罕見等級 100 37.50%\n能力 達成能力傳說等級 300 37.50%\n能力 重置內在潛能後獲得以下傳說潛能之一\n- 攻擊首領怪物時增加傷害\n- 以n%機率不套用冷卻時間\n- 被動技能等級增加 1\n- 加持效果持續時間增加\n- 攻擊力\n- 魔力\n500 25.00%\n神祕力量 達成祕法符文成長等級總和60級 100 62.50%\n神祕力量 祕法符文成長等級總和達成80級 300 50.00%\n神祕力量 祕法符文成長等級總和達成100級 500 50.00%",
+      "title": "挑戰者世界",
+      "unreadable": [
+        "賽季任務右側「達成比例從進一階仍達成後開始統計」部分字樣",
+        "列表最下方被遮住的任務"
+      ]
+    }
+  },
+  {
+    "claude": {
+      "kind": "item",
+      "rows": [
+        {
+          "name": "狂氣的支配者勳章",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": null,
+          "currency": null
+        },
+        {
+          "name": "靈魂赫卡忒技能強化券（20級）",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": null,
+          "currency": null
+        }
+      ],
+      "text": "凝聚狂氣的道具箱子\n只能在同帳號內移動\n到　　可以用\n雙擊時，可獲得下列道具。\n[可獲得道具]\n- 狂氣的支配者勳章\n- 靈魂赫卡忒技能強化券（20級）",
+      "title": "凝聚狂氣的道具箱子",
+      "unreadable": [
+        "「到」與「可以用」之間的日期時間（已模糊遮蔽）"
+      ]
+    },
+    "codex": {
+      "kind": "item",
+      "rows": [
+        {
+          "name": "狂氣的支配者勳章",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": "可獲得道具",
+          "currency": null
+        },
+        {
+          "name": "靈魂赫卡忒技能強化券 (20級)",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": "可獲得道具",
+          "currency": null
+        }
+      ],
+      "text": "凝聚狂氣的道具箱子\n只能在同帳號內移動\n到 可以用\n雙擊時，可獲得下列道具。\n[可獲得道具]\n- 狂氣的支配者勳章\n- 靈魂赫卡忒技能強化券 (20級)",
+      "title": "凝聚狂氣的道具箱子",
+      "unreadable": [
+        "「到」與「可以用」之間的文字"
+      ]
+    }
+  },
+  {
+    "claude": {
+      "kind": "shop",
+      "rows": [
+        {
+          "name": "電漿之心",
+          "pack": null,
+          "limit": "M 剩餘數量: 5",
+          "price": "30億",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "寵物裝備能力值移轉卷軸",
+          "pack": null,
+          "limit": "W 剩餘數量: 5",
+          "price": "2億",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "傷害字型輸出券",
+          "pack": null,
+          "limit": "W 剩餘數量: 1",
+          "price": "2億",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "背包/名片夾選擇券",
+          "pack": null,
+          "limit": "M 剩餘數量: 10",
+          "price": "3000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "高級包包選擇券",
+          "pack": null,
+          "limit": "M 剩餘數量: 10",
+          "price": "1億 6000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬真．極電飾品卷軸選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 28",
+          "price": "9500萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬真．極電寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 28",
+          "price": "1850萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬真．極電雙手武器卷軸選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 28",
+          "price": "3500萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬真．極電單手武器卷軸選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 28",
+          "price": "4000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬真．極電防具卷軸選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 28",
+          "price": "9500萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬RED單手武器卷軸選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 16",
+          "price": "5000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬RED雙手武器卷軸選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 16",
+          "price": "5000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬RED寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 16",
+          "price": "3750萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬RED防具卷軸選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 16",
+          "price": "1億 5000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬RED飾品卷軸選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 16",
+          "price": "1億 3000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "鞋子防滑卷軸10%",
+          "pack": null,
+          "limit": "W 剩餘數量: 10",
+          "price": "2億",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "通用護膚券選擇券",
+          "pack": null,
+          "limit": "W 剩餘數量: 8",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "森林中的魔法師套組箱子",
+          "pack": null,
+          "limit": "W 剩餘數量: 1",
+          "price": "40億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "午夜套裝交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "雷頓套組交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "巴克套組交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "弗達里斯套組交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "普洛伊德套組交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "阿格尼斯套組交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "伊甸海獺套組交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "提斯克海獺套組交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "狂狼勇士名牌/聊天戒指交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "隱月名牌/聊天戒指交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "天使破壞者名牌/聊天戒指交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡莉名牌/聊天戒指交換券",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "騎士團名牌/騎士團聊天箱子",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "冒險之夢名牌/聊天戒指箱",
+          "pack": null,
+          "limit": "W 剩餘數量: 3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        }
+      ],
+      "text": "使用至2027年2月23日(週二)\n下午 11點59分\n楓幣商店\n一般 特殊\n電漿之心 30億楓幣 M 剩餘數量: 5\n寵物裝備能力值移轉卷軸 2億楓幣 W 剩餘數量: 5\n傷害字型輸出券 2億楓幣 W 剩餘數量: 1\n背包/名片夾選擇券 3000萬楓幣 M 剩餘數量: 10\n高級包包選擇券 1億 6000萬楓幣 M 剩餘數量: 10\n卡勒馬真．極電飾品卷軸選擇券 9500萬楓幣 W 剩餘數量: 28\n卡勒馬真．極電寵物裝備卷軸選擇券 1850萬楓幣 W 剩餘數量: 28\n卡勒馬真．極電雙手武器卷軸選擇券 3500萬楓幣 W 剩餘數量: 28\n卡勒馬真．極電單手武器卷軸選擇券 4000萬楓幣 W 剩餘數量: 28\n卡勒馬真．極電防具卷軸選擇券 9500萬楓幣 W 剩餘數量: 28\n卡勒馬RED單手武器卷軸選擇券 5000萬楓幣 W 剩餘數量: 16\n卡勒馬RED雙手武器卷軸選擇券 5000萬楓幣 W 剩餘數量: 16\n卡勒馬RED寵物裝備卷軸選擇券 3750萬楓幣 W 剩餘數量: 16\n卡勒馬RED防具卷軸選擇券 1億 5000萬楓幣 W 剩餘數量: 16\n卡勒馬RED飾品卷軸選擇券 1億 3000萬楓幣 W 剩餘數量: 16\n鞋子防滑卷軸10% 2億楓幣 W 剩餘數量: 10\n以滑鼠右鍵、雙擊即可進行販售與購買。\n使用至2027年2月23日(週二)\n下午 11點59分\n楓幣商店\n一般 特殊\n通用護膚券選擇券 10億楓幣 W 剩餘數量: 8\n森林中的魔法師套組箱子 40億楓幣 W 剩餘數量: 1\n午夜套裝交換券 10億楓幣 W 剩餘數量: 3\n雷頓套組交換券 10億楓幣 W 剩餘數量: 3\n巴克套組交換券 10億楓幣 W 剩餘數量: 3\n弗達里斯套組交換券 10億楓幣 W 剩餘數量: 3\n普洛伊德套組交換券 10億楓幣 W 剩餘數量: 3\n阿格尼斯套組交換券 10億楓幣 W 剩餘數量: 3\n伊甸海獺套組交換券 10億楓幣 W 剩餘數量: 3\n提斯克海獺套組交換券 10億楓幣 W 剩餘數量: 3\n狂狼勇士名牌/聊天戒指交換券 10億楓幣 W 剩餘數量: 3\n隱月名牌/聊天戒指交換券 10億楓幣 W 剩餘數量: 3\n天使破壞者名牌/聊天戒指交換券 10億楓幣 W 剩餘數量: 3\n卡莉名牌/聊天戒指交換券 10億楓幣 W 剩餘數量: 3\n騎士團名牌/騎士團聊天箱子 10億楓幣 W 剩餘數量: 3\n冒險之夢名牌/聊天戒指箱 10億楓幣 W 剩餘數量: 3\n以滑鼠右鍵、雙擊即可進行販售與購買。",
+      "title": "楓幣商店",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "shop",
+      "rows": [
+        {
+          "name": "電漿之心",
+          "pack": null,
+          "limit": "5",
+          "price": "30億",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "寵物裝備能力值移轉卷軸",
+          "pack": null,
+          "limit": "5",
+          "price": "2億",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "傷害字型輸出券",
+          "pack": null,
+          "limit": "1",
+          "price": "2億",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "背包/名片夾選擇券",
+          "pack": null,
+          "limit": "10",
+          "price": "3000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "高級包包選擇券",
+          "pack": null,
+          "limit": "10",
+          "price": "1億 6000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬真．極電飾品卷軸選擇券",
+          "pack": null,
+          "limit": "28",
+          "price": "9500萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬真．極電寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "28",
+          "price": "1850萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬真．極電雙手武器卷軸選擇券",
+          "pack": null,
+          "limit": "28",
+          "price": "3500萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬真．極電單手武器卷軸選擇券",
+          "pack": null,
+          "limit": "28",
+          "price": "4000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬真．極電防具卷軸選擇券",
+          "pack": null,
+          "limit": "28",
+          "price": "9500萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬RED單手武器卷軸選擇券",
+          "pack": null,
+          "limit": "16",
+          "price": "5000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬RED雙手武器卷軸選擇券",
+          "pack": null,
+          "limit": "16",
+          "price": "5000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬RED寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "16",
+          "price": "3750萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬RED防具卷軸選擇券",
+          "pack": null,
+          "limit": "16",
+          "price": "1億 5000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡勒馬RED飾品卷軸選擇券",
+          "pack": null,
+          "limit": "16",
+          "price": "1億 3000萬",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "鞋子防滑卷軸10%",
+          "pack": null,
+          "limit": "10",
+          "price": "2億",
+          "section": "一般",
+          "currency": "楓幣"
+        },
+        {
+          "name": "通用護膚券選擇券",
+          "pack": null,
+          "limit": "8",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "森林中的魔法師套組箱子",
+          "pack": null,
+          "limit": "1",
+          "price": "40億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "午夜套裝交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "雷頓套組交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "巴克套組交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "弗達里斯套組交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "普洛伊德套組交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "阿格尼斯套組交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "伊甸海獺套組交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "提斯克海獺套組交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "狂狼勇士名牌/聊天戒指交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "隱月名牌/聊天戒指交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "天使破壞者名牌/聊天戒指交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "卡莉名牌/聊天戒指交換券",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "騎士團名牌/騎士團聊天箱子",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        },
+        {
+          "name": "冒險之夢名牌/聊天戒指箱",
+          "pack": null,
+          "limit": "3",
+          "price": "10億",
+          "section": "特殊",
+          "currency": "楓幣"
+        }
+      ],
+      "text": "使用至2027年2月23日 (週二)\n下午 11點59分\n楓幣商店\n一般　特殊\n電漿之心\n30億楓幣　剩餘數量: 5\n寵物裝備能力值移轉卷軸\n2億楓幣　剩餘數量: 5\n傷害字型輸出券\n2億楓幣　剩餘數量: 1\n背包/名片夾選擇券\n3000萬楓幣　剩餘數量: 10\n高級包包選擇券\n1億 6000萬楓幣　剩餘數量: 10\n卡勒馬真．極電飾品卷軸選擇券\n9500萬楓幣　剩餘數量: 28\n卡勒馬真．極電寵物裝備卷軸選擇券\n1850萬楓幣　剩餘數量: 28\n卡勒馬真．極電雙手武器卷軸選擇券\n3500萬楓幣　剩餘數量: 28\n卡勒馬真．極電單手武器卷軸選擇券\n4000萬楓幣　剩餘數量: 28\n卡勒馬真．極電防具卷軸選擇券\n9500萬楓幣　剩餘數量: 28\n卡勒馬RED單手武器卷軸選擇券\n5000萬楓幣　剩餘數量: 16\n卡勒馬RED雙手武器卷軸選擇券\n5000萬楓幣　剩餘數量: 16\n卡勒馬RED寵物裝備卷軸選擇券\n3750萬楓幣　剩餘數量: 16\n卡勒馬RED防具卷軸選擇券\n1億 5000萬楓幣　剩餘數量: 16\n卡勒馬RED飾品卷軸選擇券\n1億 3000萬楓幣　剩餘數量: 16\n鞋子防滑卷軸10%\n2億楓幣　剩餘數量: 10\n以滑鼠右鍵、雙擊即可進行販售與購買。\n使用至2027年2月23日 (週二)\n下午 11點59分\n楓幣商店\n一般　特殊\n通用護膚券選擇券\n10億楓幣　剩餘數量: 8\n森林中的魔法師套組箱子\n40億楓幣　剩餘數量: 1\n午夜套裝交換券\n10億楓幣　剩餘數量: 3\n雷頓套組交換券\n10億楓幣　剩餘數量: 3\n巴克套組交換券\n10億楓幣　剩餘數量: 3\n弗達里斯套組交換券\n10億楓幣　剩餘數量: 3\n普洛伊德套組交換券\n10億楓幣　剩餘數量: 3\n阿格尼斯套組交換券\n10億楓幣　剩餘數量: 3\n伊甸海獺套組交換券\n10億楓幣　剩餘數量: 3\n提斯克海獺套組交換券\n10億楓幣　剩餘數量: 3\n狂狼勇士名牌/聊天戒指交換券\n10億楓幣　剩餘數量: 3\n隱月名牌/聊天戒指交換券\n10億楓幣　剩餘數量: 3\n天使破壞者名牌/聊天戒指交換券\n10億楓幣　剩餘數量: 3\n卡莉名牌/聊天戒指交換券\n10億楓幣　剩餘數量: 3\n騎士團名牌/騎士團聊天箱子\n10億楓幣　剩餘數量: 3\n冒險之夢名牌/聊天戒指箱\n10億楓幣　剩餘數量: 3\n以滑鼠右鍵、雙擊即可進行販售與購買。",
+      "title": "楓幣商店",
+      "unreadable": []
+    }
+  },
+  {
+    "claude": {
+      "kind": "item",
+      "rows": [
+        {
+          "name": "迷你聖誕老人帽子(帽子)",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": "可獲得道具",
+          "currency": null
+        },
+        {
+          "name": "迷你聖誕老人套服(男)(套服)",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": "可獲得道具",
+          "currency": null
+        },
+        {
+          "name": "迷你聖誕老人鞋(鞋子)",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": "可獲得道具",
+          "currency": null
+        }
+      ],
+      "text": "小雪人的聖誕襪\n只能在同帳號內移動\n到2026年 12月 1日 17時 50分可以用\n雙擊即可領取獎勵。\n[可獲得道具]\n- 迷你聖誕老人帽子(帽子)\n- 迷你聖誕老人套服(男)(套服)\n- 迷你聖誕老人鞋(鞋子)\n※獲得的道具不可交換，永久",
+      "title": "小雪人的聖誕襪",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "item",
+      "rows": [
+        {
+          "name": "迷你聖誕老人帽子(帽子)",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": "可獲得道具",
+          "currency": null
+        },
+        {
+          "name": "迷你聖誕老人套服(男)(套服)",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": "可獲得道具",
+          "currency": null
+        },
+        {
+          "name": "迷你聖誕老人鞋(鞋子)",
+          "pack": null,
+          "limit": null,
+          "price": null,
+          "section": "可獲得道具",
+          "currency": null
+        }
+      ],
+      "text": "小雪人的聖誕襪\n只能在同帳號內移動\n到2026年 12月 1日 17時 50分可以用\n雙擊即可領取獎勵。\n[可獲得道具]\n- 迷你聖誕老人帽子(帽子)\n- 迷你聖誕老人套服(男)(套服)\n- 迷你聖誕老人鞋(鞋子)\n※獲得的道具不可交換，永久",
+      "title": "小雪人的聖誕襪",
+      "unreadable": []
+    }
+  },
+  {
+    "claude": {
+      "kind": "shop",
+      "rows": [
+        {
+          "name": "卡勒馬青銅附加方塊",
+          "pack": null,
+          "limit": "M 剩餘數量: 100",
+          "price": "100",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "卡勒馬白銀方塊",
+          "pack": null,
+          "limit": "M 剩餘數量: 100",
+          "price": "100",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "稀有潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "M 剩餘數量: 5",
+          "price": "300",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "特殊附加潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "M 剩餘數量: 5",
+          "price": "300",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "回真卷軸100%",
+          "pack": null,
+          "limit": "M 剩餘數量: 20",
+          "price": "100",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "M 剩餘數量: 20",
+          "price": "500",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "純白的咒文書100%",
+          "pack": null,
+          "limit": "M 剩餘數量: 10",
+          "price": "200",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "活動戒指選擇券",
+          "pack": null,
+          "limit": "M 剩餘數量: 3",
+          "price": "3000",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "活動戒指專用黃金方塊",
+          "pack": null,
+          "limit": "M 剩餘數量: 50",
+          "price": "150",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "活動戒指專用傳說潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "M 剩餘數量: 3",
+          "price": "4000",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "卡勒馬罕見潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "M 剩餘數量: 4",
+          "price": "3000",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "卡勒馬附加稀有潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "M 剩餘數量: 4",
+          "price": "3000",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "卡勒馬特殊心臟卷軸選擇券",
+          "pack": null,
+          "limit": "M 剩餘數量: 10",
+          "price": "2000",
+          "section": "聯盟硬幣商店－強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "AP初始化卷軸",
+          "pack": null,
+          "limit": "M 剩餘數量: 3",
+          "price": "50",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "技能點數初始化卷軸",
+          "pack": null,
+          "limit": "M 剩餘數量: 3",
+          "price": "50",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "驚奇的怪物收藏蛋",
+          "pack": null,
+          "limit": "W 剩餘數量: 40",
+          "price": "300",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "性向成長祕藥",
+          "pack": null,
+          "limit": "M 剩餘數量: 20",
+          "price": "300",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "選擇欄位8格擴充券",
+          "pack": null,
+          "limit": "M 剩餘數量: 15",
+          "price": "100",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "無限的疲勞恢復劑",
+          "pack": null,
+          "limit": "M 剩餘數量: 5",
+          "price": "10",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "經驗的核心寶石",
+          "pack": null,
+          "limit": "M 剩餘數量: 200",
+          "price": "150",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "混沌傳播者",
+          "pack": null,
+          "limit": "M 剩餘數量: 20",
+          "price": "800",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "黑色傳播者",
+          "pack": null,
+          "limit": "M 剩餘數量: 10",
+          "price": "1500",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "傳說傳播者",
+          "pack": null,
+          "limit": "M 剩餘數量: 3",
+          "price": "2000",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "休菲凱拉的黃金草莓農場1次入場券",
+          "pack": null,
+          "limit": "M 剩餘數量: 5",
+          "price": "200",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "終極成長的祕藥",
+          "pack": null,
+          "limit": "M 剩餘數量: 200",
+          "price": "70",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "成長祕藥(200~249)",
+          "pack": null,
+          "limit": "M 剩餘數量: 2",
+          "price": "5000",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "成長祕藥(200~259)",
+          "pack": null,
+          "limit": "M 剩餘數量: 1",
+          "price": "1萬",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "靈魂艾爾達",
+          "pack": null,
+          "limit": "M 剩餘數量: 3",
+          "price": "8000",
+          "section": "聯盟硬幣商店－成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "VIP BUFF (經驗值)",
+          "pack": null,
+          "limit": null,
+          "price": "10",
+          "section": "懸賞金硬幣商店－下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "VIP BUFF (能力值)",
+          "pack": null,
+          "limit": null,
+          "price": "10",
+          "section": "懸賞金硬幣商店－下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "經驗值4倍券(30分)",
+          "pack": null,
+          "limit": "M 剩餘數量: 2",
+          "price": "500",
+          "section": "懸賞金硬幣商店－下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬燃燒的輪迴星火",
+          "pack": null,
+          "limit": "M 剩餘數量: 300",
+          "price": "50",
+          "section": "懸賞金硬幣商店－下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "特殊名譽勳章",
+          "pack": null,
+          "limit": "M 剩餘數量: 350",
+          "price": "100",
+          "section": "懸賞金硬幣商店－下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "黑色傳播者",
+          "pack": null,
+          "limit": "M 剩餘數量: 30",
+          "price": "1000",
+          "section": "懸賞金硬幣商店－下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "選擇符文交換券",
+          "pack": null,
+          "limit": "M 剩餘數量: 300",
+          "price": "100",
+          "section": "懸賞金硬幣商店－下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬恢復方塊",
+          "pack": null,
+          "limit": "M 剩餘數量: 3",
+          "price": "120",
+          "section": "懸賞金硬幣商店－中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬珍貴附加方塊",
+          "pack": null,
+          "limit": "M 剩餘數量: 3",
+          "price": "240",
+          "section": "懸賞金硬幣商店－中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬優質寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "M 剩餘數量: 45",
+          "price": "400",
+          "section": "懸賞金硬幣商店－中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬驚訝樂耀的混沌卷軸100%",
+          "pack": null,
+          "limit": "M 剩餘數量: 120",
+          "price": "20",
+          "section": "懸賞金硬幣商店－中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "亞克回真卷軸100%",
+          "pack": null,
+          "limit": "M 剩餘數量: 30",
+          "price": "20",
+          "section": "懸賞金硬幣商店－中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬暗黑輪迴星火",
+          "pack": null,
+          "limit": "M 剩餘數量: 750",
+          "price": "20",
+          "section": "懸賞金硬幣商店－中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬優質飾品卷軸選擇券",
+          "pack": null,
+          "limit": "M 剩餘數量: 45",
+          "price": "400",
+          "section": "懸賞金硬幣商店－中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬深淵輪迴星火",
+          "pack": null,
+          "limit": "M 剩餘數量: 900",
+          "price": "1",
+          "section": "懸賞金硬幣商店－高級",
+          "currency": "上級懸賞金硬幣"
+        },
+        {
+          "name": "靈魂艾爾達",
+          "pack": null,
+          "limit": "M 剩餘數量: 30",
+          "price": "10",
+          "section": "懸賞金硬幣商店－高級",
+          "currency": "上級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬恢復方塊",
+          "pack": null,
+          "limit": "M 剩餘數量: 7",
+          "price": "2",
+          "section": "懸賞金硬幣商店－高級",
+          "currency": "上級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬珍貴附加方塊",
+          "pack": null,
+          "limit": "M 剩餘數量: 7",
+          "price": "3",
+          "section": "懸賞金硬幣商店－高級",
+          "currency": "上級懸賞金硬幣"
+        },
+        {
+          "name": "心臟升級模組: 電漿",
+          "pack": null,
+          "limit": "M 剩餘數量: 1",
+          "price": "5",
+          "section": "懸賞金硬幣商店－高級",
+          "currency": "上級懸賞金硬幣"
+        }
+      ],
+      "text": "使用至2027年2月23日(週二) 下午 11點59分\n聯盟硬幣商店\n強化 成長\n卡勒馬青銅附加方塊 100 聯盟硬幣 M 剩餘數量: 100\n卡勒馬白銀方塊 100 聯盟硬幣 M 剩餘數量: 100\n稀有潛在能力賦予卷軸100% 300 聯盟硬幣 M 剩餘數量: 5\n特殊附加潛在能力賦予卷軸100% 300 聯盟硬幣 M 剩餘數量: 5\n回真卷軸100% 100 聯盟硬幣 M 剩餘數量: 20\n寵物裝備卷軸選擇券 500 聯盟硬幣 M 剩餘數量: 20\n純白的咒文書100% 200 聯盟硬幣 M 剩餘數量: 10\n活動戒指選擇券 3000 聯盟硬幣 M 剩餘數量: 3\n活動戒指專用黃金方塊 150 聯盟硬幣 M 剩餘數量: 50\n活動戒指專用傳說潛在能力賦予卷軸100% 4000 聯盟硬幣 M 剩餘數量: 3\n卡勒馬罕見潛在能力賦予卷軸100% 3000 聯盟硬幣 M 剩餘數量: 4\n卡勒馬附加稀有潛在能力賦予卷軸100% 3000 聯盟硬幣 M 剩餘數量: 4\n卡勒馬特殊心臟卷軸選擇券 2000 聯盟硬幣 M 剩餘數量: 10\n以滑鼠右鍵、雙擊即可進行販售與購買。\n\n使用至2027年2月23日(週二) 下午 11點59分\n聯盟硬幣商店\n強化 成長\nAP初始化卷軸 50 聯盟硬幣 M 剩餘數量: 3\n技能點數初始化卷軸 50 聯盟硬幣 M 剩餘數量: 3\n驚奇的怪物收藏蛋 300 聯盟硬幣 W 剩餘數量: 40\n性向成長祕藥 300 聯盟硬幣 M 剩餘數量: 20\n選擇欄位8格擴充券 100 聯盟硬幣 M 剩餘數量: 15\n無限的疲勞恢復劑 10 聯盟硬幣 M 剩餘數量: 5\n經驗的核心寶石 150 聯盟硬幣 M 剩餘數量: 200\n混沌傳播者 800 聯盟硬幣 M 剩餘數量: 20\n黑色傳播者 1500 聯盟硬幣 M 剩餘數量: 10\n傳說傳播者 2000 聯盟硬幣 M 剩餘數量: 3\n休菲凱拉的黃金草莓農場1次入場券 200 聯盟硬幣 M 剩餘數量: 5\n終極成長的祕藥 70 聯盟硬幣 M 剩餘數量: 200\n成長祕藥(200~249) 5000 聯盟硬幣 M 剩餘數量: 2\n成長祕藥(200~259) 1萬 聯盟硬幣 M 剩餘數量: 1\n靈魂艾爾達 8000 聯盟硬幣 M 剩餘數量: 3\n以滑鼠右鍵、雙擊即可進行販售與購買。\n\n使用至2027年2月23日(週二) 下午 11點59分\n懸賞金硬幣商店\n下級 中級 高級\nVIP BUFF (經驗值) 10 下級懸賞金硬幣\nVIP BUFF (能力值) 10 下級懸賞金硬幣\n經驗值4倍券(30分) 500 下級懸賞金硬幣 M 剩餘數量: 2\n卡勒馬燃燒的輪迴星火 50 下級懸賞金硬幣 M 剩餘數量: 300\n特殊名譽勳章 100 下級懸賞金硬幣 M 剩餘數量: 350\n黑色傳播者 1000 下級懸賞金硬幣 M 剩餘數量: 30\n選擇符文交換券 100 下級懸賞金硬幣 M 剩餘數量: 300\n以滑鼠右鍵、雙擊即可進行販售與購買。\n\n使用至2027年2月23日(週二) 下午 11點59分\n懸賞金硬幣商店\n下級 中級 高級\n卡勒馬恢復方塊 120 中級懸賞金硬幣 M 剩餘數量: 3\n卡勒馬珍貴附加方塊 240 中級懸賞金硬幣 M 剩餘數量: 3\n卡勒馬優質寵物裝備卷軸選擇券 400 中級懸賞金硬幣 M 剩餘數量: 45\n卡勒馬驚訝樂耀的混沌卷軸100% 20 中級懸賞金硬幣 M 剩餘數量: 120\n亞克回真卷軸100% 20 中級懸賞金硬幣 M 剩餘數量: 30\n卡勒馬暗黑輪迴星火 20 中級懸賞金硬幣 M 剩餘數量: 750\n卡勒馬優質飾品卷軸選擇券 400 中級懸賞金硬幣 M 剩餘數量: 45\n以滑鼠右鍵、雙擊即可進行販售與購買。\n\n使用至2027年2月23日(週二) 下午 11點59分\n懸賞金硬幣商店\n下級 中級 高級\n卡勒馬深淵輪迴星火 1 上級懸賞金硬幣 M 剩餘數量: 900\n靈魂艾爾達 10 上級懸賞金硬幣 M 剩餘數量: 30\n卡勒馬恢復方塊 2 上級懸賞金硬幣 M 剩餘數量: 7\n卡勒馬珍貴附加方塊 3 上級懸賞金硬幣 M 剩餘數量: 7\n心臟升級模組: 電漿 5 上級懸賞金硬幣 M 剩餘數量: 1\n以滑鼠右鍵、雙擊即可進行販售與購買。",
+      "title": "聯盟硬幣商店／懸賞金硬幣商店",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "shop",
+      "rows": [
+        {
+          "name": "卡勒馬青銅附加方塊",
+          "pack": null,
+          "limit": "100",
+          "price": "100",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "卡勒馬白銀方塊",
+          "pack": null,
+          "limit": "100",
+          "price": "100",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "稀有潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "5",
+          "price": "300",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "特殊附加潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "5",
+          "price": "300",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "回真卷軸100%",
+          "pack": null,
+          "limit": "20",
+          "price": "100",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "20",
+          "price": "500",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "純白的咒文書100%",
+          "pack": null,
+          "limit": "10",
+          "price": "200",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "活動戒指選擇券",
+          "pack": null,
+          "limit": "3",
+          "price": "3000",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "活動戒指專用黃金方塊",
+          "pack": null,
+          "limit": "50",
+          "price": "150",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "活動戒指專用傳說潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "3",
+          "price": "4000",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "卡勒馬罕見潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "4",
+          "price": "3000",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "卡勒馬附加稀有潛在能力賦予卷軸100%",
+          "pack": null,
+          "limit": "4",
+          "price": "3000",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "卡勒馬特殊心臟卷軸選擇券",
+          "pack": null,
+          "limit": "10",
+          "price": "2000",
+          "section": "強化",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "AP初始化卷軸",
+          "pack": null,
+          "limit": "3",
+          "price": "50",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "技能點數初始化卷軸",
+          "pack": null,
+          "limit": "3",
+          "price": "50",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "驚奇的怪物收藏蛋",
+          "pack": null,
+          "limit": "40",
+          "price": "300",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "性向成長秘藥",
+          "pack": null,
+          "limit": "20",
+          "price": "300",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "選擇欄位8格擴充券",
+          "pack": null,
+          "limit": "15",
+          "price": "100",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "無限的疲勞恢復劑",
+          "pack": null,
+          "limit": "5",
+          "price": "10",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "經驗的核心寶石",
+          "pack": null,
+          "limit": "200",
+          "price": "150",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "混沌傳播者",
+          "pack": null,
+          "limit": "20",
+          "price": "800",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "黑色傳播者",
+          "pack": null,
+          "limit": "10",
+          "price": "1500",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "傳說傳播者",
+          "pack": null,
+          "limit": "3",
+          "price": "2000",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "休菲凱拉的黃金草莓農場1次入場券",
+          "pack": null,
+          "limit": "5",
+          "price": "200",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "終極成長的秘藥",
+          "pack": null,
+          "limit": "200",
+          "price": "70",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "成長秘藥(200~249)",
+          "pack": null,
+          "limit": "2",
+          "price": "5000",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "成長秘藥(200~259)",
+          "pack": null,
+          "limit": "1",
+          "price": "1萬",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "靈魂艾爾達",
+          "pack": null,
+          "limit": "3",
+          "price": "8000",
+          "section": "成長",
+          "currency": "聯盟硬幣"
+        },
+        {
+          "name": "VIP BUFF（經驗值）",
+          "pack": null,
+          "limit": null,
+          "price": "10",
+          "section": "下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "VIP BUFF（能力值）",
+          "pack": null,
+          "limit": null,
+          "price": "10",
+          "section": "下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "經驗值4倍券(30分)",
+          "pack": null,
+          "limit": "2",
+          "price": "500",
+          "section": "下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬燃燒的輪迴星火",
+          "pack": null,
+          "limit": "300",
+          "price": "50",
+          "section": "下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "特殊名譽勳章",
+          "pack": null,
+          "limit": "350",
+          "price": "100",
+          "section": "下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "黑色傳播者",
+          "pack": null,
+          "limit": "30",
+          "price": "1000",
+          "section": "下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "選擇符文交換券",
+          "pack": null,
+          "limit": "300",
+          "price": "100",
+          "section": "下級",
+          "currency": "下級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬恢復方塊",
+          "pack": null,
+          "limit": "3",
+          "price": "120",
+          "section": "中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬珍貴附加方塊",
+          "pack": null,
+          "limit": "3",
+          "price": "240",
+          "section": "中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬優質寵物裝備卷軸選擇券",
+          "pack": null,
+          "limit": "45",
+          "price": "400",
+          "section": "中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬驚訝樂觀的混沌卷軸100%",
+          "pack": null,
+          "limit": "120",
+          "price": "20",
+          "section": "中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "亞克回真卷軸100%",
+          "pack": null,
+          "limit": "30",
+          "price": "20",
+          "section": "中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬暗黑輪迴星火",
+          "pack": null,
+          "limit": "750",
+          "price": "20",
+          "section": "中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬優質飾品卷軸選擇券",
+          "pack": null,
+          "limit": "45",
+          "price": "400",
+          "section": "中級",
+          "currency": "中級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬深淵輪迴星火",
+          "pack": null,
+          "limit": "900",
+          "price": "1",
+          "section": "高級",
+          "currency": "上級懸賞金硬幣"
+        },
+        {
+          "name": "靈魂艾爾達",
+          "pack": null,
+          "limit": "30",
+          "price": "10",
+          "section": "高級",
+          "currency": "上級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬恢復方塊",
+          "pack": null,
+          "limit": "7",
+          "price": "2",
+          "section": "高級",
+          "currency": "上級懸賞金硬幣"
+        },
+        {
+          "name": "卡勒馬珍貴附加方塊",
+          "pack": null,
+          "limit": "7",
+          "price": "3",
+          "section": "高級",
+          "currency": "上級懸賞金硬幣"
+        },
+        {
+          "name": "心臟升級模組：電漿",
+          "pack": null,
+          "limit": "1",
+          "price": "5",
+          "section": "高級",
+          "currency": "上級懸賞金硬幣"
+        }
+      ],
+      "text": "使用至2027年2月23日(週二)\n下午 11點59分\n聯盟硬幣商店\n強化　成長\n卡勒馬青銅附加方塊\n100 聯盟硬幣　剩餘數量：100\n卡勒馬白銀方塊\n100 聯盟硬幣　剩餘數量：100\n稀有潛在能力賦予卷軸100%\n300 聯盟硬幣　剩餘數量：5\n特殊附加潛在能力賦予卷軸100%\n300 聯盟硬幣　剩餘數量：5\n回真卷軸100%\n100 聯盟硬幣　剩餘數量：20\n寵物裝備卷軸選擇券\n500 聯盟硬幣　剩餘數量：20\n純白的咒文書100%\n200 聯盟硬幣　剩餘數量：10\n活動戒指選擇券\n3000 聯盟硬幣　剩餘數量：3\n活動戒指專用黃金方塊\n150 聯盟硬幣　剩餘數量：50\n活動戒指專用傳說潛在能力賦予卷軸100%\n4000 聯盟硬幣　剩餘數量：3\n卡勒馬罕見潛在能力賦予卷軸100%\n3000 聯盟硬幣　剩餘數量：4\n卡勒馬附加稀有潛在能力賦予卷軸100%\n3000 聯盟硬幣　剩餘數量：4\n卡勒馬特殊心臟卷軸選擇券\n2000 聯盟硬幣　剩餘數量：10\n以滑鼠右鍵、雙擊即可進行販售與購買。\n使用至2027年2月23日(週二)\n下午 11點59分\n聯盟硬幣商店\n強化　成長\nAP初始化卷軸\n50 聯盟硬幣　剩餘數量：3\n技能點數初始化卷軸\n50 聯盟硬幣　剩餘數量：3\n驚奇的怪物收藏蛋\n300 聯盟硬幣　剩餘數量：40\n性向成長秘藥\n300 聯盟硬幣　剩餘數量：20\n選擇欄位8格擴充券\n100 聯盟硬幣　剩餘數量：15\n無限的疲勞恢復劑\n10 聯盟硬幣　剩餘數量：5\n經驗的核心寶石\n150 聯盟硬幣　剩餘數量：200\n混沌傳播者\n800 聯盟硬幣　剩餘數量：20\n黑色傳播者\n1500 聯盟硬幣　剩餘數量：10\n傳說傳播者\n2000 聯盟硬幣　剩餘數量：3\n休菲凱拉的黃金草莓農場1次入場券\n200 聯盟硬幣　剩餘數量：5\n終極成長的秘藥\n70 聯盟硬幣　剩餘數量：200\n成長秘藥(200~249)\n5000 聯盟硬幣　剩餘數量：2\n成長秘藥(200~259)\n1萬 聯盟硬幣　剩餘數量：1\n靈魂艾爾達\n8000 聯盟硬幣　剩餘數量：3\n以滑鼠右鍵、雙擊即可進行販售與購買。\n使用至2027年2月23日(週二)\n下午 11點59分\n懸賞金硬幣商店\n下級　中級　高級\nVIP BUFF（經驗值）\n10 下級懸賞金硬幣\nVIP BUFF（能力值）\n10 下級懸賞金硬幣\n經驗值4倍券(30分)\n500 下級懸賞金硬幣　剩餘數量：2\n卡勒馬燃燒的輪迴星火\n50 下級懸賞金硬幣　剩餘數量：300\n特殊名譽勳章\n100 下級懸賞金硬幣　剩餘數量：350\n黑色傳播者\n1000 下級懸賞金硬幣　剩餘數量：30\n選擇符文交換券\n100 下級懸賞金硬幣　剩餘數量：300\n以滑鼠右鍵、雙擊即可進行販售與購買。\n使用至2027年2月23日(週二)\n下午 11點59分\n懸賞金硬幣商店\n下級　中級　高級\n卡勒馬恢復方塊\n120 中級懸賞金硬幣　剩餘數量：3\n卡勒馬珍貴附加方塊\n240 中級懸賞金硬幣　剩餘數量：3\n卡勒馬優質寵物裝備卷軸選擇券\n400 中級懸賞金硬幣　剩餘數量：45\n卡勒馬驚訝樂觀的混沌卷軸100%\n20 中級懸賞金硬幣　剩餘數量：120\n亞克回真卷軸100%\n20 中級懸賞金硬幣　剩餘數量：30\n卡勒馬暗黑輪迴星火\n20 中級懸賞金硬幣　剩餘數量：750\n卡勒馬優質飾品卷軸選擇券\n400 中級懸賞金硬幣　剩餘數量：45\n以滑鼠右鍵、雙擊即可進行販售與購買。\n使用至2027年2月23日(週二)\n下午 11點59分\n懸賞金硬幣商店\n下級　中級　高級\n卡勒馬深淵輪迴星火\n1 上級懸賞金硬幣　剩餘數量：900\n靈魂艾爾達\n10 上級懸賞金硬幣　剩餘數量：30\n卡勒馬恢復方塊\n2 上級懸賞金硬幣　剩餘數量：7\n卡勒馬珍貴附加方塊\n3 上級懸賞金硬幣　剩餘數量：7\n心臟升級模組：電漿\n5 上級懸賞金硬幣　剩餘數量：1\n以滑鼠右鍵、雙擊即可進行販售與購買。",
+      "title": "聯盟硬幣商店、懸賞金硬幣商店",
+      "unreadable": []
+    }
+  },
+  {
+    "claude": {
+      "kind": "shop",
+      "rows": [
+        {
+          "name": "敵對者的深淵輪迴星火",
+          "pack": null,
+          "limit": null,
+          "price": "25",
+          "section": "全體",
+          "currency": "極限安可硬幣"
+        },
+        {
+          "name": "敵對者的恢復方塊",
+          "pack": null,
+          "limit": null,
+          "price": "25",
+          "section": "全體",
+          "currency": "極限安可硬幣"
+        },
+        {
+          "name": "敵對者的珍貴附加方塊",
+          "pack": null,
+          "limit": null,
+          "price": "50",
+          "section": "全體",
+          "currency": "極限安可硬幣"
+        }
+      ],
+      "text": "極限安可硬幣商店\n全體\n敵對者的深淵輪迴星火\n25 極限安可硬幣\n敵對者的恢復方塊\n25 極限安可硬幣\n敵對者的珍貴附加方塊\n50 極限安可硬幣\n以滑鼠右鍵、雙擊即可進行販售與購買。",
+      "title": "極限安可硬幣商店",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "shop",
+      "rows": [
+        {
+          "name": "敵對者的深淵輪迴星火",
+          "pack": null,
+          "limit": null,
+          "price": "25",
+          "section": "全體",
+          "currency": "極限安可硬幣"
+        },
+        {
+          "name": "敵對者的恢復方塊",
+          "pack": null,
+          "limit": null,
+          "price": "25",
+          "section": "全體",
+          "currency": "極限安可硬幣"
+        },
+        {
+          "name": "敵對者的珍貴附加方塊",
+          "pack": null,
+          "limit": null,
+          "price": "50",
+          "section": "全體",
+          "currency": "極限安可硬幣"
+        }
+      ],
+      "text": "極限安可硬幣商店\n全體\n敵對者的深淵輪迴星火\n25 極限安可硬幣\n敵對者的恢復方塊\n25 極限安可硬幣\n敵對者的珍貴附加方塊\n50 極限安可硬幣\n以滑鼠右鍵、雙擊即可進行販售與購買。",
+      "title": "極限安可硬幣商店",
+      "unreadable": []
+    }
+  },
+  {
+    "claude": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "挑戰者伺服器安可\n2026年 12月 2日 (三)\n~ 2027年 4月 6日 (二)\n?\n獎勵\n首領/等級任務\n賽季任務\nEncore\nPLATINUM\n23700\n安可硬幣 25200 個\n高級安可硬幣 0 個\n開啟商店\n賽季任務\n達成比例自達成波隆茲階級後開始統計\n類別 | 任務清單 | 安可硬幣 | 達成比例\n能力 | 達成能力罕見等級 | 100 | 0.00%\n能力 | 達成能力傳說等級 | 300 | 0.00%\n能力 | 能力重設後獲得下列傳說潛能之一\n- 攻擊首領怪物時增加傷害\n- 有n%機率不套用冷卻時間\n- 被動技能等級增加 1\n- 加持效果持續時間增加\n- 攻擊力\n- 魔力 | 500 | 0.00%\n神祕力量 | 祕法符文成長等級總和達成60級 | 100 | 0.00%\n神祕力量 | 祕法符文成長等級總和達成80級 | 300 | 0.00%\n神祕力量 | 祕法符文成長等級總和達成100級 | 500 | 0.00%\n神祕力量 | 祕法符文成長等級總和達成120級 | 1,000 | 0.00%\n真實之力 | 原初符文成長等級總和達成20級 | 100 | 50.00%\n真實之力 | 原初符文成長等級總和達成25級 | 100 | 50.00%\n真實之力 | 原初符文成長等級總和達成30級 | 300 | 50.00%\n真實之力 | 原初符文成長等級總和達成35級 | 300 | 50.00%",
+      "title": "挑戰者伺服器安可",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "挑戰者伺服器安可\n2026年 12月 2日 (三)\n~ 2027年 4月 6日 (二)\n獎勵\n首領/等級任務\n賽季任務\nEncore\nPLATINUM\n23700\n安可硬幣 25200 個\n高級安可硬幣 0 個\n開啟商店\n賽季任務\n達成比例自達成波隆茲階級後開始統計\n類別　任務清單　安可硬幣　達成比例\n能力　達成能力罕見等級　100　0.00%\n能力　達成能力傳說等級　300　0.00%\n能力　能力重設後獲得下列傳說潛能之一\n- 攻擊首領怪物時增加傷害\n- 有n%機率不套用冷卻時間\n- 被動技能等級增加 1\n- 加持效果持續時間增加\n- 攻擊力\n- 魔力\n500　0.00%\n神祕力量　祕法符文成長等級總和達成60級　100　0.00%\n神祕力量　祕法符文成長等級總和達成80級　300　0.00%\n神祕力量　祕法符文成長等級總和達成100級　500　0.00%\n神祕力量　祕法符文成長等級總和達成120級　1,000　0.00%\n真實之力　原初符文成長等級總和達成20級　100　50.00%\n真實之力　原初符文成長等級總和達成25級　100　50.00%\n真實之力　原初符文成長等級總和達成30級　300　50.00%\n真實之力　原初符文成長等級總和達成35級　300　50.00%",
+      "title": "挑戰者伺服器安可",
+      "unreadable": []
+    }
+  },
+  {
+    "claude": {
+      "kind": "item",
+      "rows": [],
+      "text": "命運挑戰者的圖騰\n可在世界內我的角色之間轉移1次(轉移後不可交換)\n戰鬥力提升量\n-\n圖騰\n裝備職業　共用\nSTR +25\nDEX +25\nINT +25\nLUK +25\n專為對抗命運之力的挑戰者所打造，擁有特殊力量的圖騰。\n裝備時，可獲得在賽爾尼溫狩獵時追加獲得經驗值10%增加效果。\n星力，追加屬性 無法強化\n卷軸 強化 無 (剩餘3次，可恢復0次)\n可透過NPC/採集鍵查看強化資訊詳細內容。\n潛在能力 : 無法強化\n附加潛在能力 : 無法強化\n不可重複持有, 不可重複裝備, 道具組內不可重複裝備(勇敢挑戰者的圖騰, 時空挑戰者的圖騰, 命運挑戰者的圖騰)",
+      "title": "命運挑戰者的圖騰",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "item",
+      "rows": [],
+      "text": "命運挑戰者的圖騰\n可在世界內我的角色之間轉移1次(轉移後不可交換)\n戰鬥力提升量\n-\n圖騰\n裝備職業　共用\nSTR　+25\nDEX　+25\nINT　+25\nLUK　+25\n專為對抗命運之力的挑戰者所打造，擁有特殊力量的圖騰。\n裝備時，可獲得在賽爾尼溫狩獵時追加獲得經驗值10%增加效果。\n星力、追加屬性　無法強化\n卷軸 強化 無（剩餘3次，可恢復0次）\n可透過NPC/採集鍵查看強化資訊詳細內容。\n潛在能力：無法強化\n附加潛在能力：無法強化\n不可重複持有、不可重複裝備、道具組內不可重複裝備(勇敢挑戰者的圖騰、時空挑戰者的圖騰、命運挑戰者的圖騰)",
+      "title": "命運挑戰者的圖騰",
+      "unreadable": []
+    }
+  },
+  {
+    "claude": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "每週任務\n? ×\n怪物公園完成10次 0 / 10 300 點\n完成怪物公園12次 0 / 12 300 點\n完成史詩副本1次 0 / 1 300 點\n擊殺等級範圍怪物5,000隻 0 / 5,000 400 點\n擊殺等級範圍怪物10,000隻 0 / 10,000 300 點\n擊殺等級範圍怪物15,000隻 0 / 15,000 300 點\n擊殺等級範圍怪物20,000隻 0 / 20,000 300 點\n擊殺等級範圍怪物25,000隻 0 / 25,000 300 點\n消滅等級範圍怪物30,000隻 0 / 30,000 300 點\n擊殺等級範圍怪物35,000隻 0 / 35,000 300 點\n消滅等級範圍怪物40,000隻 0 / 40,000 300 點",
+      "title": "每週任務",
+      "unreadable": []
+    },
+    "codex": {
+      "kind": "tasks",
+      "rows": [],
+      "text": "每週任務\n怪物公園完成10次　0 / 10　300 點\n完成怪物公園12次　0 / 12　300 點\n完成史詩副本1次　0 / 1　300 點\n擊殺等級範圍怪物5,000隻　0 / 5,000　400 點\n擊殺等級範圍怪物10,000隻　0 / 10,000　300 點\n擊殺等級範圍怪物15,000隻　0 / 15,000　300 點\n擊殺等級範圍怪物20,000隻　0 / 20,000　300 點\n擊殺等級範圍怪物25,000隻　0 / 25,000　300 點\n消滅等級範圍怪物30,000隻　0 / 30,000　300 點\n擊殺等級範圍怪物35,000隻　0 / 35,000　300 點\n消滅等級範圍怪物40,000隻　0 / 40,000　300 點",
+      "title": "每週任務",
+      "unreadable": []
+    }
+  }
+]
