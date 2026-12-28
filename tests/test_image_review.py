@@ -381,3 +381,17 @@ def test_image_menu_without_app(with_request):
     html = templates.env.get_template("base.html").render(**context)
     assert 'href="/discover"' in html
     assert 'href="/image-text"' not in html
+
+
+def test_review_stage1_markup(web, image_engine):
+    from bs4 import BeautifulSoup
+
+    page = BeautifulSoup(web[0].get("/image-text").text, "html.parser")
+    assert page.select_one(".image-review-columns > .image-original + section")
+    assert page.select_one('.image-review-table textarea[placeholder="—"]')
+    css = (Path(__file__).parents[1] / "app/templates/base.html").read_text("utf8")
+    assert (
+        ".image-review-table { max-width: 100%; max-height: 65vh; overflow: auto;"
+        in css
+    )
+    assert ".image-review-table th { position: sticky; top: 0;" in css

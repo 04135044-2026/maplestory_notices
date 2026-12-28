@@ -88,15 +88,18 @@
       .image-table input { width: 100%; min-width: 0; padding: .2rem; }
       .image-table td { padding: .2rem; }
       .image-table textarea { width: 100%; min-width: 0; resize: none; overflow: hidden; padding: .2rem; line-height: 1.5; }
+      .image-review-table { max-width: 100%; max-height: 65vh; overflow: auto; width: fit-content; }
+      .image-review-table th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+      .image-diff [aria-pressed="true"] { background: var(--deep); color: var(--surface); }
       @media(min-width:701px) {
-        .image-table [data-rows] td[data-field=name] { width: auto; }
-        .image-table [data-rows] td[data-field=currency] { width: 16%; }
-        .image-table [data-rows] td:is([data-field=pack],[data-field=price],[data-field=limit]) { width: 1%; }
-        .image-table [data-rows] td:is([data-field=pack],[data-field=price],[data-field=limit]) textarea { min-width: calc(var(--image-digits, 4) * 1ch + .6rem); }
-        .image-table [data-rows] td[data-field=limit_marker] { width: 1%; }
-        .image-table [data-rows] td[data-field=limit_marker] textarea { min-width: 2.5em; }
-        .image-table [data-rows] td[data-field=section] { width: 1%; }
-        .image-table [data-rows] td[data-field=section] textarea { min-width: 4.5em; }
+        .image-review-columns { grid-template-columns: fit-content(40%) minmax(0,1fr); }
+        .image-review-table table[data-rows] { width: max-content; }
+        .image-review-table th, .image-review-table td { white-space: nowrap; overflow-wrap: normal; }
+        .image-review-table textarea { white-space: pre; height: 2.2em; }
+      }
+      @media(max-width:700px) {
+        .image-review-table { width: 100%; max-height: none; overflow: visible; }
+        .image-review-table table[data-rows] { width: 100%; }
       }
       .image-table [data-rows] td:last-child { width: 1%; white-space: nowrap; }
       .image-table [data-rows] td:last-child button { padding: .2rem; }

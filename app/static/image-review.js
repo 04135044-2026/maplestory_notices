@@ -74,28 +74,56 @@ confirmForm?.addEventListener('submit', event => {
 window.addEventListener('beforeunload', event => {
   if (!submitting && (Object.keys(edits).length || dirtyCards.size)) { event.preventDefault(); event.returnValue = ''; }
 });
+function markAdopted(button) {
+  button.closest('.image-diff').querySelectorAll('[data-adopt]').forEach(choice => {
+    const selected = choice === button;
+    choice.setAttribute('aria-pressed', String(selected));
+    choice.textContent = `${selected ? '已採用' : '採用'} ${choice.dataset.provider}`;
+  });
+}
+
+function revealImageField(field) {
+  const cell = field.closest('td[data-field]');
+  if (!cell?.dataset?.field) return;
+  const table = cell.closest('table');
+  const key = cell.dataset.field;
+  const index = ['name','pack','price','currency','limit','limit_marker','section'].indexOf(key);
+  table.tHead.rows[0].cells[index].hidden = false;
+  table.querySelectorAll(`td[data-field="${key}"]`).forEach(td => { td.hidden = false; });
+}
+
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
   if (button.dataset.adopt) {
-    const field = document.getElementsByName(button.dataset.adopt)[0];
-    if (!field && button.dataset.adopt.includes('-rows-')) {
+    const target = button.dataset.adopt.replace(/-rows-(\d+)-/, '-$1-');
+    const field = document.getElementsByName(target)[0];
+    if (!field && /^.+-rows-\d+$/.test(button.dataset.adopt)) {
       const [sha, , index] = button.dataset.adopt.split('-');
-      let marker = [...document.getElementsByName(`${sha}-row`)].find(input => input.value === index);
-      if (!button.dataset.value) { marker?.closest('tr').remove(); dirtyCards.add(sha); return; }
+      let marker = [...document.getElementsByName(`${sha}-row`)].find(input => input.value === index || input.dataset.adoptIndex === index);
+      if (!button.dataset.value) { marker?.closest('tr').remove(); dirtyCards.add(sha); markAdopted(button); return; }
       let data;
       try { data = JSON.parse(button.dataset.value); } catch { return; }
       if (!marker) {
         document.querySelector(`[data-add-row="${sha}"]`).click();
         marker = document.querySelector(`[data-rows="${sha}"] tbody tr:last-child input[type="hidden"]`);
+        marker.dataset.adoptIndex = index;
       }
       for (const [key, value] of Object.entries(data)) {
         const input = document.getElementsByName(`${sha}-${marker.value}-${key}`)[0];
-        if (input) { input.value = value || ''; input.dispatchEvent(new Event('input', {bubbles:true})); }
+        if (input) { input.value = value || ''; if (input.value) revealImageField(input); input.dispatchEvent(new Event('input', {bubbles:true})); }
       }
       dirtyCards.add(sha);
+      markAdopted(button);
     }
-    if (field) { field.value = button.dataset.value; field.dispatchEvent(new Event('input', {bubbles:true})); }
+    if (field) {
+      field.value = button.dataset.value;
+      revealImageField(field);
+      const details = field.closest('details');
+      if (details) details.open = true;
+      field.dispatchEvent(new Event('input', {bubbles:true}));
+      markAdopted(button);
+    }
   }
   if (button.dataset.confirmOne) {
     const boxes = [...document.querySelectorAll('[name="confirm"]')];
@@ -123,19 +151,37 @@ document.addEventListener('click', event => {
     keys.forEach((key, i) => {
       const td = row.insertCell(); td.hidden = table.tHead.rows[0].cells[i].hidden;
       td.dataset.field = key; td.dataset.label = table.tHead.rows[0].cells[i].textContent;
-      const input = document.createElement('textarea'); input.rows = 1; input.cols = 1; input.name = `${sha}-${index}-${key}`; input.setAttribute('form','image-confirm'); input.setAttribute('aria-label', table.tHead.rows[0].cells[i].textContent); td.append(input);
+      const input = document.createElement('textarea'); input.rows = 1; input.cols = 1; input.placeholder = '—'; input.name = `${sha}-${index}-${key}`; input.setAttribute('form','image-confirm'); input.setAttribute('aria-label', table.tHead.rows[0].cells[i].textContent); td.append(input);
     });
     const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.removeRow = ''; remove.textContent = '移除'; row.insertCell().append(remove);
   }
 });
 
-// Grow editable cells to keep complete names and currencies visible.
+// Desktop columns fit their longest value; mobile cells grow vertically.
 function sizeImageCells() {
-  document.querySelectorAll('[data-rows] textarea').forEach(field => {
-    field.style.height = 'auto';
-    field.style.height = field.scrollHeight + 2 + 'px';
+  const desktop = window.matchMedia('(min-width:701px)').matches;
+  document.querySelectorAll('[data-rows]').forEach(table => {
+    const fields = [...table.querySelectorAll('textarea')];
+    for (const field of fields) {
+      field.wrap = desktop ? 'off' : 'soft';
+      field.style.width = desktop ? 'auto' : '100%';
+      field.style.height = desktop ? '2.2em' : 'auto';
+      if (desktop) {
+        field.style.width = Math.max(24, field.scrollWidth + 2) + 'px';
+      } else {
+        field.style.height = field.scrollHeight + 2 + 'px';
+      }
+    }
+    if (desktop) {
+      for (const key of ['name','pack','price','currency','limit','limit_marker','section']) {
+        const column = fields.filter(field => field.name.endsWith('-' + key));
+        const width = Math.max(24, ...column.map(field => parseFloat(field.style.width)));
+        column.forEach(field => { field.style.width = width + 'px'; });
+      }
+    }
   });
 }
+
 document.addEventListener('input', sizeImageCells);
 document.addEventListener('click', () => requestAnimationFrame(sizeImageCells));
 document.addEventListener('toggle', sizeImageCells, true);
