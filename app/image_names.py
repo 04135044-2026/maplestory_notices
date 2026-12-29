@@ -6,7 +6,7 @@ from app import models as m
 from app.images import image_urls
 
 
-def load_blocks(connection):
+def load_blocks(connection, *, menu=False):
     blocks = list(
         connection.execute(
             sa.select(
@@ -57,9 +57,15 @@ def load_blocks(connection):
         for mid, urls in (context or {}).get("method_images", {}).items():
             blocks.append({"method_id": mid, "text": "", "structure": {"images": urls}})
     rewards = {}
-    for mid, name in connection.execute(
-        sa.select(m.rewards.c.method_id, m.rewards.c.name)
-    ):
+    query = sa.select(m.rewards.c.method_id, m.rewards.c.name)
+    if menu:
+        # Only the review page needs table order. Preserve the classifier's input.
+        query = query.order_by(
+            m.rewards.c.method_id,
+            m.rewards.c.search_context["order"].as_integer(),
+            m.rewards.c.id,
+        )
+    for mid, name in connection.execute(query):
         rewards.setdefault(mid, []).append(name)
     return [{**b, "reward_names": rewards.get(b["method_id"], [])} for b in blocks]
 

@@ -242,26 +242,36 @@ function showGroup(group) {
 }
 document.querySelectorAll('[data-group-tab]').forEach(tab => tab.addEventListener('click', () => showGroup(tab.dataset.groupTab)));
 let groupMessage;
-function showGroupMessage(status, notice) {
-  groupMessage?.clear();
-  const nodes = [status, notice].filter(Boolean);
+function showGroupMessage(notice) {
   let timer;
-  const paused = new Set();
   const cancel = () => clearTimeout(timer);
-  const clear = () => { cancel(); nodes.forEach(node => { node.textContent = ''; }); };
-  const schedule = () => { cancel(); if (!paused.size) timer = setTimeout(clear, 6000); };
-  nodes.forEach(node => {
-    const enter = () => { paused.add(node); cancel(); };
-    const leave = event => {
-      if (node.contains?.(event.relatedTarget) || node.matches?.(':hover, :focus-within')) return;
-      paused.delete(node); schedule();
-    };
-    node.onmouseenter = enter; node.onmouseleave = leave;
-    node.onfocusin = enter; node.onfocusout = leave;
-    if (node.matches?.(':hover, :focus-within')) paused.add(node);
-  });
+  const clear = () => { cancel(); notice.textContent = ''; };
+  const schedule = event => {
+    if (notice.contains?.(event?.relatedTarget) || notice.matches?.(':hover, :focus-within')) return;
+    cancel();
+    timer = setTimeout(clear, 6000);
+  };
+  notice.onmouseenter = notice.onfocusin = cancel;
+  notice.onmouseleave = notice.onfocusout = schedule;
   groupMessage = {clear};
   schedule();
+}
+
+function updatePending(card, pending) {
+  const banner = card.querySelector('[data-image-pending]');
+  banner.hidden = !pending;
+  card.classList.toggle('is-pending', pending);
+  const list = card.parentElement;
+  if (pending && card.previousElementSibling?.matches(':not(.is-pending)')) {
+    list.insertBefore(card, list.querySelector('.image-card:not(.is-pending)'));
+  } else if (!pending && card.nextElementSibling?.classList.contains('is-pending')) {
+    const waiting = list.querySelectorAll('.is-pending');
+    waiting[waiting.length - 1].after(card);
+  }
+  document.querySelectorAll('[data-pending-count]').forEach(node => {
+    const count = document.querySelectorAll(`[data-group-card].is-pending[data-group="${node.dataset.pendingCount}"]`).length;
+    node.textContent = count ? `待確認 ${count}` : '';
+  });
 }
 let latestSave = 0;
 async function saveImageGroup(form, group, title, position, command = 'group', confirmGroup = false) {
@@ -275,15 +285,17 @@ async function saveImageGroup(form, group, title, position, command = 'group', c
   const notice = document.querySelector('[data-group-notice]');
   const box = document.querySelector('[data-conflict-notice]');
   const ownBox = box?.dataset.conflictNotice === card.dataset.groupCard ? box : null;
-  const feedback = [status, notice, ownBox?.querySelector('[role=status]')].filter(Boolean);
+  const processing = [status, ownBox?.querySelector('[role=status]')].filter(Boolean);
   form.dataset.busy = 'true';
   form.setAttribute('aria-busy', 'true');
   const controls = [...form.querySelectorAll('button,input')];
   if (ownBox) controls.push(...ownBox.querySelectorAll('button'));
   controls.push(...card.querySelectorAll('[data-rule-conflict] button'));
   controls.forEach(control => { control.disabled = true; });
+  status.hidden = false;
   status.classList.add('image-processing');
-  feedback.forEach(node => { node.textContent = '處理中…'; });
+  processing.forEach(node => { node.textContent = '處理中…'; });
+  notice.textContent = '';
   try {
     const body = new URLSearchParams({action:command, sha:card.dataset.groupCard, group, title, confirm_group:String(confirmGroup)});
     const response = await fetch(form.getAttribute('action'), {method:'POST', headers:{Accept:'application/json'}, body});
@@ -291,8 +303,6 @@ async function saveImageGroup(form, group, title, position, command = 'group', c
     const result = await response.json();
     const conflict = card.querySelector('[data-rule-conflict]');
     if (conflict) { conflict.hidden = !result.conflict; conflict.querySelector('[data-conflict-id]').textContent = result.conflict || ''; }
-    const pending = card.querySelector('[data-image-pending]');
-    if (pending) pending.hidden = !result.pending;
     const autoTitle = card.querySelector('[data-auto-title]');
     if (autoTitle) autoTitle.hidden = !result.auto_title;
     card.dataset.group = result.group;
@@ -305,50 +315,184 @@ async function saveImageGroup(form, group, title, position, command = 'group', c
     checkbox.disabled = result.group !== 'text';
     checkbox.checked = result.group === 'text';
     form.querySelectorAll('button[name=group]').forEach(button => button.setAttribute('aria-pressed', String(button.value === result.group)));
-    if (previous.group !== result.group) {
+    if (previous.group !== result.group || position) {
       const destination = document.querySelector(`[data-group-panel="${result.group}"] .image-cards`);
       if (position?.parent === destination) {
         destination.insertBefore(card, position.next?.parentNode === destination ? position.next : null);
       } else destination.append(card);
     }
+    updatePending(card, result.pending);
     document.querySelectorAll('[data-group-count]').forEach(count => { count.textContent = document.querySelectorAll(`[data-group-card][data-group="${count.dataset.groupCount}"]`).length; });
     if (!result.conflict) ownBox?.remove();
     countImages();
-    if (sequence !== latestSave) {
-      status.textContent = '';
-      return;
+    if (sequence !== latestSave) return;
+    notice.textContent = command === 'exception' ? '已設為例外' : command.startsWith('undo') ? '已復原' : previous.group !== result.group ? `已改到${groupLabels[result.group]}` : title !== previous.title ? '名稱已儲存' : '分組已確認';
+    if (result.undoable) {
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.textContent = '復原';
+      restore.addEventListener('click', () => saveImageGroup(form, previous.group, previous.title, previous, 'undo_group'));
+      notice.append(restore);
     }
-    status.textContent = command === 'exception' ? '已設為例外' : command.startsWith('undo') ? '已復原' : previous.group !== result.group ? `已改到${groupLabels[result.group]}` : title !== previous.title ? '名稱已儲存' : '分組已確認';
-    const message = status.textContent;
-    const restore = document.createElement('button');
-    restore.type = 'button'; restore.textContent = '復原';
-    restore.addEventListener('click', () => saveImageGroup(form, previous.group, previous.title, previous, 'undo_group'));
-    if (result.undoable) status.append(restore);
-    if (notice) {
-      notice.replaceChildren(document.createTextNode(message));
-      if (result.undoable) { const button = restore.cloneNode(true); notice.append(button); button.addEventListener('click', () => saveImageGroup(form, previous.group, previous.title, previous, 'undo_group')); }
-    }
-    showGroupMessage(status, notice);
+    showGroupMessage(notice);
     if (result.conflict) showConflictNotice(card);
   } catch {
-    const retry = () => saveImageGroup(form, group, title, position, command, confirmGroup);
-    for (const node of feedback) {
-      if (node === notice && sequence !== latestSave) continue;
-      node.textContent = '未能儲存，請再按一次。';
-      if (ownBox) continue;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = '再試一次';
-      button.addEventListener('click', retry);
-      node.append(button);
-    }
+    if (sequence !== latestSave) return;
+    notice.textContent = '未能儲存，請再按一次。';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '再試一次';
+    button.addEventListener('click', () => saveImageGroup(form, group, title, position, command, confirmGroup));
+    notice.append(button);
   } finally {
+    processing.forEach(node => { node.textContent = ''; });
+    status.hidden = true;
     delete form.dataset.busy;
     form.setAttribute('aria-busy', 'false');
     status.classList.remove('image-processing');
     controls.forEach(control => { control.disabled = false; });
   }
 }
+function setupNameMenu(input, saveName) {
+  const menu = document.getElementById('image-names');
+  const field = input.closest('[data-name-choice]');
+  const toggle = field.querySelector('[data-open-names]');
+  let active = -1;
+  const isOpen = () => input.getAttribute('aria-expanded') === 'true';
+
+  function place() {
+    if (!isOpen()) return;
+    const rect = input.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
+    const above = rect.top - 8;
+    const below = height - rect.bottom - 8;
+    const up = below < 260 && above > below;
+    menu.style.maxHeight = Math.max(0, Math.min(340, up ? above : below)) + 'px';
+    menu.style.left = Math.max(8, Math.min(rect.left, width - menu.offsetWidth - 8)) + 'px';
+    const top = up ? rect.top - menu.offsetHeight : rect.bottom;
+    menu.style.top = Math.max(8, Math.min(top, height - menu.offsetHeight - 8)) + 'px';
+  }
+
+  function close() {
+    if (!isOpen()) return;
+    menu.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    window.removeEventListener('resize', place);
+    document.removeEventListener('scroll', place, true);
+  }
+
+  function choose(title) {
+    input.value = title;
+    close();
+    saveName();
+  }
+
+  function open(query = '') {
+    const candidates = JSON.parse(field.dataset.candidates);
+    const titles = document.querySelectorAll('[data-group-card][data-group=appearance] [name=title]');
+    const used = new Set([...titles]
+      .filter(other => other !== input).map(other => other.defaultValue));
+    const groups = new Map();
+    const rest = [];
+    for (const [title, category] of candidates) {
+      if (!title.includes(query)) continue;
+      if (!category) rest.push(title);
+      else {
+        if (!groups.has(category)) groups.set(category, []);
+        groups.get(category).push(title);
+      }
+    }
+    menu.replaceChildren();
+    active = -1;
+    input.removeAttribute('aria-activedescendant');
+    let index = 0;
+    function addOptions(parent, titles) {
+      titles.sort((a, b) => Number(used.has(a)) - Number(used.has(b)));
+      for (const title of titles) {
+        const option = document.createElement('div');
+        option.id = 'image-option-' + index++;
+        option.setAttribute('role', 'option');
+        option.dataset.title = title;
+        option.textContent = title;
+        for (const mark of [title === input.defaultValue && '目前', used.has(title) && '另一張已使用']) {
+          if (!mark) continue;
+          const tag = document.createElement('small');
+          tag.textContent = mark;
+          option.append(tag);
+        }
+        option.onclick = () => choose(title);
+        parent.append(option);
+      }
+    }
+    const bySize = [...groups].sort((a, b) => a[1].length - b[1].length);
+    for (const [category, titles] of bySize) {
+      const heading = document.createElement('strong');
+      heading.textContent = `${category}（${titles.length}）`;
+      menu.append(heading);
+      addOptions(menu, titles);
+    }
+    if (rest.length) {
+      const more = document.createElement('details');
+      more.open = Boolean(query);
+      const summary = document.createElement('summary');
+      summary.textContent = `其他獎勵（${rest.length}）`;
+      summary.onclick = () => { more.open = !more.open; place(); return false; };
+      more.append(summary);
+      addOptions(more, rest);
+      menu.append(more);
+    }
+    if (!index) {
+      const hint = document.createElement('p');
+      hint.textContent = candidates.length ? '沒有符合的名稱，請直接輸入' : '公告沒有候選名稱，請直接輸入';
+      menu.append(hint);
+    }
+    input.setAttribute('aria-expanded', 'true');
+    menu.hidden = false;
+    menu.scrollTop = 0;
+    place();
+    window.addEventListener('resize', place);
+    document.addEventListener('scroll', place, true);
+  }
+
+  toggle.onmousedown = event => event.preventDefault();
+  toggle.onclick = () => { input.focus(); open(); };
+  input.addEventListener('focus', () => open());
+  input.addEventListener('click', () => open());
+  input.addEventListener('input', () => open(input.value));
+  input.addEventListener('blur', () => { close(); saveName(); });
+  input.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      input.value = input.defaultValue;
+      close();
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
+    const options = [...menu.querySelectorAll('[role=option]')];
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      choose(isOpen() && options[active] ? options[active].dataset.title : input.value);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!isOpen()) { open(); return; }
+      if (!options.length) return;
+      options[active]?.setAttribute('aria-selected', 'false');
+      active = event.key === 'ArrowDown' ? (active + 1) % options.length :
+        active <= 0 ? options.length - 1 : active - 1;
+      const option = options[active];
+      const more = option.closest('details');
+      if (more) { more.open = true; place(); }
+      option.setAttribute('aria-selected', 'true');
+      input.setAttribute('aria-activedescendant', option.id);
+      option.scrollIntoView({block:'nearest'});
+    }
+  });
+}
+
+document.querySelector('#image-names')?.addEventListener('mousedown', event => event.preventDefault());
 document.querySelectorAll('[data-group-form]').forEach(form => {
   const name = form.elements.title;
   form.querySelectorAll('button[name=group]').forEach(button => button.addEventListener('mousedown', event => event.preventDefault()));
@@ -359,8 +503,7 @@ document.querySelectorAll('[data-group-form]').forEach(form => {
     event.preventDefault();
     saveImageGroup(form, event.submitter?.value || form.closest('[data-group-card]').dataset.group, name.value, undefined, 'group', true);
   });
-  name.addEventListener('blur', saveName);
-  name.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); saveName(); } });
+  if (!name.disabled) setupNameMenu(name, saveName);
 });
 document.querySelectorAll('[data-rule-conflict] form').forEach(form => {
   form.addEventListener('submit', event => {

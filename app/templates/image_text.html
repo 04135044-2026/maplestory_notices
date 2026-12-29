@@ -8,7 +8,25 @@
 {% if can_edit and job.status in ['queued','running','paused','stopped','interrupted'] %}<form method="post" action="/image-text/action"><input type="hidden" name="id" value="{{ job.id }}"><button name="action" value="{{ 'stop' if job.status in ['queued','running'] else 'resume' }}">{{ '停止' if job.status in ['queued','running'] else '繼續' }}</button></form>{% endif %}</section>{% endfor %}
 {% if can_edit %}<form method="post" action="/image-text/action"><button name="action" value="classify">檢查新圖片</button><button name="action" value="reclassify">重新分類</button></form>{% endif %}
 <style>
-[data-image-pending],[data-auto-title]{margin:0;font-size:.85rem}
+[data-auto-title]{margin:0;font-size:.85rem}
+.image-cards .image-card.is-pending{border:3px solid #dbab00;background:#fff8dc;padding:calc(.75rem - 2px)}
+[data-image-pending]{background:#ffda50;color:#000;font-weight:bold;margin:-.75rem -.75rem .5rem;padding:.3rem .6rem;font-size:.92rem}
+[data-pending-count]{display:block;background:#ffda50;color:#000;font-size:.85rem}
+[data-pending-count]:empty{display:none}
+.image-name-field{display:flex;align-items:stretch}
+.image-name-field input{flex:1;min-width:0;width:100%}
+.image-name-field button{padding:.25rem .6rem;width:auto}
+#image-names{position:fixed;z-index:90;max-width:calc(100vw - 16px);width:21rem;overflow:auto;
+  box-sizing:border-box;background:var(--surface);color:var(--ink);border:2px solid var(--deep);
+  border-radius:.4rem;box-shadow:0 4px 12px var(--shadow);overflow-wrap:anywhere}
+#image-names :is(strong,[role=option],p){display:block;margin:0;padding:.3rem .6rem}
+#image-names summary{display:list-item;padding:.3rem .6rem}
+#image-names :is(strong,summary){background:var(--soft);font-size:.9rem}
+#image-names :is(summary,[role=option]){cursor:pointer}
+#image-names [role=option]:is(:hover,[aria-selected=true]){background:var(--deep);color:var(--surface)}
+#image-names small{display:inline;margin-left:.4rem;color:inherit}
+#image-names details{border:0;padding:0;margin:0}
+[data-group-form][aria-busy=true]{opacity:.7}
 [data-rule-editor]{display:block}
 [data-rule-editor] label{display:block;width:100%}
 [data-rule-editor] textarea{display:block;width:100%;min-height:6em;box-sizing:border-box;margin:.4rem 0 .75rem}
@@ -31,22 +49,27 @@
 <details><summary>舊版規則</summary>{% for version in rule_history if version.id != rules.id %}<h3>版本 {{ version.id }} · {{ version.created_at|taipei_time|replace("/", "-") }}</h3>{% for rule in version.rules %}<p>{{ rule.id }}：{{ rule.description }} → {{ {'text':'辨識文字','appearance':'只放圖','unused':'不放圖'}[rule.group] }}</p>{% endfor %}{% endfor %}</details></section>
 <h2 id="selection">挑選圖片</h2>
 <p data-group-notice role="status" aria-live="polite"></p>
+<div id="image-names" role="listbox" aria-label="名稱候選" hidden></div>
 <form method="post" action="/image-text/action" id="image-selection"></form>
 {% set groups = [('text','辨識文字','讀取圖片中的文字。'),('appearance','只放圖','在活動頁顯示圖片預覽。'),('unused','不放圖','不在活動頁顯示，仍可查看官方原文。')] %}
-<div role="tablist" aria-label="圖片分組">{% for group,label,description in groups %}<button type="button" role="tab" data-group-tab="{{ group }}" aria-selected="{{ 'true' if group == 'appearance' else 'false' }}">{{ label }}（<span data-group-count="{{ group }}">{{ cards|selectattr('group','equalto',group)|list|length }}</span>）</button>{% endfor %}</div>
+<div role="tablist" aria-label="圖片分組">{% for group,label,description in groups %}<button type="button" role="tab" data-group-tab="{{ group }}" aria-selected="{{ 'true' if group == 'appearance' else 'false' }}">{{ label }}（<span data-group-count="{{ group }}">{{ cards|selectattr('group','equalto',group)|list|length }}</span>）<span data-pending-count="{{ group }}">{% set count = cards|selectattr('group','equalto',group)|selectattr('pending')|list|length %}{% if count %}待確認 {{ count }}{% endif %}</span></button>{% endfor %}</div>
 {% for group,label,description in groups %}
 <section data-group-panel="{{ group }}" role="tabpanel"{% if group != 'appearance' %} hidden{% endif %}><h3>{{ label }}</h3><p>{{ description }}</p><div class="image-cards">
-{% for card in cards if card.group == group %}<div class="image-card" id="image-{{ card.sha256 }}" data-group-card="{{ card.sha256 }}" data-group="{{ group }}">
+{% for card in cards|sort(attribute="pending", reverse=true) if card.group == group %}<div class="image-card{% if card.pending %} is-pending{% endif %}" id="image-{{ card.sha256 }}" data-group-card="{{ card.sha256 }}" data-group="{{ group }}">
+<p data-image-pending{% if not card.pending %} hidden{% endif %}>⚠ 待確認：請選名稱或分組</p>
 <a href="{{ card.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ card.url }}" loading="lazy" alt="官方原圖"></a>
 <label data-read-choice{% if group != 'text' %} hidden{% endif %}><input form="image-selection" type="checkbox" name="selected" value="{{ card.sha256 }}"{% if card.selected %} checked{% endif %}{% if not can_edit or group != 'text' %} disabled{% endif %}>讀取這張圖</label>
 <form data-group-form method="post" action="/image-text/action"><input type="hidden" name="sha" value="{{ card.sha256 }}"><input type="hidden" name="action" value="group">
-<label data-name-choice{% if group != 'appearance' %} hidden{% endif %}>名稱<input name="title" list="names-{{ card.sha256 }}" placeholder="未命名" value="{{ (card.classification or {}).get('data',{}).get('title') or '' }}"{% if not can_edit %} disabled{% endif %}></label>
-<datalist id="names-{{ card.sha256 }}">{% for name in card.name_candidates %}<option value="{{ name }}">{% endfor %}</datalist>
-<p data-image-pending{% if not (card.classification or {}).get('pending') %} hidden{% endif %}>待確認</p>
+<div data-name-choice data-candidates='{{ card.name_candidates|tojson }}'{% if group != 'appearance' %} hidden{% endif %}>
+<label for="name-{{ card.sha256 }}">名稱</label>
+<div class="image-name-field">
+<input id="name-{{ card.sha256 }}" name="title" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="image-names" autocomplete="off" placeholder="未命名" value="{{ (card.classification or {}).get('data',{}).get('title') or '' }}"{% if not can_edit %} disabled{% endif %}>
+{% if can_edit %}<button type="button" data-open-names aria-label="列出全部名稱" aria-controls="image-names">▾</button>{% endif %}
+</div></div>
 <p data-auto-title{% if not (card.classification or {}).get('auto_title') %} hidden{% endif %}>自動配對</p>
 {{ sources(card) }}
 <div class="image-group-options">{% for value,name,description in groups %}{% if can_edit %}<button name="group" value="{{ value }}" aria-pressed="{{ 'true' if card.group == value else 'false' }}">{{ name }}</button>{% elif card.group == value %}<span>{{ name }}</span>{% endif %}{% endfor %}</div>
-<p data-group-status role="status"></p>
+<p data-group-status hidden></p>
 </form>
 <div data-rule-conflict{% if not card.conflict %} hidden{% endif %}><p>和規則 <span data-conflict-id>{{ card.conflict or '' }}</span> 不同</p>{% if can_edit %}<form method="post" action="/image-text/action"><input type="hidden" name="sha" value="{{ card.sha256 }}"><button name="action" value="exception">只有這張例外</button><button name="action" value="undo_conflict">改回去</button><a href="#image-rules">修改規則</a></form>{% endif %}</div>
 </div>{% endfor %}

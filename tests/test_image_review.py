@@ -764,13 +764,323 @@ def test_97_rendered_group_action_is_not_shadowed(web):
     assert "fetch(form.getAttribute('action')," in script
 
 
-@pytest.mark.parametrize("viewport", [1280, 390])
-def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
+def render_group_page(html, tmp_path, viewport):
     import os
-    import re
     import shutil
     import subprocess
     from html import escape
+
+    # An iframe can be narrower than Chrome's minimum window width.
+    html = html.replace(URL, "about:blank")
+    page = tmp_path / "group.html"
+    page.write_text(
+        f'<!doctype html><iframe width="{viewport}" height="800" '
+        f'srcdoc="{escape(html)}"></iframe>',
+        encoding="utf8",
+    )
+    chrome = (
+        os.environ.get("CHROME_BIN")
+        or shutil.which("chromium")
+        or shutil.which("chromium-browser")
+        or shutil.which("google-chrome")
+    )
+    cache = Path(
+        os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+        or (
+            Path(os.environ.get("LOCALAPPDATA", Path.home() / ".cache"))
+            / "ms-playwright"
+        )
+    )
+    if not chrome:
+        candidates = sorted(
+            cache.glob(
+                "chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell.exe"
+            )
+        )
+        chrome = str(candidates[-1]) if candidates else None
+    if not chrome:
+        pytest.skip("Optional browser smoke test: Chromium is not installed")
+    print(f"Browser: {chrome}")
+    result = subprocess.run(
+        [
+            str(chrome),
+            "--headless",
+            f"--user-data-dir={tmp_path / 'browser-profile'}",
+            "--disable-gpu",
+            "--no-sandbox",
+            "--dump-dom",
+            "--virtual-time-budget=1000",
+            page.as_uri(),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf8",
+        timeout=30,
+        cwd=tmp_path,
+        check=True,
+    )
+    return result
+
+
+def test_98_table_order_only_affects_menu():
+    from sqlalchemy.dialects.postgresql import dialect
+
+    from app import image_names
+
+    class Rows:
+        def execute(self, query):
+            if query.selected_columns.keys() == ["method_id", "name"]:
+                sql = str(
+                    query.compile(
+                        dialect=dialect(), compile_kwargs={"literal_binds": True}
+                    )
+                )
+                if "ORDER BY" in sql:
+                    assert (
+                        "search_context" in sql
+                        and "'order'" in sql
+                        and "INTEGER" in sql
+                    )
+                    return [("m", "First"), ("m", "Second")]
+                return [("m", "Second"), ("m", "First")]
+            if query.selected_columns.keys() == ["image_context"]:
+                return [({"method_images": {"m": [URL]}},)]
+            return self
+
+        def mappings(self):
+            return [{"method_id": "m", "structure": {}, "text": "First Second"}]
+
+    def choices(**kwargs):
+        return image_names.index(image_names.load_blocks(Rows(), **kwargs))[URL]
+
+    original = choices()
+    assert original == {"candidates": ["Second", "First"], "equipment": False}
+    assert choices(menu=True)["candidates"] == ["First", "Second"]
+    assert choices() == original
+
+
+@pytest.mark.parametrize(
+    "group,title,confirm",
+    [
+        ("appearance", "藍帽交換券", "false"),
+        ("appearance", "原名", "true"),
+        ("unused", "原名", "true"),
+    ],
+)
+def test_98_save_and_undo_pending(web, image_engine, group, title, confirm):
+    client, _, _ = web
+    initial = {
+        "pending": True,
+        "auto_title": True,
+        "data": {"group": "appearance", "title": "原名", "useful": False},
+    }
+    with image_engine.begin() as conn:
+        conn.execute(images.update().values(classification=initial, selected=False))
+
+    def post(action, **data):
+        response = client.post(
+            "/image-text/action",
+            headers={"Accept": "application/json"},
+            data={"action": action, "sha": "a", **data},
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    saved = post("group", group=group, title=title, confirm_group=confirm)
+    assert not saved["pending"] and saved["undoable"]
+    assert (saved["group"], saved["title"]) == (group, title)
+    restored = post("undo_group")
+    assert restored["pending"] and restored["auto_title"]
+    assert (restored["group"], restored["title"]) == ("appearance", "原名")
+    with image_engine.connect() as conn:
+        value = conn.scalar(sa.select(images.c.classification))
+        assert value["history"][0]["before"] == initial["data"]
+        assert value["data"] == initial["data"]
+
+
+@pytest.mark.parametrize("viewport", [1350, 390])
+def test_98_image_choices(web, image_engine, monkeypatch, tmp_path, viewport):
+    import re
+
+    from app import image_routes
+    from app.search_terms import SearchTerms
+
+    names = ["銀帽交換券", "藍帽交換券", "紅帽交換券", "木椅", "金幣"]
+    monkeypatch.setattr(
+        image_routes, "inventory", lambda c, now: {URL: "x", URL + "2": "x"}
+    )
+    monkeypatch.setattr(
+        image_routes,
+        "load_blocks",
+        lambda c, *, menu: [
+            dict(
+                method_id="m",
+                structure={"images": [URL, URL + "2"]},
+                text=" ".join(names),
+                reward_names=names,
+            )
+        ],
+    )
+    terms = SearchTerms(
+        categories=[
+            {"term": "帽", "category": "點裝"},
+            {"term": "椅", "category": "椅子"},
+        ]
+    )
+    monkeypatch.setattr(image_routes, "load_terms", lambda c: terms)
+    with image_engine.begin() as c:
+        c.execute(
+            images.update().values(
+                classification={"data": {"group": "appearance", "title": names[0]}}
+            )
+        )
+        c.execute(urls.insert().values(url=URL + "2", sha256="z"))
+        c.execute(
+            images.insert().values(
+                sha256="z",
+                classification={
+                    "pending": True,
+                    "auto_title": True,
+                    "data": {"group": "appearance", "title": names[1]},
+                },
+            )
+        )
+    client, _, _ = web
+
+    def read_only(conn, cursor, statement, parameters, context, many):
+        assert statement.lstrip().upper().startswith(("SELECT", "SHOW", "WITH"))
+
+    with image_engine.connect() as conn:
+        before = list(conn.execute(sa.select(images).order_by(images.c.sha256)))
+        sa.event.listen(image_engine, "before_cursor_execute", read_only)
+        try:
+            html = client.get("/image-text").text
+        finally:
+            sa.event.remove(image_engine, "before_cursor_execute", read_only)
+        assert list(conn.execute(sa.select(images).order_by(images.c.sha256))) == before
+    script = client.get("/image-review.js").text
+    html += (
+        "<script>"
+        + script[script.index("const groupLabels") :]
+        + """
+    function countImages() {}
+    (async () => {
+      const page = document.body.dataset;
+      const card = document.querySelector('#image-z');
+      const form = card.querySelector('[data-group-form]');
+      const input = form.elements.title;
+      const notice = document.querySelector('[data-group-notice]');
+      const appearanceTab = document.querySelector('[data-group-tab=appearance]');
+      const pending = () => card.parentElement.firstElementChild === card &&
+        card.firstElementChild.innerText.includes('⚠ 待確認：請選名稱或分組') &&
+        parseFloat(getComputedStyle(card).borderTopWidth) >= 3 &&
+        appearanceTab.innerText.includes('待確認 1');
+      page.priority = String(pending());
+      input.scrollIntoView({block:'end'});
+      input.focus();
+      input.click();
+      const options = () => [...document.querySelectorAll('[role=option]')];
+      page.allNames = String(options().length === 5 && !input.list);
+      const menu = document.getElementById('image-names');
+      const bounds = menu.getBoundingClientRect();
+      page.fits = String(bounds.width > 0 && bounds.left >= 0 &&
+        bounds.right <= innerWidth && bounds.top >= 0 &&
+        bounds.bottom <= innerHeight && menu.scrollWidth <= menu.clientWidth);
+      page.grouping = String(options().map(o => o.dataset.title).join(',') ===
+        '木椅,藍帽交換券,紅帽交換券,銀帽交換券,金幣' &&
+        options()[1]?.innerText.includes('目前') &&
+        options()[3]?.innerText.includes('另一張已使用') &&
+        menu.querySelector('details:not([open]) summary')?.innerText.includes('1'));
+      const key = key => input.dispatchEvent(
+        new KeyboardEvent('keydown', {key, cancelable:true}));
+      const type = value => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      };
+      type('紅');
+      page.filter = String(options().length === 1 &&
+        options()[0].dataset.title === '紅帽交換券');
+      key('Escape');
+      page.cancelled = String(menu.hidden && input.value === '藍帽交換券');
+      form.querySelector('[data-open-names]').click();
+      page.arrow = String(options().length === 5 && !menu.hidden);
+      menu.querySelector('summary').click();
+      page.expanded = String(options()[4]?.offsetWidth > 0);
+      menu.querySelector('summary').click();
+      window.fetch = async (_, {body}) => {
+        const undo = body.get('action') === 'undo_group';
+        return {ok:true, json:async()=>({
+          group:body.get('group'), title:body.get('title'), undoable:!undo,
+          pending:undo, auto_title:undo
+        })};
+      };
+      const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+      key('ArrowDown');
+      key('ArrowDown');
+      key('ArrowDown');
+      key('Enter');
+      page.busy = String(form.getAttribute('aria-busy') === 'true' &&
+        card.innerText.includes('處理中'));
+      await settle();
+      page.selected = String(input.value === '紅帽交換券' && !menu.offsetWidth);
+
+      page.oneNotice = String([...document.querySelectorAll('[role=status]')]
+        .filter(n=>n.innerText.includes('名稱已儲存')).length === 1 &&
+        notice.innerText.includes('名稱已儲存') &&
+        !card.innerText.includes('名稱已儲存'));
+      page.cleared = String(!card.innerText.includes('待確認') &&
+        !appearanceTab.innerText.includes('待確認'));
+      notice.querySelector('button').click();
+      await settle();
+      page.restored = String(pending() && input.value === '藍帽交換券');
+      input.focus();
+      type('自訂');
+      key('Enter');
+      await settle();
+      page.custom = String(input.defaultValue === '自訂');
+      input.focus();
+      input.click();
+      options()[0].click();
+      await settle();
+      page.clicked = String(input.defaultValue === '木椅');
+      form.querySelector('[data-name-choice]').dataset.candidates = '[]';
+      input.click();
+      page.empty = String(!options().length && menu.innerText.includes('直接輸入'));
+      key('Escape');
+      parent.document.body.replaceWith(document.body.cloneNode(true));
+    })();
+    </script>"""
+    )
+    result = render_group_page(html, tmp_path, viewport)
+    checks = dict(re.findall(r'data-([a-z-]+)="(true|false)"', result.stdout))
+    failed = [
+        key
+        for key in (
+            "all-names",
+            "one-notice",
+            "priority",
+            "cleared",
+            "restored",
+            "fits",
+            "grouping",
+            "filter",
+            "cancelled",
+            "arrow",
+            "busy",
+            "selected",
+            "custom",
+            "clicked",
+            "empty",
+            "expanded",
+        )
+        if checks.get(key) != "true"
+    ]
+    assert not failed, (failed, checks)
+
+
+@pytest.mark.parametrize("viewport", [1280, 390])
+def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
+    import re
 
     from app import image_rules
 
@@ -840,7 +1150,7 @@ def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
       await button.onclick();
       document.body.dataset.exceptionSaved = String(
         !document.querySelector('[data-conflict-notice]') &&
-        document.querySelector('[data-group-status]')
+        document.querySelector('[data-group-notice]')
           .textContent.includes('已設為例外'));
       const form = document.querySelector('[data-group-form]');
       const box = () => document.querySelector('[data-conflict-notice]');
@@ -877,73 +1187,36 @@ def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
       await pending;
       document.body.dataset.busyVisible = String(busy && requests === before + 1);
       document.body.dataset.errorVisible = String(!revert.disabled &&
-        box().textContent.includes('未能儲存，請再按一次'));
-      showGroup('unused');
-      await saveImageGroup(form, 'appearance', 'renamed');
-      document.body.dataset.hiddenError = String(
-        feedback.textContent.includes('未能儲存'));
+        feedback.textContent.includes('未能儲存') &&
+        !box().textContent.includes('未能儲存'));
       failSave = false;
-      await revert.onclick();
+      feedback.querySelector('button').click();
+      await new Promise(resolve => setTimeout(resolve, 0));
       document.body.dataset.retried = String(
         !box() && feedback.textContent.includes('已復原'));
+      showGroup('unused');
+      failSave = true;
+      await saveImageGroup(form, 'appearance', 'renamed');
+      document.body.dataset.hiddenError = String(
+        feedback.textContent.includes('未能儲存') &&
+        !!feedback.querySelector('button'));
+      failSave = false;
+      feedback.querySelector('button').click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      document.body.dataset.renameRetried = String(
+        form.elements.title.value === 'renamed' &&
+        feedback.textContent.includes('名稱已儲存'));
       // Expose the measured DOM to --dump-dom, which only prints the outer page.
       parent.document.body.replaceWith(document.body.cloneNode(true));
     })();
     </script>"""
     )
-    # An iframe can be narrower than Chrome's minimum window width.
-    page = tmp_path / "group.html"
-    page.write_text(
-        f'<!doctype html><iframe width="{viewport}" height="800" '
-        f'srcdoc="{escape(html)}"></iframe>',
-        encoding="utf8",
-    )
-    chrome = (
-        os.environ.get("CHROME_BIN")
-        or shutil.which("chromium")
-        or shutil.which("chromium-browser")
-        or shutil.which("google-chrome")
-    )
-    cache = Path(
-        os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
-        or (
-            Path(os.environ.get("LOCALAPPDATA", Path.home() / ".cache"))
-            / "ms-playwright"
-        )
-    )
-    if not chrome:
-        candidates = sorted(
-            cache.glob(
-                "chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell.exe"
-            )
-        )
-        chrome = str(candidates[-1]) if candidates else None
-    if not chrome:
-        pytest.skip("Optional browser smoke test: Chromium is not installed")
-    print(f"Browser: {chrome}")
-    result = subprocess.run(
-        [
-            str(chrome),
-            "--headless",
-            "--disable-gpu",
-            "--no-sandbox",
-            "--dump-dom",
-            "--virtual-time-budget=1000",
-            page.as_uri(),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf8",
-        timeout=30,
-        cwd=tmp_path,
-        check=True,
-    )
+    result = render_group_page(html, tmp_path, viewport)
     assert 'data-saved-url="/image-text/action"' in result.stdout
     assert 'data-group="appearance"' in result.stdout
     assert 'data-immediate-conflict="true"' in result.stdout
     assert 'data-conflict-navigation="true"' in result.stdout
     assert 'data-exception-saved="true"' in result.stdout
-    assert "未能儲存，請再按一次。</p>" not in result.stdout
     width = float(re.search(r'data-field-width="([0-9.]+)"', result.stdout)[1])
     inner_width = re.search(r'data-viewport-width="(\d+)"', result.stdout)[1]
     print(f"Rule editor at {viewport}px: {width}px, innerWidth={inner_width}")
@@ -962,6 +1235,7 @@ def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
         "error-visible",
         "hidden-error",
         "retried",
+        "rename-retried",
     ):
         assert f'data-{check}="true"' in result.stdout
 

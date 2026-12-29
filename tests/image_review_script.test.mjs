@@ -136,10 +136,10 @@ function groupSetup(fail=false) {
   const choices={};
   const conflictId={textContent:''};
   const conflict={hidden:true,querySelector:()=>conflictId};
-  const card={parentNode:original,nextSibling:sibling,querySelectorAll:()=>[],dataset:{group:'text',groupCard:'abc'},querySelector(s){if(s==='[name=selected]')return checkbox;if(s==='[data-rule-conflict]')return conflict;return choices[s] ||= {};}};
-  const form={dataset:{},elements:{title:name},action:{value:'group'},getAttribute:()=>'/image-text/action',closest:()=>card,setAttribute(){},querySelector:()=>status,querySelectorAll:s=>s==='button,input'?controls:[]};
+  const card={classList:{toggle(){}},parentNode:original,nextSibling:sibling,querySelectorAll:()=>[],dataset:{group:'text',groupCard:'abc'},querySelector(s){if(s==='[name=selected]')return checkbox;if(s==='[data-rule-conflict]')return conflict;return choices[s] ||= {};}};
+  const form={dataset:{},elements:{title:name},action:{value:'group'},getAttribute:()=>'/image-text/action',closest:()=>card,setAttribute(){},querySelector:()=>({classList:{add(){},remove(){}}}),querySelectorAll:s=>s==='button,input'?controls:[]};
   const counts=['text','appearance','unused'].map(group=>({dataset:{groupCount:group},textContent:0}));
-  const document={querySelector:s=>['[data-group-notice]','[data-conflict-notice]','[data-conflict-summary]','[data-conflict-list]'].includes(s)?null:(s.includes('text')?original:destination),querySelectorAll:s=>s==='[data-group-count]'?counts:s.startsWith('[data-group-card]')?(s.includes('"'+card.dataset.group+'"')?[card]:[]):[],createElement(){return {addEventListener(n,fn){this.click=fn;}};}};
+  const document={querySelector:s=>s==='[data-group-notice]'?status:['#image-names','[data-conflict-notice]','[data-conflict-summary]','[data-conflict-list]'].includes(s)?null:(s.includes('text')?original:destination),querySelectorAll:s=>s==='[data-group-count]'?counts:s.startsWith('[data-group-card]')?(s.includes('"'+card.dataset.group+'"')?[card]:[]):[],createElement(){return {addEventListener(n,fn){this.click=fn;}};}};
   const timers=new Map(); let timerId=0;
   const context={document,URLSearchParams,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);},countImages(){},fetch(url, options){assert.equal(url,'/image-text/action');calls++;return new Promise(resolve=>{finish=()=>resolve({ok:!fail,json:async()=>({group:options.body.get('group'),title:options.body.get('title'),undoable:options.body.get('action')==='group'})});});}};
   const source=readFileSync('app/static/image-review.js','utf8');
@@ -149,7 +149,7 @@ function groupSetup(fail=false) {
 test('group save blocks duplicates, moves only its card, counts and offers undo',async()=>{
   const s=groupSetup();
   const pending=s.context.saveImageGroup(s.form,'appearance','new');
-  assert.equal(s.status.textContent,'處理中…');
+  assert.equal(s.form.dataset.busy,'true');
   assert.ok(s.controls.every(c=>c.disabled));
   await s.context.saveImageGroup(s.form,'unused','new');
   assert.equal(s.calls(),1);

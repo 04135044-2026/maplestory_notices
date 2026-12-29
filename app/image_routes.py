@@ -31,7 +31,9 @@ from app.image_review import (
     versions,
 )
 from app.images import image_urls, official_image_url
+from app.reward_classes import CLASSES
 from app.search import search_catalog
+from app.term_store import load_terms
 from app.writes import require_private_page, require_write, urlencoded_form
 
 image_form = urlencoded_form(4 * 1024 * 1024)
@@ -202,7 +204,23 @@ def install_images(app, templates, clock, connection_dependency, settings):
         mapping = dict(connection.execute(sa.select(urls)).all())
         reviews = latest(connection)
         drafts = list(connection.execute(sa.select(images)).mappings())
-        name_blocks = name_index(load_blocks(connection))
+        name_blocks = name_index(load_blocks(connection, menu=True))
+        terms = load_terms(connection)
+        appearance = CLASSES["外觀與收藏"]
+        categories = {}
+
+        def menu_choices(matching):
+            names = dict.fromkeys(
+                name
+                for url in matching
+                for name in name_context(connection, url, name_blocks)["candidates"]
+            )
+            for name in names:
+                if name not in categories:
+                    fine = terms.classify(name)["fine"]
+                    categories[name] = fine if fine in appearance else None
+            return [(name, categories[name]) for name in names]
+
         cards = []
         for draft in drafts:
             matching = [url for url in scope if mapping.get(url) == draft["sha256"]]
@@ -240,16 +258,9 @@ def install_images(app, templates, clock, connection_dependency, settings):
                         }.values()
                     ),
                     "group": reading_group(draft),
+                    "pending": bool((draft["classification"] or {}).get("pending")),
                     "conflict": image_rules.conflict(draft["classification"]),
-                    "name_candidates": list(
-                        dict.fromkeys(
-                            n
-                            for u in matching
-                            for n in name_context(connection, u, name_blocks)[
-                                "candidates"
-                            ]
-                        )
-                    ),
+                    "name_candidates": menu_choices(matching),
                     "checks": [
                         difference_label(p) if p.startswith("/") else p for p in checks
                     ],
