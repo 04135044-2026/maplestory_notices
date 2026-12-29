@@ -398,7 +398,7 @@ def test_review_stage1_markup(web, image_engine):
         ".image-review-table { max-width: 100%; max-height: 65vh; overflow: auto;"
         in css
     )
-    assert ".image-review-table th { position: sticky; top: var(--bar-height);" in css
+    assert ".image-review-table th { position: sticky; top: 0;" in css
 
 
 def test_three_groups_preserve_drafts_and_review(web, image_engine):
@@ -694,7 +694,7 @@ def test_97_all_sources_and_safe_results(web, image_engine, monkeypatch):
     assert "官方公告" in text and "/activities/one" in text
     assert "/activities/two" not in text
     assert "UnidentifiedImageError" not in text and "https://bad.example" not in text
-    assert "稍後按重新分類" in text
+    assert "稍後按重新分類" in text and "原因不明" in text and "複製給 Claude" in text
     from bs4 import BeautifulSoup
 
     page = BeautifulSoup(text, "html.parser")
@@ -1008,7 +1008,11 @@ def test_98_image_choices(web, image_engine, monkeypatch, tmp_path, viewport):
         input.dispatchEvent(new Event('input'));
       };
       type('紅');
-      page.filter = String(options().length === 1 &&
+      page.filter = String(options().length === 2 &&
+        options()[0].dataset.title === '紅帽交換券' &&
+        options()[1].textContent === '使用自訂名稱：紅');
+      type('紅帽交換券');
+      page.exact = String(options().length === 1 &&
         options()[0].dataset.title === '紅帽交換券');
       key('Escape');
       page.cancelled = String(menu.hidden && input.value === '藍帽交換券');
@@ -1059,6 +1063,51 @@ def test_98_image_choices(web, image_engine, monkeypatch, tmp_path, viewport):
       const forms = [...document.querySelectorAll('[data-group-form]')];
       const other = forms.find(f=>f!==form);
       const success = window.fetch;
+      const requests = [];
+      window.fetch = (url, opts) => {
+        requests.push(opts.body);
+        return success(url,opts);
+      };
+      const cancelled = [];
+      for (const original of ['', '木椅']) {
+        for (const action of ['outside','Tab','Escape','other','group']) {
+          input.value = input.defaultValue = original;
+          notice.replaceChildren();
+          requests.length = 0;
+          input.focus();
+          type('未選');
+          if (action==='group')
+            form.querySelector('[name=group][value=appearance]').click();
+          if (action==='outside') { document.body.tabIndex=-1; document.body.focus(); }
+          if (action==='Escape') key('Escape');
+          if (action==='Tab') {
+            key('Tab');
+            form.querySelector('[data-open-names]').focus();
+          }
+          if (action==='other') other.elements.title.focus();
+          await settle();
+          const ok = action==='group' ? requests.length===1 &&
+            requests[0].get('title')===original &&
+              !notice.textContent.includes('名稱已儲存') :
+            requests.length===0 && !notice.textContent.trim();
+          if (!ok || input.value!==original || input.defaultValue!==original)
+            cancelled.push(action + original);
+        }
+      }
+      page.discard = String(!cancelled.length);
+      input.focus();
+      type('帽子');
+      const last = menu.lastElementChild;
+      page.customChoice = String(last?.textContent==='使用自訂名稱：帽子');
+      last?.click();
+      await settle();
+      page.customChoice = String(page.customChoice==='true' &&
+        input.defaultValue==='帽子');
+      type('');
+      key('Enter');
+      await settle();
+      page.clearName = String(input.defaultValue==='');
+      window.fetch=success;
       for (const failFirst of [true,false]) {
         let fail, finish;
         window.fetch = (_, opts) => new Promise(resolve => {
@@ -1092,6 +1141,9 @@ def test_98_image_choices(web, image_engine, monkeypatch, tmp_path, viewport):
     failed = [
         key
         for key in (
+            "discard",
+            "custom-choice",
+            "clear-name",
             "all-names",
             "one-notice",
             "priority",
@@ -1102,6 +1154,7 @@ def test_98_image_choices(web, image_engine, monkeypatch, tmp_path, viewport):
             "fits",
             "grouping",
             "filter",
+            "exact",
             "cancelled",
             "arrow",
             "busy",
@@ -1306,3 +1359,30 @@ def test_97_unused_owned_image_survives_originals_and_inventory(monkeypatch):
     monkeypatch.setattr(image_routes, "inventory_notes", lambda *a, **k: {"one": note})
     assert URL in image_routes.inventory(None, None)
     assert note["methods"][0]["images"] == []
+
+
+def test_paused_read_job_explains_quota(web, image_engine):
+    from bs4 import BeautifulSoup
+
+    from app.image_jobs import jobs
+
+    with image_engine.begin() as c:
+        c.execute(
+            jobs.insert().values(
+                id="paused-read",
+                operation="read",
+                status="paused",
+                message="CliFailure: quota password=private",
+                urls=[URL],
+                cursor=0,
+                results={URL: {"error": "quota"}},
+            )
+        )
+    page = BeautifulSoup(web[0].get("/image-text").text, "html.parser")
+    job = page.select_one('[data-image-job="paused-read"]')
+    assert "用完" in job.text and "繼續" in job.text and "重新分類" not in job.text
+    assert (
+        "複製給 Claude" in job.text
+        and "private" not in str(page)
+        and "quota" not in str(page)
+    )

@@ -1,0 +1,3 @@
+{% macro copy_report(task, at, code) -%}
+<span class="failure-copy"><button type="button" data-copy-report="{{ task }} · {{ at|taipei_time if at else '時間未記錄' }} · 查詢代號 {{ code }}">複製給 Claude</button> <span role="status"></span></span>
+{%- endmacro %}

@@ -219,6 +219,9 @@ def test_recent_notifications_exclude_newer_skipped_rows_before_limit(
         .values(
             state=state,
             current_title="應顯示的通知",
+            last_error="官網回應 HTTP 503。"
+            if state == "sent"
+            else "Discord 回應 HTTP 403。",
             first_seen_at=core.tick[0] - timedelta(days=2),
         )
     )
@@ -229,6 +232,16 @@ def test_recent_notifications_exclude_newer_skipped_rows_before_limit(
         rows = panel.select(".notice-alert-row")
         assert len(rows) == 1 and rows[0].a.get_text() == "應顯示的通知"
         assert rows[0].select_one(".state-badge").get_text() == service.LABELS[state]
+        explanation = rows[0].select_one(".notice-alert-error").get_text()
+        assert "HTTP" not in str(rows[0])
+        if state == "sent":
+            assert "已送出" in explanation and "公告內文" in explanation
+            assert "未送達" not in explanation and "重試" not in explanation
+            assert "服務暫時無法回應" in explanation
+        else:
+            assert "服務未允許存取" in explanation
+            assert ("系統會自動重試" in explanation) == (state == "pending")
+            assert ("請檢查通知設定" in explanation) == (state == "failed")
         assert (
             core.conn.scalar(
                 sa.select(sa.func.count())

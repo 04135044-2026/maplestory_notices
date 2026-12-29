@@ -299,26 +299,40 @@ def install_images(app, templates, clock, connection_dependency, settings):
                 official_image_url(u) for u in job["urls"][: job["cursor"]]
             )
             job["urls"] = [u for u in job["urls"] if official_image_url(u)]
-            failures = []
-            for url, result in job["results"].items():
-                if result.get("error") and official_image_url(url):
-                    logging.getLogger(__name__).warning(
-                        "Image job %s: %s: %s", job["id"], url, result["error"]
-                    )
-                    sources = getattr(scope, "sources", {}).get(url, [])
-                    title = "、".join(v["title"] for v in sources) or "活動圖片"
-                    reason = {
-                        "quota": "訂閱用量已用完，額度恢復後按繼續",
-                        "login": "尚未登入圖片讀取工具，登入後按繼續",
-                        "missing_cli": "圖片讀取工具尚未安裝，請先完成安裝",
-                    }.get(result["error"], "圖片暫時無法讀取，稍後按重新分類")
-                    failures.append(f"{title}：{reason}。")
-            job["failures"] = failures
             label = {
                 "classify": "檢查新圖片",
                 "reclassify": "重新分類",
                 "read": "讀取圖片",
             }.get(job["operation"], "圖片工作")
+            job["label"] = label
+            failures = []
+            for url, result in job["results"].items():
+                error = result.get("error")
+                if not error or not official_image_url(url):
+                    continue
+                logging.getLogger(__name__).warning(
+                    "Image job %s: %s: %s", job["id"], url, error
+                )
+                sources = getattr(scope, "sources", {}).get(url, [])
+                title = "、".join(v["title"] for v in sources) or "活動圖片"
+                reason = {
+                    "quota": "訂閱用量已用完，請等額度恢復後再試",
+                    "login": "尚未登入圖片讀取工具，請先登入",
+                    "missing_cli": "圖片讀取工具尚未安裝，請先完成安裝",
+                    "timeout": "讀取圖片逾時",
+                    "invalid_output": "讀取結果格式不符",
+                    "service": "圖片服務暫時無法回應",
+                }.get(error, "原因不明")
+                if job["status"] == "paused" and job["urls"][job["cursor"] :][:1] == [
+                    url
+                ]:
+                    action = "按「繼續」重試這張圖片"
+                elif job["operation"] == "read":
+                    action = "稍後重新勾選圖片，再按「讀取勾選的圖片」"
+                else:
+                    action = "稍後按重新分類"
+                failures.append(f"{title}：{reason}，{action}。")
+            job["failures"] = failures
             state = "完成" if job["status"] == "completed" else "進度"
             job["summary"] = f"{label}{state}：已檢查 {job['cursor']} 張圖片，" + (
                 f"{len(failures)} 張需要處理"

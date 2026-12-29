@@ -218,7 +218,9 @@ def test_incomplete_list_still_processes_valid_candidates_and_displays_reason(
     assert (
         run["error_type"] == "OfficialFormatError" and "Traceback" in run["traceback"]
     )
-    assert "列表檢查未完成" in client.get("/discover").text
+    listing = client.get("/discover").text
+    assert "列表檢查未完成" in listing and "複製給 Claude" in listing
+    assert "OfficialFormatError" not in listing and "技術細節" not in listing
     assert jobs(connection)[0]["state"] == "done"
 
 
@@ -232,6 +234,9 @@ def test_timeout_is_not_retried_and_failed_work_waits_for_explicit_retry(queue_w
     job = jobs(connection)[0]
     assert job["state"] == "failed" and job["attempts"] == 1
     assert job["error_type"] == "TimeoutError" and job["error_message"] == "raw timeout"
+    page = client.get("/discover").text
+    assert "複製給 Claude" in page and "逾時" in page
+    assert "raw timeout" not in page and "TimeoutError" not in page
     prior = len([c for c in http.calls if urlsplit(c[1]).path != "/main"])
     assert action(client).status_code == 303
     assert len([c for c in http.calls if urlsplit(c[1]).path != "/main"]) == prior
@@ -307,6 +312,34 @@ def test_retry_once_only_for_gateway_statuses(queue_web, statuses, state, attemp
             job["error_type"] == "OfficialHTTPError" and "Traceback" in job["traceback"]
         )
         assert str(statuses[-1]) in job["error_message"]
+        listing = BeautifulSoup(client.get("/discover").text, "html.parser")
+        detail = BeautifulSoup(
+            client.get(f"/discover/{job['notice_id']}").text, "html.parser"
+        )
+        explanation = detail.select_one(".notice-result [role=alert]").get_text()
+        assert explanation in listing.select_one(".notice-failure").get_text()
+        assert "原因不明" not in explanation and "HTTP" not in explanation
+        assert str(statuses[-1]) not in explanation
+        if statuses[-1] == 404:
+            assert "可能已下架" in explanation
+
+
+@pytest.mark.parametrize(
+    "kind,message,expected",
+    [
+        ("OfficialHTTPError", "官網回應超過 5 MB 上限。", "5 MB"),
+        ("RemoteDisconnected", "secret", "連線中斷"),
+        ("OfficialFormatError", "已達本次列表檢查上限（60 頁）。", "60 頁"),
+        ("OfficialHTTPError", "官網回應 HTTP 503。", "服務暫時無法回應"),
+        ("RuntimeError", "https://example.org/?key=secret", "原因不明"),
+    ],
+)
+def test_notice_failure_uses_only_known_messages(kind, message, expected):
+    from app.admin_failures import notice_issue
+
+    issue = notice_issue(kind, message, listing=True)
+    assert expected in issue
+    assert "secret" not in issue and "HTTP" not in issue
 
 
 @pytest.mark.database
@@ -738,6 +771,7 @@ def test_progressive_all_button_and_local_script(queue_web):
     assert [s["src"] for s in soup.select("script")] == [
         "/partial.js",
         "/discover.js",
+        "/admin.js",
     ]
     script = client.get("/discover.js")
     assert (

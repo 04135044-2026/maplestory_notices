@@ -1,6 +1,6 @@
 """Statistics are private, escaped and bounded across data sizes and dates."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
@@ -134,9 +134,10 @@ def test_attempt_success_final_method_unknown_tokens_and_escaped_failures(web):
     assert view["final_success"] == 1 and len(view["groups"]) == 3
     page = client.get("/stats/models")
     assert page.status_code == 200 and "33.3%" in page.text
-    assert "約 2026/12/05 08:30" in page.text and "方法完成時間（約）" in page.text
-    assert "&lt;svg" in page.text and '<svg onload="bad()">' not in page.text
-    assert "<script>bad</script>" not in page.text and "&lt;script&gt;" in page.text
+    assert "2026/12/05 08:30" in page.text and "方法完成時間（約）" in page.text
+    assert "svg onload" not in page.text and "&lt;script&gt;" not in page.text
+    assert "HTTP" not in page.text and "another" not in page.text
+    assert "原因不明" in page.text and "服務" in page.text
     soup = BeautifulSoup(page.text, "html.parser")
     assert soup.select_one(f'a[href="/activities/{method.activity_id}#{method.id}"]')
     assert "未提供" in page.text and "1／3" in page.text
@@ -151,7 +152,8 @@ def test_recent_failures_are_twenty_latest_and_readonly_is_hidden(web):
     )
     page = client.get("/stats/models?period=all")
     soup = BeautifulSoup(page.text, "html.parser")
-    assert len(soup.select(".model-failure")) == 20
+    assert len(soup.select(".model-failure")) == 1
+    assert "20 次" in soup.select_one(".model-failure").text
     view = model_statistics(conn, NOW, "all")
     assert [row["attempt_number"] for row in view["failures"]] == list(range(25, 5, -1))
     app.state.read_only = True
@@ -191,3 +193,44 @@ def test_five_selects_for_zero_one_and_many_calls(web):
         )
         counts.append(len(statements))
     assert counts == [5, 5, 5]
+
+
+def test_copy_reports_contain_only_safe_fields(web, tmp_path):
+    from test_image_review import render_group_page
+
+    conn, client, *_ = web
+    raw = "key=private_key password=private_password https://example.org/?token=private_query"
+    for i, delta in enumerate([0, 1, 86400]):
+        conn.execute(
+            m.model_calls.insert().values(
+                **call(
+                    i + 1,
+                    success=False,
+                    occurred_at=NOW - timedelta(seconds=delta),
+                    error_type="PrivateError",
+                    error_message=raw,
+                )
+            )
+        )
+    html = client.get("/stats/models?period=all").text
+    assert conn.scalars(sa.select(m.model_calls.c.error_message)).all() == [raw] * 3
+    for secret in ("private_key", "private_password", "private_query", "PrivateError"):
+        assert secret not in html
+    soup = BeautifulSoup(html, "html.parser")
+    assert len(soup.select(".model-failure")) == 2
+    script = client.get("/admin.js")
+    assert script.status_code == 200
+    html = html.replace(
+        '<script src="/admin.js" defer></script>', f"<script>{script.text}</script>"
+    )
+    html += """<script>
+    let copied='';
+    Object.defineProperty(navigator,'clipboard',
+      {value:{writeText:async text=>{copied=text;}}});
+    document.querySelector('[data-copy-report]').click();
+    document.body.dataset.safe=String(copied.includes('摘要產生') &&
+      copied.includes('2026') && copied.includes('代號') &&
+      !/private_|PrivateError/.test(copied));
+    parent.document.body.replaceWith(document.body.cloneNode(true));
+    </script>"""
+    assert 'data-safe="true"' in render_group_page(html, tmp_path, 1350).stdout

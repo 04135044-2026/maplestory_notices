@@ -87,7 +87,7 @@ def test_management_layout_counts_prefill_and_no_script_fallback(client):
                 f'#{field["id"]} [data-field="{entry["key"]}"] textarea'
             )
             assert textarea.get_text() == "\n".join(entry["current"]["facts"])
-    assert [s["src"] for s in initial.select("script")] == ["/manage.js"]
+    assert [s["src"] for s in initial.select("script")] == ["/manage.js", "/admin.js"]
     script = web.get("/manage.js")
     assert script.status_code == 200
     assert script.headers["content-type"].startswith("text/javascript")

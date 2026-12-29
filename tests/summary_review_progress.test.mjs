@@ -6,8 +6,8 @@ import vm from 'node:vm';
 for (const interacted of [false, true]) test(`progress preserves user work: ${interacted}`, async () => {
   const timers = [], listeners = {}, links = [];
   let reloads = 0;
-  const status = {dataset: {summaryStatus: 'running'}, textContent: '', after: link => links.push(link)};
-  let next = {dataset: {summaryStatus: 'running'}, textContent: '1/2'};
+  const status = {replaceChildren(text){this.textContent=text;},dataset: {summaryStatus: 'running'}, textContent: '', after: link => links.push(link)};
+  let next = {dataset: {summaryStatus: 'running'}, childNodes: ['1/2']};
   const box = {checked: false, addEventListener() {}};
   const document = {
     querySelector: selector => selector === '[data-summary-status]' ? status : null,
@@ -26,7 +26,7 @@ for (const interacted of [false, true]) test(`progress preserves user work: ${in
   assert.equal(status.textContent, '1/2');
   assert.equal(reloads, 0);
   assert.equal(box.checked, false);
-  next = {dataset: {summaryStatus: 'done'}, textContent: '2/2'};
+  next = {dataset: {summaryStatus: 'done'}, childNodes: ['2/2']};
   await timers.shift()();
   assert.equal(reloads, interacted ? 0 : 1);
   assert.equal(links.length, interacted ? 1 : 0);

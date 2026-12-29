@@ -159,4 +159,8 @@ def test_generated_jsonl_and_imported_legacy_errors_never_reach_database_or_page
         page = client.get("/stats/models?period=all")
     assert page.status_code == 200
     assert all(secret not in page.text for secret in SECRETS)
-    assert "[已遮蔽]" in page.text and "status=503" in page.text
+    assert "[已遮蔽]" not in page.text and "status=503" not in page.text
+    assert (
+        "example.invalid" not in page.text and "Authorization: Bearer" not in page.text
+    )
+    assert "複製給 Claude" in page.text

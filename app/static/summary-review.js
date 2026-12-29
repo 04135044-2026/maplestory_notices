@@ -8,7 +8,7 @@ async function refreshProgress() {
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
     const next = page.querySelector('[data-summary-status]');
     if (!next) return;
-    status.textContent = next.textContent;
+    status.replaceChildren(...next.childNodes);
     status.dataset.summaryStatus = next.dataset.summaryStatus;
     if (['queued', 'running'].includes(next.dataset.summaryStatus)) {
       setTimeout(refreshProgress, 3000);

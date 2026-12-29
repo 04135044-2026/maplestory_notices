@@ -356,11 +356,28 @@ def test_quota_semantics_full_generation_and_resume(store, status, requests):
         for d in state["drafts"]
         if d["record"]["status"] == "failed"
     )
+    from app.dashboard import failed_summaries
+
+    assert failed_summaries(conn, jobs.inventory(conn))
     previous = table_rows(conn, m.summary_drafts)
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.db import Database
+    from app.main import create_app, search_connection
+
+    app = create_app(Settings(_env_file=None), database=Database())
+    app.dependency_overrides[search_connection] = lambda: conn
+    client = TestClient(app)
+    for path in ("/summaries", f"/summaries/{ident}"):
+        html = client.get(path).text
+        assert f"（{status}）" not in html and "複製給 Claude" in html
+        assert ("額度不足" if status == 402 else "流量限制") in html
     jobs.resume(conn, ident, FIXED_NOW)
     resumed, _, _ = create_worker(store, outputs_for(conn, nid))
     resumed.run_once()
     assert jobs.progress(conn, ident)["status"] == "done"
+    assert not failed_summaries(conn, jobs.inventory(conn))
     assert all(r in table_rows(conn, m.summary_drafts) for r in previous)
 
 
@@ -829,6 +846,14 @@ def test_regenerate_one_method_preserves_old_until_success(store, initial_failur
         == "superseded"
     )
     assert jobs.progress(conn, retry2)["status"] == "done"
+    from app.dashboard import failed_summaries
+
+    remaining = [
+        r
+        for r in jobs.inventory(conn)
+        if r["category"] in {"not_generated", "official_updated"}
+    ]
+    assert bool(failed_summaries(conn, jobs.inventory(conn))) == bool(remaining)
 
 
 def test_regeneration_resume_preserves_scope_and_marker(store):
@@ -1279,3 +1304,68 @@ def test_restriction_hints_ignore_only_whole_headings():
         "facts": [],
     }
     assert [h["block_id"] for h in check_draft(record)] == ["D"]
+
+
+def test_dashboard_uses_latest_result_after_rejection(store):
+    from datetime import timedelta
+
+    from app.dashboard import failed_summaries
+    from app.summary_review import reject
+
+    conn, nid, *_ = store
+    first = jobs.submit(conn, nid, FIXED_NOW)
+    worker, _, _ = create_worker(store, [{"bad": "invalid"}] * 20)
+    worker.run_once()
+    failed = next(
+        d for d in jobs.progress(conn, first)["drafts"] if d["status"] == "failed"
+    )
+
+    def failures():
+        rows = [
+            row
+            for row in jobs.inventory(conn)
+            if row["method_id"] == failed["method_id"]
+        ]
+        return failed_summaries(conn, rows)
+
+    assert failures()
+    retry = jobs.regenerate(conn, failed["id"], FIXED_NOW)
+    success, _, _ = create_worker(store, outputs_for(conn, nid))
+    success.run_once()
+    ready = next(
+        d for d in jobs.progress(conn, retry)["drafts"] if d["status"] == "ready"
+    )
+    reject(conn, ready["id"])
+    assert not failures()
+    # Older records can retain their failed status after a successful retry.
+    conn.execute(
+        m.summary_drafts.update()
+        .where(m.summary_drafts.c.id == failed["id"])
+        .values(status="failed", created_at=FIXED_NOW - timedelta(minutes=1))
+    )
+    assert not failures()
+    jobs.regenerate(conn, ready["id"], FIXED_NOW)
+    worker.clock = lambda: FIXED_NOW + timedelta(minutes=1)
+    worker.run_once()
+    assert failures()
+
+
+def test_dashboard_counts_only_unresolved_stopped_methods(store, monkeypatch):
+    from app.dashboard import failed_summaries
+
+    conn, nid, *_ = store
+    ident = jobs.submit(conn, nid, FIXED_NOW)
+    conn.execute(
+        m.summary_jobs.update()
+        .where(m.summary_jobs.c.id == ident)
+        .values(status="stopped")
+    )
+    rows = jobs.inventory(conn)
+    assert failed_summaries(conn, jobs.inventory(conn))
+    for current in (
+        [],
+        [dict(r, category="pending_review") for r in rows],
+        [dict(r, category="not_needed") for r in rows],
+    ):
+        monkeypatch.setattr(jobs, "inventory", lambda c, current=current: current)
+        assert not failed_summaries(conn, jobs.inventory(conn))

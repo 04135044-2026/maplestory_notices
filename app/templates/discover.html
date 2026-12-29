@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "failure.html" import copy_report %}
 {% from "list_cards.html" import group_heading, card_grid %}
 {% set background_enabled = progress is defined %}
 {% if not background_enabled %}{% set progress = {'active': false, 'total': 0} %}{% endif %}
@@ -15,23 +16,23 @@
 <p class="notice-alert-status">{% if alert_view.enabled %}<span class="state-badge status-active">已啟用</span> 每 {{ alert_view.interval_minutes }} 分鐘檢查一次{% else %}<span class="state-badge status-unknown">未啟用</span> {{ alert_view.reason }}{% endif %}</p>
 <p>上次檢查：{% if alert_view.last_check_at %}<time datetime="{{ alert_view.last_check_at.isoformat() }}">{{ alert_view.last_check_at|taipei_time }}</time>{% else %}尚未檢查{% endif %} · 下次檢查：{% if alert_view.next_check_at %}<time datetime="{{ alert_view.next_check_at.isoformat() }}">{{ alert_view.next_check_at|taipei_time }}</time>{% else %}未排程{% endif %}</p>
 <p>第一次檢查只記錄目前列表，不發送舊公告。網站或電腦未開啟時不會檢查。</p>
-{% if alert_view.last_error %}<p role="status">上次檢查未完成：{{ alert_view.last_error }}</p>{% endif %}
+ {% if alert_view.last_error %}<p role="status">上次檢查未完成，{{ service_reason(alert_view.last_error) }}。請稍後再檢查通知設定。{{ copy_report('檢查公告通知',alert_view.last_check_at,'通知檢查') }}</p>{% endif %}
 {% if alert_test_sent %}<p role="status">測試訊息已傳送至 Discord。</p>{% endif %}
 <form method="post" action="/discover/alerts/test"><input type="hidden" name="action" value="test"><button{% if not alert_view.enabled %} disabled{% endif %}>傳送測試訊息</button></form>
 <h3>最近通知（最多 10 筆）</h3>
-<div class="notice-alert-records">{% for row in alert_view.records %}<div class="notice-alert-row"><a class="notice-alert-title" href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{{ row.current_title }}</a><span class="state-badge status-{{ {'sent':'active', 'pending':'upcoming', 'failed':'ended', 'skipped':'unknown'}[row.state] }}">{{ alert_view.labels[row.state] }}</span><time datetime="{{ (row.last_sent_at or row.first_seen_at).isoformat() }}">{{ (row.last_sent_at or row.first_seen_at)|taipei_time }}</time>{% if row.last_error %}<p class="notice-alert-error">{{ row.last_error }}</p>{% endif %}</div>{% else %}<p>尚無通知紀錄。</p>{% endfor %}</div>
+<div class="notice-alert-records">{% for row in alert_view.records %}<div class="notice-alert-row"><a class="notice-alert-title" href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{{ row.current_title }}</a><span class="state-badge status-{{ {'sent':'active', 'pending':'upcoming', 'failed':'ended', 'skipped':'unknown'}[row.state] }}">{{ alert_view.labels[row.state] }}</span><time datetime="{{ (row.last_sent_at or row.first_seen_at).isoformat() }}">{{ (row.last_sent_at or row.first_seen_at)|taipei_time }}</time>{% if row.last_error %}<p class="notice-alert-error">{% if row.state == 'sent' %}通知已送出，但讀取公告內文時{{ service_reason(row.last_error) }}，未附上公告內文的活動時間。{% else %}通知未送達，{{ service_reason(row.last_error) }}。{{ '請檢查通知設定並傳送測試訊息。' if row.state=='failed' else '系統會自動重試。' }}{% endif %}{{ copy_report('讀取公告內文' if row.state == 'sent' else '傳送公告通知',row.first_seen_at,'通知-' ~ row.first_seen_at.timestamp()|int ~ '-' ~ row.attempts) }}</p>{% endif %}</div>{% else %}<p>尚無通知紀錄。</p>{% endfor %}</div>
 </section>{% endif %}
 <section><h2>檢查官方公告</h2><p>最近 90 天（{{ window.start }} – {{ window.end }}，台北時間）</p>
 {% if auto_check is defined %}<div class="auto-check-status" role="status">
 <p>自動檢查 <span class="state-badge status-{{ 'active' if auto_check.enabled else 'unknown' }}">{{ '已啟用' if auto_check.enabled else '未啟用' }}</span>{% if auto_check.check_time %} 每天 {{ auto_check.check_time }}（台北時間）{% endif %}</p>
 <p>上次成功：{% if auto_check.last_success %}<time datetime="{{ auto_check.last_success.isoformat() }}">{{ auto_check.last_success|taipei_time }}</time>{% else %}尚無成功檢查{% endif %} · 下次檢查：{% if auto_check.next_check_at %}<time datetime="{{ auto_check.next_check_at.isoformat() }}">{{ auto_check.next_check_at|taipei_time }}</time>{% else %}未排程{% endif %}</p>
-{% if auto_check.reason %}<p>{{ auto_check.reason }}</p>{% endif %}{% if auto_check.failure %}<p>{{ auto_check.failure }}</p>{% endif %}
+{% if auto_check.reason %}<p>{{ auto_check.reason }}</p>{% endif %}{% if auto_check.failure %}<p>自動檢查未完成，{{ auto_check.failure_reason }}。請查看下次檢查時間或手動檢查。{% if not run or not run.error_type %}{{ copy_report('自動檢查公告',auto_check.failed_at,'自動檢查') }}{% endif %}</p>{% endif %}
 <p>電腦或網站沒開時不會檢查，下次啟動 5 分鐘後補查。匯入後自動更新搜尋索引，不自動產生摘要。</p>
 </div>{% endif %}
 <form method="post" action="/discover/check" data-loading="notice"><input type="hidden" name="action" value="check"><button{% if progress.active %} disabled{% endif %}>檢查官方公告</button>{% if progress.active %}<span>背景處理中</span>{% endif %}</form>
 {% if run %}<p>{% if run.selected_count == 0 %}沒有需要處理的公告：沒有新公告，追蹤中的公告 {{ recheck_hours|default(6) }} 小時內都檢查過。{% else %}排入 {{ run.selected_count }} 篇處理。{% endif %}</p>{% endif %}
 {% if run %}<p>{% if run.pages == 0 and not run.error_type %}上次排入導覽列公告：{{ run.checked_at|taipei_time }} · 選擇 {{ run.selected_count }} 篇 · 保存 {{ run.saved_count }} 篇{% else %}上次檢查：{{ run.checked_at|taipei_time }} · 讀取 {{ run.pages }} 頁 · 範圍內 {{ run.candidate_count }} 篇 · 新增或更新 {{ run.changed_count }} 篇 · 保存 {{ run.saved_count }} 篇{% endif %}</p>
-{% if run.error_type %}<p role="alert">列表檢查未完成：{{ run.public_message }}</p><details><summary>技術細節</summary><p>{{ run.error_type }}</p><pre>{{ run.error_message }}</pre><pre>{{ run.traceback }}</pre></details>{% endif %}{% endif %}</section>
+ {% if run.error_type %}<p role="alert">列表檢查未完成：{{ notice_issue(run.error_type,run.error_message,listing=true) }}{{ copy_report('檢查官方公告',run.checked_at,run.id) }}</p>{% endif %}{% endif %}</section>
 {% if recent_changes is defined %}<section class="overview-group recent-notice-changes" aria-labelledby="recent-notice-heading">
 {% call group_heading('最近 7 天的變化（' ~ recent_changes.entries|length ~ '）', 'recent-notice-heading') %}含今天共 7 個台北日期，需要處理的公告排在前面{% endcall %}
 {% if not read_only and summary_count|default(0) %}<p><a href="/summaries">{{ summary_count }} 個方法可以產生摘要 ▸</a></p>{% endif %}
@@ -61,10 +62,10 @@
 {% if progress.active %}<p>可以離開這頁，完成後清單會自動更新。</p>{% endif %}
 <ul id="discovery-results">{% for item in progress.recent %}<li>{{ item.title }}：{{ item.result }}</li>{% endfor %}</ul></section>{% endif %}
 {% if failures %}<section id="failures" class="notice-failures"><h2>失敗（{{ failures|length }}）</h2>
-{% for job in failures %}<article class="notice-failure"><h3>{{ job.title }}</h3><p>{{ job.public_message.rstrip('。．. ') }} · 嘗試 {{ job.attempts }} 次</p><p><a href="/discover/{{ job.notice_id }}">詳情頁</a></p>
+{% for job in failures %}<article class="notice-failure"><h3>{{ job.title }}</h3><p>{{ notice_issue(job.error_type,job.error_message) }} · 嘗試 {{ job.attempts }} 次</p><p><a href="/discover/{{ job.notice_id }}">詳情頁</a></p>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/removed"><input type="hidden" name="action" value="removed"><button>標記已下架</button></form>
-<details><summary>技術細節</summary><p>{{ job.error_type }}</p><pre>{{ job.error_message }}</pre><pre>{{ job.traceback }}</pre></details></article>{% endfor %}</section>{% endif %}
+{{ copy_report('處理公告',job.updated_at,job.notice_id) }}</article>{% endfor %}</section>{% endif %}
 {% if unmatched_notices %}<section class="overview-group unmatched-notices" aria-labelledby="unmatched-title">
 {% call group_heading('未找到對應活動的異動公告（' ~ unmatched_notices|length ~ '）', 'unmatched-title') %}可先到來源公告人工拆分，再重新比對{% endcall %}
 {% call card_grid(3) %}{% for entry in unmatched_notices %}<li><article class="activity-row list-card-content unmatched-notice-card">

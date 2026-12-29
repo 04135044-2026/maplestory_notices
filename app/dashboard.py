@@ -3,11 +3,12 @@
 import logging
 from collections import Counter, defaultdict
 from datetime import timedelta
+from pathlib import Path
 from typing import Annotated
 
 import sqlalchemy as sa
 from fastapi import Depends, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.engine import Connection
 
 from app import image_routes, image_rules, reward_class_page, summary_jobs
@@ -73,40 +74,62 @@ def notice_work(c, state, now):
     )
 
 
-def failed_summaries(c):
+def failed_summaries(c, rows):
+    needed = {
+        row["method_id"]: row["notice_title"]
+        for row in rows
+        if row["category"] in {"official_updated", "not_generated"}
+    }
+    if not needed:
+        return []
     jobs, drafts = m.summary_jobs, m.summary_drafts
-    terminal = (
-        sa.select(drafts.c.id)
-        .where(
-            drafts.c.job_id == jobs.c.id,
-            drafts.c.status == "failed",
+    latest = {}
+    completed = set()
+
+    def record(method_id, when, failed):
+        # A successful retry supersedes earlier failures even if later rejected.
+        if method_id not in latest or when > latest[method_id][0]:
+            latest[method_id] = (when, failed)
+
+    for job_id, method_id, status, terminal, created_at in c.execute(
+        sa.select(
+            drafts.c.job_id,
+            drafts.c.method_id,
+            drafts.c.status,
             drafts.c.record["terminal"].as_boolean(),
+            drafts.c.created_at,
+        ).where(drafts.c.method_id.in_(needed))
+    ):
+        if status != "attempt":
+            completed.add((job_id, method_id))
+        if terminal and status != "superseded":
+            record(method_id, created_at, status == "failed")
+
+    for job_id, contexts, updated_at in c.execute(
+        sa.select(jobs.c.id, jobs.c.contexts, jobs.c.updated_at).where(
+            jobs.c.status.in_(["stopped", "interrupted", "failed"])
         )
-        .exists()
-    )
-    return list(
-        c.scalars(
-            sa.select(m.notices.c.title)
-            .join(jobs, jobs.c.notice_id == m.notices.c.id)
-            .where(
-                jobs.c.status.in_(["stopped", "interrupted", "failed"])
-                | ((jobs.c.status == "done") & terminal)
-            )
-            .distinct()
-        )
+    ):
+        for context in contexts:
+            method_id = context["method_id"]
+            if method_id in needed and (job_id, method_id) not in completed:
+                record(method_id, updated_at, True)
+    return sorted(
+        {needed[method_id] for method_id, (_, failed) in latest.items() if failed}
     )
 
 
 def summary_tasks(c):
     by_category = defaultdict(dict)
-    for row in summary_jobs.inventory(c):
+    rows = summary_jobs.inventory(c)
+    for row in rows:
         by_category[row["category"]][row["notice_id"]] = row["notice_title"]
     generate = by_category["official_updated"] | by_category["not_generated"]
     return [
         task(
             "摘要",
             "產生失敗或停住",
-            failed_summaries(c),
+            failed_summaries(c, rows),
             "篇",
             "未完成的方法會繼續顯示官方原文。",
             "/summaries#work",
@@ -426,6 +449,12 @@ def install_dashboard(app, templates, clock, connection_dependency):
             name="dashboard.html",
             context=data,
             headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/admin.js", dependencies=private)
+    def admin_script():
+        return FileResponse(
+            Path(__file__).parent / "static/admin.js", media_type="text/javascript"
         )
 
     @app.get("/admin/counts", dependencies=private)

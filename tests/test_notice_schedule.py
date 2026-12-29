@@ -236,6 +236,7 @@ def test_failures_survive_restart_and_do_not_modify_existing_activities(backgrou
     now[0] += timedelta(hours=3)
     assert not service.run_once()
     assert b.http.request.call_count == 3
+    assert service.view(b.conn)["failure_reason"] == "連線逾時"
     now[0] = at(21)
     assert service.run_once()
     assert nonempty_snapshot(b.conn, tables) == before

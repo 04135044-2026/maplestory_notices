@@ -138,7 +138,7 @@ def test_kinds_and_actions(site, monkeypatch):
         "notice_work",
         lambda *a: (["公告丙"], ("處理公告內容", "失敗", "昨天", "手動重試")),
     )
-    monkeypatch.setattr(d, "failed_summaries", lambda c: ["公告丁"])
+    monkeypatch.setattr(d, "failed_summaries", lambda c, rows: ["公告丁"])
     page = BeautifulSoup(client.get("/admin").text, "html.parser")
     assert len(page.select("[data-task]")) == 9
     assert "not_needed" not in page.text
@@ -456,7 +456,9 @@ def test_sticky_offsets_and_image_links(site, tmp_path, viewport):
     <section data-group-panel="appearance"></section>
     <details data-needs-review><summary>核對</summary></details>
     <a class="image-original"></a>
-    <table class="image-review-table"><tr><th>標題</th></tr></table>
+    <div class="image-table image-review-table"><table data-rows="test">
+      <thead><tr><th>品名</th><th>操作</th></tr></thead>
+      <tbody><tr><td>第一列</td><td>確認</td></tr></tbody></table></div>
     <details open class="summary-card">
       <summary>摘要</summary><div class="summary-evidence"></div>
     </details>
@@ -468,7 +470,7 @@ def test_sticky_offsets_and_image_links(site, tmp_path, viewport):
         + """
     const bar=document.querySelector('.admin-bar');
     const height=bar.getBoundingClientRect().height;
-    const required=['.image-original','.image-review-table th','.summary-card>summary'];
+    const required=['.image-original','.summary-card>summary'];
     if (innerWidth>700) required.push(
       '.summary-evidence','.manage-layout .method-evidence','.split-sidebar');
     const good=required.every(sel=>{
@@ -476,6 +478,19 @@ def test_sticky_offsets_and_image_links(site, tmp_path, viewport):
       const css=getComputedStyle(node);
       return css.position!=='sticky' || parseFloat(css.top)>=height-.1;
     });
+    const box=document.querySelector('.image-review-table');
+    const head=box.querySelector('th');
+    const first=box.querySelector('td');
+    const cellTop=node=>node.getBoundingClientRect().top;
+    let aligned;
+    if (innerWidth>700) {
+      for(let i=0;i<40;i++) first.parentNode.after(first.parentNode.cloneNode(true));
+      aligned=Math.abs(cellTop(head)-cellTop(box))<2 &&
+        head.getBoundingClientRect().bottom<=cellTop(first)+1;
+      box.scrollTop=160;
+      aligned=aligned && box.scrollTop>0 && Math.abs(cellTop(head)-cellTop(box))<2;
+    } else aligned=!head.offsetHeight && first.offsetHeight>0;
+    document.body.dataset.aligned=String(aligned);
     const hashes=['#text','#pending','#conflict','#review'];
     const pass=hashes.every(hash=>{
       showGroup('appearance');
@@ -495,3 +510,4 @@ def test_sticky_offsets_and_image_links(site, tmp_path, viewport):
     )
     out = render_group_page(html, tmp_path, viewport)
     assert 'data-ok="true"' in out.stdout, (out.stdout[:280], out.stderr[-200:])
+    assert 'data-aligned="true"' in out.stdout

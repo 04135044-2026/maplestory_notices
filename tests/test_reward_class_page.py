@@ -267,6 +267,7 @@ def test_failure_is_sanitized_and_unclassified_names_remain(classes):
     assert (
         "class-test-secret" not in classes.client.get(result.headers["location"]).text
     )
+    assert "複製給 Claude" in classes.client.get(result.headers["location"]).text
     assert "class-test-secret" not in str(
         classes.conn.execute(sa.select(m.model_calls)).mappings().all()
     )
@@ -280,6 +281,10 @@ def test_restart_does_not_repeat_uncertain_inflight_call(classes):
     )
     assert not classes.worker.run_once()
     assert job(classes)["status"] == "failed" and len(classes.model.calls) == 0
+    assert (
+        "分類已中斷"
+        in classes.client.get(f"/rewards/classes/runs/{job(classes)['id']}").text
+    )
 
 
 def test_restart_preserves_completed_batch_and_invalid_output_is_reviewable(classes):

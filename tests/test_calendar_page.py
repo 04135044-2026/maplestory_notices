@@ -100,7 +100,8 @@ def test_dates_originals_group_order_unknown_and_accessibility(web):
     ] == ["優惠甲<script>", "優惠乙"]
     assert "另一日優惠" not in soup.select_one("aside").text
     assert all(
-        s.get("src") == "/partial.js" and not s.text for s in soup.select("script")
+        s.get("src") in {"/partial.js", "/admin.js"} and not s.text
+        for s in soup.select("script")
     )
     daily = soup.select_one(".calendar-sunday")
     assert daily["title"] == records[0]["activity_title"]

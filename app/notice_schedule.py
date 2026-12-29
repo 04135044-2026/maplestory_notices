@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 
 from app import models as m
+from app.admin_failures import service_reason
 from app.notice_jobs import ERROR_FIELDS, DiscoveryBusy, batch_gate, check_notices
 
 logger = logging.getLogger(__name__)
@@ -224,12 +225,19 @@ class NoticeSchedule:
         )
         enabled = reason is None and not self.stop_event.is_set()
         next_at, failure = None, self.last_error
+        failure_reason = "背景檢查中斷，至少 30 分鐘後再試" if failure else None
+        failed_at = now
         if self.check_time:
             slot = latest_slot(now, self.check_time)
             recent = [r for r in runs if r["checked_at"] >= slot]
             errors = [r for r in recent if any(r[k] for k in ERROR_FIELDS)]
             if errors and not any(r["checked_at"] >= slot for r in success):
                 latest_error = max(errors, key=lambda r: r["checked_at"])
+                failed_at = latest_error["checked_at"]
+                if not failure:
+                    failure_reason = service_reason(
+                        latest_error["error_message"], latest_error["error_type"]
+                    )
                 failure = (
                     failure
                     or latest_error.get("public_message")
@@ -254,4 +262,6 @@ class NoticeSchedule:
             last_success=max((r["checked_at"] for r in success), default=None),
             next_check_at=next_at,
             failure=failure,
+            failure_reason=failure_reason,
+            failed_at=failed_at,
         )

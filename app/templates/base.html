@@ -108,7 +108,7 @@
       .image-table td { padding: .2rem; }
       .image-table textarea { width: 100%; min-width: 0; resize: none; overflow: hidden; padding: .2rem; line-height: 1.5; }
       .image-review-table { max-width: 100%; max-height: 65vh; overflow: auto; width: fit-content; }
-      .image-review-table th { position: sticky; top: var(--bar-height); background: var(--surface); z-index: 1; }
+      .image-review-table th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
       .image-diff [aria-pressed="true"] { background: var(--deep); color: var(--surface); }
       @media(min-width:701px) {
         .image-review-columns { grid-template-columns: fit-content(40%) minmax(0,1fr); }
@@ -124,6 +124,7 @@
         .appearance-previews img { max-width: 100%; }
         [data-compact-field] { max-width: 100%; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; resize: none; overflow: hidden; }
         .image-review-table { width: 100%; max-height: none; overflow: visible; }
+        .image-review-table th { top: var(--bar-height); }
         .image-review-table table[data-rows] { width: 100%; }
       }
       .image-table [data-rows] td:last-child { width: 1%; white-space: nowrap; }
@@ -378,46 +379,7 @@
     <footer class="site-footer">非官方網站。活動資料整理自官方公告，請以官方公告為準。</footer>
     <div class="mobile-navigation"><nav class="site-nav" aria-label="手機主要分頁">{{ links() }}{{ admin() }}</nav></div>
     {% if not read_only %}
-    <script>
-    (() => {
-      const badges = document.querySelectorAll('.admin-count');
-      const storageKey = 'admin-counts';
-      const inAdmin = document.querySelector('.admin-bar');
-      function showCounts(values) {
-        badges.forEach(b => b.textContent = values[b.dataset.count] || '');
-      }
-      let timer;
-      let version = 0;
-      async function updateCounts() {
-        const current = ++version;
-        try {
-          const response = await fetch('/admin/counts', {cache:'no-store'});
-          if (!response.ok) return;
-          const counts = await response.json();
-          if (version !== current) return;
-          showCounts(counts);
-          sessionStorage.setItem(storageKey, JSON.stringify({time:Date.now(), counts}));
-        } catch { /* Keep the navigation usable offline. */ }
-      }
-      document.addEventListener('admin-change', () => {
-        clearTimeout(timer);
-        timer = setTimeout(updateCounts, 100);
-      });
-      window.addEventListener('pageshow', event => {
-        if (event.persisted && location.pathname === '/admin') location.reload();
-        else if (location.pathname !== '/admin') {
-          try {
-            const saved = JSON.parse(sessionStorage.getItem(storageKey));
-            if (inAdmin) sessionStorage.removeItem(storageKey);
-            else if (saved && Date.now() - saved.time < 30000) return showCounts(saved.counts);
-          } catch { /* Storage may be disabled. */ }
-          updateCounts();
-        } else {
-          try { sessionStorage.removeItem(storageKey); } catch {}
-        }
-      });
-    })();
-    </script>
+    <script src="/admin.js" defer></script>
     {% endif %}
   </body>
 </html>

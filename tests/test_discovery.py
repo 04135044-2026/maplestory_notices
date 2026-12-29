@@ -426,7 +426,9 @@ def test_persistence_error_rolls_back_then_records_original_failure(web, monkeyp
 @pytest.mark.parametrize(
     "response",
     [
-        TimeoutError("original timeout"),
+        TimeoutError(
+            "key=secret_api password=secret_pass https://example.org/?q=secret_q"
+        ),
         reply("Server error", 503),
         reply("<html></html>"),
     ],
@@ -447,9 +449,18 @@ def test_failures_log_raw_traceback_and_retry_succeeds(web, response, caplog):
     detail = client.get(posted.headers["location"])
     assert (
         detail.status_code == 200
-        and "技術細節" in detail.text
+        and "技術細節" not in detail.text
+        and "複製給 Claude" in detail.text
+        and attempt["error_type"] not in detail.text
+        and "Traceback" not in detail.text
         and "重試" in detail.text
     )
+    if isinstance(response, TimeoutError):
+        assert (
+            str(response) in attempt["error_message"] and str(response) in caplog.text
+        )
+        for secret in ("secret_api", "secret_pass", "secret_q"):
+            assert secret not in detail.text
     fake.responses = [reply(HTML)]
     retry = client.post(
         posted.headers["location"] + "/retry",
@@ -528,9 +539,10 @@ def test_invalid_urls_private_pages_cross_site_and_escaped_content(web):
     assert "&lt;script&gt;" in page.text
     assert not BeautifulSoup(page.text, "html.parser").select("script:not([src])")
     source = client.get(result.headers["location"] + "/original")
-    assert "&lt;title&gt;" in source.text and not BeautifulSoup(
-        source.text, "html.parser"
-    ).select("script")
+    assert "&lt;title&gt;" in source.text
+    scripts = BeautifulSoup(source.text, "html.parser").select("script")
+    assert [s.get("src") for s in scripts] == ["/admin.js"]
+    assert not scripts[0].text
     app.state.read_only = True
     for path in (
         "/discover",

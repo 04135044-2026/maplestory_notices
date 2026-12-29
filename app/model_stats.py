@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.engine import Connection
 
 from app import models as m
+from app.admin_failures import model_failures
 from app.model_call_import import available
 from app.periods import TAIPEI
 from app.writes import require_private_page
@@ -111,6 +112,7 @@ def model_statistics(connection, now, period="30"):
         "groups": groups,
         "final_success": final_success,
         "failures": failures,
+        "failure_groups": model_failures(failures),
     }
 
 

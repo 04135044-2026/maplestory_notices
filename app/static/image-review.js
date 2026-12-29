@@ -22,7 +22,7 @@ async function refreshProgress() {
     status.dataset.imageStatus = next.dataset.imageStatus;
     for (const job of document.querySelectorAll('[data-image-job]')) {
       const updated = [...page.querySelectorAll('[data-image-job]')].find(item => item.dataset.imageJob === job.dataset.imageJob);
-      if (updated) job.querySelector('[data-job-summary]').textContent = updated.querySelector('[data-job-summary]').textContent;
+      if (updated) job.replaceWith(updated);
     }
     if (next.dataset.imageStatus === 'running') {
       setTimeout(refreshProgress, 3000);
@@ -491,6 +491,15 @@ function setupNameMenu(input, saveName) {
       hint.textContent = candidates.length ? '沒有符合的名稱，請直接輸入' : '公告沒有候選名稱，請直接輸入';
       menu.append(hint);
     }
+    if (query.trim() && !candidates.some(([title]) => title === query)) {
+      const custom = document.createElement('div');
+      custom.id = 'image-option-' + index;
+      custom.setAttribute('role', 'option');
+      custom.dataset.title = query;
+      custom.textContent = '使用自訂名稱：' + query;
+      custom.onclick = () => choose(query);
+      menu.append(custom);
+    }
     input.setAttribute('aria-expanded', 'true');
     menu.hidden = false;
     menu.scrollTop = 0;
@@ -504,7 +513,10 @@ function setupNameMenu(input, saveName) {
   input.addEventListener('focus', () => open());
   input.addEventListener('click', () => open());
   input.addEventListener('input', () => open(input.value));
-  input.addEventListener('blur', () => { close(); saveName(); });
+  input.addEventListener('blur', () => {
+    input.value = input.defaultValue;
+    close();
+  });
   input.addEventListener('keydown', event => {
     if (event.isComposing) return;
     if (event.key === 'Escape') {
@@ -544,6 +556,8 @@ document.querySelectorAll('[data-group-form]').forEach(form => {
   };
   form.addEventListener('submit', event => {
     event.preventDefault();
+    name.value = name.defaultValue;
+    name.blur();
     saveImageGroup(form, event.submitter?.value || form.closest('[data-group-card]').dataset.group, name.value, undefined, 'group', true);
   });
   if (!name.disabled) setupNameMenu(name, saveName);
@@ -553,7 +567,7 @@ document.querySelectorAll('[data-rule-conflict] form').forEach(form => {
     event.preventDefault();
     const card = form.closest('[data-group-card]');
     const groupForm = card.querySelector('[data-group-form]');
-    saveImageGroup(groupForm, card.dataset.group, groupForm.elements.title.value, undefined, event.submitter.value);
+    saveImageGroup(groupForm, card.dataset.group, groupForm.elements.title.defaultValue, undefined, event.submitter.value);
   });
 });
 
@@ -580,7 +594,7 @@ function showConflictNotice(card) {
     const button = document.createElement('button'); button.textContent = label;
     button.onclick = () => saveImageGroup(
       card.querySelector('[data-group-form]'), card.dataset.group,
-      card.querySelector('[name=title]').value, undefined, command,
+      card.querySelector('[name=title]').defaultValue, undefined, command,
     );
     box.append(button);
   }

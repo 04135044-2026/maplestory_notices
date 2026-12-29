@@ -103,7 +103,8 @@ def test_toggle_seen_missing_and_get_is_read_only(client):
     )
     html = BeautifulSoup(web.get("/watch").text, "html.parser")
     assert "來源待確認" in html.text and '<script>未知&"</script>' in html.text
-    assert not html.select("script")
+    assert [s.get("src") for s in html.select("script")] == ["/admin.js"]
+    assert not html.script.text
     assert web.post("/watch/seen", data={"id": "missing"}).status_code == 404
     assert (
         web.post("/watch", data={"id": "missing"}, follow_redirects=False).status_code

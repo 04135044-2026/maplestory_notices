@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import models as m
 from app.activity_titles import activity_title
+from app.admin_failures import draft_issue, notice_issue, service_reason, summary_issue
 from app.calendar import calendar_month
 from app.calendar_display import calendar_selection, present_calendar
 from app.calendar_export import EMPTY_SELECTION, clip_export_activity, export_calendar
@@ -77,6 +78,14 @@ templates.env.filters["question_days"] = question_days
 templates.env.filters["notice_groups"] = notice_groups
 templates.env.filters["key_terms"] = highlight_key_terms
 templates.env.filters["reward_sentence"] = highlight_reward_sentence
+
+
+templates.env.globals.update(
+    notice_issue=notice_issue,
+    service_reason=service_reason,
+    summary_issue=summary_issue,
+    draft_issue=draft_issue,
+)
 
 
 def valid_span(value):

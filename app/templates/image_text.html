@@ -1,10 +1,17 @@
 {% extends 'base.html' %}
+{% from "failure.html" import copy_report %}
 {% macro sources(card) %}<div class="image-sources" data-activity-title="{{ card.sources[0].title if card.sources else '' }}">{% for source in card.sources %}<p>{{ source.title }}{% if source.official_url %} · <a href="{{ source.official_url }}" target="_blank" rel="noopener noreferrer">官方公告</a> · <a href="/activities/{{ source.id }}">活動頁</a>{% endif %}</p>{% endfor %}</div>{% endmacro %}
 {% block content %}
 <h1>圖片文字</h1><p><a href="#selection">挑選圖片</a> · <a href="#review">圖片文字清單與核對</a> · <a href="/image-text">更新進度</a></p>
 <div id="work"></div><p data-image-status="{{ 'running' if running else 'done' }}">{{ '圖片工作處理中，進度會自動更新。' if running else '' }}</p>
 {% if not can_edit %}<p>圖片文字功能關閉或唯讀，僅供查看。</p>{% endif %}
-{% for job in work %}<section data-image-job="{{ job.id }}"><p data-job-summary>{{ job.summary }}</p>{% for failure in job.failures %}<p>{{ failure }}</p>{% endfor %}
+{% for job in work %}<section data-image-job="{{ job.id }}"><p data-job-summary>{{ job.summary }}</p> {% for failure in job.failures %}<p>{{ failure }}</p>{% endfor %}
+{% if job.failures or job.status in ['paused','stopped','interrupted','failed'] %}
+  {% if job.status == 'interrupted' %}<p>工作中斷，請確認圖片功能已開啟後按「繼續」。</p>
+  {% elif job.status == 'stopped' %}<p>工作已停止，按「繼續」可處理剩下的圖片。</p>
+  {% elif not job.failures %}<p>原因不明，請稍後按「繼續」。</p>{% endif %}
+  {{ copy_report(job.label, job.updated_at, job.id) }}
+{% endif %}
 {% if can_edit and job.status in ['queued','running','paused','stopped','interrupted'] %}<form method="post" action="/image-text/action"><input type="hidden" name="id" value="{{ job.id }}"><button name="action" value="{{ 'stop' if job.status in ['queued','running'] else 'resume' }}">{{ '停止' if job.status in ['queued','running'] else '繼續' }}</button></form>{% endif %}</section>{% endfor %}
 {% if can_edit %}<form method="post" action="/image-text/action"><button name="action" value="classify">檢查新圖片</button><button name="action" value="reclassify">重新分類</button></form>{% endif %}
 <style>
