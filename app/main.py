@@ -32,6 +32,7 @@ from app.calendar_export_display import (
 from app.calendar_export_store import record_exports, saved_exports
 from app.config import Settings, postgres_url
 from app.corrections import ACTIONS, ORIGINS
+from app.dashboard import install_dashboard
 from app.db import Database, create_database
 from app.discover_routes import install_discovery
 from app.discovery_worker import DiscoveryWorker
@@ -293,6 +294,7 @@ def create_app(
     install_reward_classes(app, templates, clock, search_connection)
     install_summaries(app, templates, clock, search_connection)
     install_images(app, templates, clock, search_connection, settings)
+    install_dashboard(app, templates, clock, search_connection)
     app.state.summary_worker = summary_worker
     if (
         summary_worker is None

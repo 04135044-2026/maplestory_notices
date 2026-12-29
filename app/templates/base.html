@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}新楓之谷公告懶人包{% endblock %}</title>
     <style>
-      :root { --brand: #96643a; --deep: #7c5130; --wash: #f9f4ec; --line: #e8dcc9; --warning: #f0c869; --qa-highlight: #fff2a6; --ink: #231815; --muted: #6b5a54; --surface: #ffffff; --soft: #f1e8dc; --danger: #8b261b; --danger-wash: #fff0ed; --remind: #f0c869; --overlay: rgb(35 24 21 / 45%); --shadow: rgb(35 24 21 / 30%); }
+      :root { --pending-border: #dbab00; --pending-wash: #fff8dc; --pending-yellow: #ffda50; --badge-ink: #000000; --brand: #96643a; --deep: #7c5130; --wash: #f9f4ec; --line: #e8dcc9; --warning: #f0c869; --qa-highlight: #fff2a6; --ink: #231815; --muted: #6b5a54; --surface: #ffffff; --soft: #f1e8dc; --danger: #8b261b; --danger-wash: #fff0ed; --remind: #f0c869; --overlay: rgb(35 24 21 / 45%); --shadow: rgb(35 24 21 / 30%); }
       strong.key-term { white-space: nowrap; background: var(--remind); color: var(--ink); font-weight: 700; }
       .qa-page, .qa-activity { min-width: 0; overflow-wrap: anywhere; }
       .notice-alerts { margin-bottom: 1.5rem; padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: .75rem; overflow-wrap: anywhere; }
@@ -76,7 +76,7 @@
       .image-card img { max-width: 100%; height: auto; }
       .image-card textarea { width: 100%; }
       .image-columns { align-items: start; }
-      .image-original { position: sticky; top: 0; max-height: 90vh; overflow: auto; }
+      .image-original { position: sticky; top: var(--bar-height); max-height: calc(90vh - var(--bar-height)); overflow: auto; }
       .image-check { display: flex; align-items: center; gap: .4rem; }
       .image-check input, .image-cards input { width: auto; margin: 0; }
       .image-cards .image-card { display: block; padding: .75rem; border: 1px solid var(--line); }
@@ -90,7 +90,8 @@
       [data-group-tab][aria-selected="true"] { background: var(--deep); color: var(--surface); border: 2px solid var(--deep); font-weight: bold; }
       [data-group-tab][aria-selected="false"] { background: var(--wash); color: var(--deep); }
       [data-group-notice]:empty, [data-group-status]:empty { display: none; }
-      [data-group-notice] { position: fixed; bottom: 5rem; left: 50%; transform: translateX(-50%); z-index: 100; max-width: calc(100vw - 2rem); margin: 0; padding: .5rem; background: var(--surface); border: 2px solid var(--deep); box-shadow: 0 2px 8px var(--shadow); }
+      .image-feedback:empty, .image-feedback:not(:has(button)):has([data-group-notice]:empty) { display:none; }
+      .image-feedback { max-height:40vh; overflow:auto; overflow-wrap:anywhere; position: fixed; bottom: 5rem; left: 50%; transform: translateX(-50%); z-index: 100; max-width: calc(100vw - 2rem); margin: 0; padding: .5rem; background: var(--surface); border: 2px solid var(--deep); box-shadow: 0 2px 8px var(--shadow); }
       .image-sources p, [data-group-status] { margin: .25rem 0; }
       [data-name-choice] { margin: 0; }
       [data-group-form] { display: grid; gap: .25rem; margin: 0; }
@@ -107,7 +108,7 @@
       .image-table td { padding: .2rem; }
       .image-table textarea { width: 100%; min-width: 0; resize: none; overflow: hidden; padding: .2rem; line-height: 1.5; }
       .image-review-table { max-width: 100%; max-height: 65vh; overflow: auto; width: fit-content; }
-      .image-review-table th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+      .image-review-table th { position: sticky; top: var(--bar-height); background: var(--surface); z-index: 1; }
       .image-diff [aria-pressed="true"] { background: var(--deep); color: var(--surface); }
       @media(min-width:701px) {
         .image-review-columns { grid-template-columns: fit-content(40%) minmax(0,1fr); }
@@ -278,12 +279,12 @@
       .manage-fields .correction-field:first-child { margin-top: 0; }
       .manage-layout:has(> .method-evidence[open]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
       .manage-layout > .method-evidence { grid-column: 1 / -1; margin: 0; }
-      .manage-layout > .method-evidence[open] { grid-column: 2; grid-row: 1; position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow: auto; }
+      .manage-layout > .method-evidence[open] { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--bar-height) + 1rem); max-height: calc(100dvh - var(--bar-height) - 2rem); overflow: auto; }
       .manage-layout:has(> .method-evidence[open]) > .manage-fields { grid-column: 1; grid-row: 1; }
       .manage-controls { margin-bottom: 1rem; }
       .correction-editor { margin-top: 1rem; }
       .split-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr); gap: 1rem; align-items: start; }
-      .split-sidebar { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow: auto; }
+      .split-sidebar { position: sticky; top: calc(var(--bar-height) + 1rem); max-height: calc(100dvh - var(--bar-height) - 2rem); overflow: auto; }
       .split-sidebar form { margin: .5rem 0; } .split-sidebar #split-editor { display: grid; }
       .split-blocks { max-height: calc(100dvh - 2rem); overflow-y: auto; scrollbar-gutter: stable; }
       .split-blocks article { margin-bottom: .5rem; }
@@ -307,15 +308,22 @@
       .brand { display: flex; align-items: center; gap: .6rem; font-size: 1.25rem; font-weight: 800; color: inherit; text-decoration: none; }
       .brand svg { width: 30px; height: 30px; flex-shrink: 0; }
       .desktop-navigation, .site-nav { display: flex; }
-      .site-nav > a, .admin-menu > summary { display: flex; align-items: center; padding: 1rem; color: inherit; text-decoration: none; }
+      .site-nav > a { display: flex; align-items: center; padding: 1rem; color: inherit; text-decoration: none; }
       .site-nav > a[aria-current=page] { background: var(--deep); box-shadow: inset 0 -4px var(--warning); font-weight: 700; }
-      .admin-menu { position: relative; margin: 0; padding: 0; border: 0; border-radius: 0; }
-      .admin-menu > summary { height: 100%; list-style: none; cursor: pointer; }
-      .admin-menu > summary::after { content: ' ▾'; margin-left: .4rem; }
-      .admin-menu > summary::-webkit-details-marker { display: none; }
-      .admin-links { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 10rem; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 4px 12px var(--line); }
-      .admin-links a { display: block; padding: .6rem 1rem; color: var(--deep); text-decoration: none; }
-      .admin-links a:hover { background: var(--soft); }
+      .admin-count { display:inline-block; background:var(--warning); color:var(--badge-ink); padding:0 .38em; margin-left:.2em; font-size:.87em; font-weight:700; line-height:1.45; border-radius:1em; }
+      .admin-entry { justify-content:center; gap:.15rem; }
+      .admin-count:empty { display:none; }
+      .admin-bar { position:sticky; top:0; z-index:25; background:var(--surface); box-shadow:0 2px 5px var(--line); }
+      .admin-bar > div { display:flex; max-width:78rem; margin:auto; padding:0 1rem; }
+      .admin-bar a { color:var(--deep); text-decoration:none; display:flex; align-items:center; justify-content:center; white-space:nowrap; height:var(--bar-height); box-sizing:border-box; padding:0 .8rem; border-bottom:3px solid transparent; }
+      .admin-bar a:hover, .admin-bar a[aria-current] { background:var(--soft); border-color:var(--brand); }
+      .admin-bar a[aria-current] { font-weight:700; }
+      :root { --bar-height:0px; }
+      html:has(.admin-bar) { --bar-height:2.9rem; scroll-padding-top:calc(var(--bar-height) + .5rem); }
+      @media(max-width:700px){
+        .admin-bar > div { justify-content:space-evenly; padding:0; }
+        .admin-bar a { font-size:min(3.55vw,1rem); padding:0; }
+      }
       a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid currentColor; outline-offset: -3px; }
       .site-footer { max-width: 78rem; margin: 1.25rem auto 0; padding: 1.25rem 1rem 2rem; font-size: .875rem; color: var(--muted); }
       main { min-width: 0; overflow-wrap: anywhere; }
@@ -328,9 +336,6 @@
         .mobile-navigation .site-nav { flex: 1; min-width: 0; }
         .mobile-navigation .site-nav > a { flex: 1; justify-content: center; padding: .8rem 0; }
         .mobile-navigation .site-nav > a[aria-current=page] { background: var(--brand); color: var(--surface); box-shadow: none; }
-        .mobile-navigation .admin-menu { flex: 0 0 20%; }
-        .mobile-navigation summary { justify-content: center; padding: .8rem 0; }
-        .mobile-navigation .admin-links { top: auto; bottom: 100%; max-height: 70dvh; overflow-y: auto; }
         .site-footer { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
         .model-totals { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
       }
@@ -349,19 +354,70 @@
       {% if not read_only %}<a href="/watch" {% if current_path == '/watch' %}aria-current="page"{% endif %}>關注</a>
       <a href="/qa" {% if current_path.startswith('/qa') %}aria-current="page"{% endif %}>問答</a>{% endif %}
     {% endmacro %}
+    {% set sections = [('/admin','總覽'),('/discover','公告'),('/summaries','摘要'),('/image-text','圖片'),('/rewards/classes','獎勵'),('/terms','術語'),('/stats/models','用量')] %}
+    {% set active = namespace(path='') %}
+    {% for path,label in sections if current_path == path or current_path.startswith(path ~ '/') %}
+      {% set active.path = path %}
+    {% endfor %}
+    {% macro badge(key) -%}
+      {% set value = (counts|default({})).get(key) %}<b class="admin-count" data-count="{{ key }}">{{ value or '' }}</b>
+    {%- endmacro %}
     {% macro admin() %}{% if not read_only %}
-      {% set admin_paths = ['/discover', '/terms', '/rewards/classes', '/stats/models', '/image-text'] %}
-      <details class="admin-menu"><summary{% if current_path in admin_paths %} aria-current="page"{% endif %}>管理</summary><div class="admin-links">
-        {% if image_review_ready|default(false) %}<a href="/image-text"{% if current_path == "/image-text" %} aria-current="page"{% endif %}>圖片文字</a>{% endif %}
-        {% for path, label in [('/discover', '公告'), ('/terms', '術語'), ('/rewards/classes', '獎勵分類'), ('/stats/models', '模型統計')] %}<a href="{{ path }}"{% if current_path == path %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
-      </div></details>
+      <a class="admin-entry" href="/admin"{% if active.path %} aria-current="page"{% endif %}>管理{{ badge('total') }}</a>
     {% endif %}{% endmacro %}
     <header class="site-header"><div class="header-inner">
       <a class="brand" href="/"><svg viewBox="-92 -106 184 184" aria-hidden="true"><path fill="currentColor" d="M0 -100 L17 -69 L34 -78 L25 -32 L47 -55 L53 -42 L78 -47 L70 -22 L84 -14 L45 17 L50 33 L5 27 L6 72 L-6 72 L-5 27 L-50 33 L-45 17 L-84 -14 L-70 -22 L-78 -47 L-53 -42 L-47 -55 L-25 -32 L-34 -78 L-17 -69Z"/></svg>新楓之谷公告懶人包</a>
       <div class="desktop-navigation"><nav class="site-nav" aria-label="主要分頁">{{ links() }}{{ admin() }}</nav></div>
     </div></header>
+    {% if not read_only and active.path %}
+    <nav class="admin-bar" aria-label="管理分頁"><div>
+      {% for path,label in sections %}<a href="{{ path }}"{% if path == active.path %} aria-current="page"{% endif %}>{{ label }}{% if path != '/admin' %}{{ badge(label) }}{% endif %}</a>{% endfor %}
+    </div></nav>
+    {% endif %}
     <main>{% block content %}{% endblock %}</main>
     <footer class="site-footer">非官方網站。活動資料整理自官方公告，請以官方公告為準。</footer>
     <div class="mobile-navigation"><nav class="site-nav" aria-label="手機主要分頁">{{ links() }}{{ admin() }}</nav></div>
+    {% if not read_only %}
+    <script>
+    (() => {
+      const badges = document.querySelectorAll('.admin-count');
+      const storageKey = 'admin-counts';
+      const inAdmin = document.querySelector('.admin-bar');
+      function showCounts(values) {
+        badges.forEach(b => b.textContent = values[b.dataset.count] || '');
+      }
+      let timer;
+      let version = 0;
+      async function updateCounts() {
+        const current = ++version;
+        try {
+          const response = await fetch('/admin/counts', {cache:'no-store'});
+          if (!response.ok) return;
+          const counts = await response.json();
+          if (version !== current) return;
+          showCounts(counts);
+          sessionStorage.setItem(storageKey, JSON.stringify({time:Date.now(), counts}));
+        } catch { /* Keep the navigation usable offline. */ }
+      }
+      document.addEventListener('admin-change', () => {
+        clearTimeout(timer);
+        timer = setTimeout(updateCounts, 100);
+      });
+      window.addEventListener('pageshow', event => {
+        if (event.persisted && location.pathname === '/admin') location.reload();
+        else if (location.pathname !== '/admin') {
+          try {
+            const saved = JSON.parse(sessionStorage.getItem(storageKey));
+            if (inAdmin) sessionStorage.removeItem(storageKey);
+            else if (saved && Date.now() - saved.time < 30000) return showCounts(saved.counts);
+          } catch { /* Storage may be disabled. */ }
+          updateCounts();
+        } else {
+          try { sessionStorage.removeItem(storageKey); } catch {}
+        }
+      });
+    })();
+    </script>
+    {% endif %}
   </body>
 </html>

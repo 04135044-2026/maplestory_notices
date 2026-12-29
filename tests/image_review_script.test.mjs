@@ -131,7 +131,7 @@ function groupSetup(fail=false) {
   const name={value:'new',defaultValue:'old',disabled:false};
   const controls=[name,{disabled:false}];
   const buttons=[];
-  const status={textContent:'',classList:{add(){},remove(){}},append(button){buttons.push(button);}};
+  const status={parentElement:{append(){}},textContent:'',classList:{add(){},remove(){}},append(button){buttons.push(button);}};
   const checkbox={checked:true,disabled:false};
   const choices={};
   const conflictId={textContent:''};
@@ -139,7 +139,7 @@ function groupSetup(fail=false) {
   const card={classList:{toggle(){}},parentNode:original,nextSibling:sibling,querySelectorAll:()=>[],dataset:{group:'text',groupCard:'abc'},querySelector(s){if(s==='[name=selected]')return checkbox;if(s==='[data-rule-conflict]')return conflict;return choices[s] ||= {};}};
   const form={dataset:{},elements:{title:name},action:{value:'group'},getAttribute:()=>'/image-text/action',closest:()=>card,setAttribute(){},querySelector:()=>({classList:{add(){},remove(){}}}),querySelectorAll:s=>s==='button,input'?controls:[]};
   const counts=['text','appearance','unused'].map(group=>({dataset:{groupCount:group},textContent:0}));
-  const document={querySelector:s=>s==='[data-group-notice]'?status:['#image-names','[data-conflict-notice]','[data-conflict-summary]','[data-conflict-list]'].includes(s)?null:(s.includes('text')?original:destination),querySelectorAll:s=>s==='[data-group-count]'?counts:s.startsWith('[data-group-card]')?(s.includes('"'+card.dataset.group+'"')?[card]:[]):[],createElement(){return {addEventListener(n,fn){this.click=fn;}};}};
+  const document={querySelector:s=>s==='[data-group-notice]'?status:['#image-names','[data-conflict-notice]','[data-conflict-summary]','[data-conflict-list]'].includes(s)?null:(s.includes('text')?original:destination),querySelectorAll:s=>s==='[data-group-count]'?counts:s.startsWith('[data-group-card]')?(s.includes('"'+card.dataset.group+'"')?[card]:[]):[],createElement(){return {setAttribute(){},append(node){if(node.type)buttons.push(node);},addEventListener(n,fn){this.click=fn;}};}};
   const timers=new Map(); let timerId=0;
   const context={document,URLSearchParams,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);},countImages(){},fetch(url, options){assert.equal(url,'/image-text/action');calls++;return new Promise(resolve=>{finish=()=>resolve({ok:!fail,json:async()=>({group:options.body.get('group'),title:options.body.get('title'),undoable:options.body.get('action')==='group'})});});}};
   const source=readFileSync('app/static/image-review.js','utf8');

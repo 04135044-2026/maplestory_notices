@@ -2,16 +2,22 @@
 {% macro sources(card) %}<div class="image-sources" data-activity-title="{{ card.sources[0].title if card.sources else '' }}">{% for source in card.sources %}<p>{{ source.title }}{% if source.official_url %} · <a href="{{ source.official_url }}" target="_blank" rel="noopener noreferrer">官方公告</a> · <a href="/activities/{{ source.id }}">活動頁</a>{% endif %}</p>{% endfor %}</div>{% endmacro %}
 {% block content %}
 <h1>圖片文字</h1><p><a href="#selection">挑選圖片</a> · <a href="#review">圖片文字清單與核對</a> · <a href="/image-text">更新進度</a></p>
-<p data-image-status="{{ 'running' if running else 'done' }}">{{ '圖片工作處理中，進度會自動更新。' if running else '' }}</p>
+<div id="work"></div><p data-image-status="{{ 'running' if running else 'done' }}">{{ '圖片工作處理中，進度會自動更新。' if running else '' }}</p>
 {% if not can_edit %}<p>圖片文字功能關閉或唯讀，僅供查看。</p>{% endif %}
 {% for job in work %}<section data-image-job="{{ job.id }}"><p data-job-summary>{{ job.summary }}</p>{% for failure in job.failures %}<p>{{ failure }}</p>{% endfor %}
 {% if can_edit and job.status in ['queued','running','paused','stopped','interrupted'] %}<form method="post" action="/image-text/action"><input type="hidden" name="id" value="{{ job.id }}"><button name="action" value="{{ 'stop' if job.status in ['queued','running'] else 'resume' }}">{{ '停止' if job.status in ['queued','running'] else '繼續' }}</button></form>{% endif %}</section>{% endfor %}
 {% if can_edit %}<form method="post" action="/image-text/action"><button name="action" value="classify">檢查新圖片</button><button name="action" value="reclassify">重新分類</button></form>{% endif %}
 <style>
 [data-auto-title]{margin:0;font-size:.85rem}
-.image-cards .image-card.is-pending{border:3px solid #dbab00;background:#fff8dc;padding:calc(.75rem - 2px)}
-[data-image-pending]{background:#ffda50;color:#000;font-weight:bold;margin:-.75rem -.75rem .5rem;padding:.3rem .6rem;font-size:.92rem}
-[data-pending-count]{display:block;background:#ffda50;color:#000;font-size:.85rem}
+.image-cards .image-card.is-pending{border:3px solid var(--pending-border);background:var(--pending-wash);padding:calc(.75rem - 2px)}
+[data-image-pending]{background:var(--pending-yellow);color:var(--badge-ink);font-weight:bold;margin:-.75rem -.75rem .5rem;padding:.3rem .6rem;font-size:.92rem}
+[data-pending-count]{background:var(--pending-yellow);color:var(--badge-ink);padding:0 .25em;border-radius:.3em;font-weight:bold}
+[role=tablist]{display:flex;align-items:stretch}
+[data-group-tab]{white-space:nowrap;width:auto}
+@media(max-width:520px){
+  [data-group-tab]{font-size:3.2vw;padding:.5rem .15rem;flex:auto}
+  [data-group-tab] .group-total{font-size:.82em}
+}
 [data-pending-count]:empty{display:none}
 .image-name-field{display:flex;align-items:stretch}
 .image-name-field input{flex:1;min-width:0;width:100%}
@@ -31,7 +37,7 @@
 [data-rule-editor] label{display:block;width:100%}
 [data-rule-editor] textarea{display:block;width:100%;min-height:6em;box-sizing:border-box;margin:.4rem 0 .75rem}
 [data-conflict-notice]{
-  position:fixed;top:1rem;left:1rem;width:fit-content;max-width:min(32rem,100vw - 2rem);
+  position:fixed;top:calc(var(--bar-height) + 1rem);left:1rem;width:fit-content;max-width:min(32rem,100vw - 2rem);
   box-sizing:border-box;max-height:55vh;overflow:auto;overflow-wrap:anywhere;z-index:100;
   background:var(--surface);padding:.8rem;border:2px solid var(--deep);border-radius:.5rem;
   display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;
@@ -47,12 +53,12 @@
 <div data-conflict-list>{% for card in cards if card.conflict %}<p><a href="#image-{{ card.sha256 }}">和規則 {{ card.conflict }} 不同：{{ (card.classification or {}).get('data',{}).get('title') or '未命名圖片' }}</a></p>{% endfor %}</div>
 {% if can_edit and rules_editable %}<form data-rule-editor method="post" action="/image-text/action"><p role="alert">{{ request.state.rule_error|default('') }}</p><label>用自己的話修改規則<textarea name="description" required>{{ request.state.rule_description|default('') }}</textarea></label><button name="action" value="rule_preview">整理規則並預覽</button></form>{% endif %}
 <details><summary>舊版規則</summary>{% for version in rule_history if version.id != rules.id %}<h3>版本 {{ version.id }} · {{ version.created_at|taipei_time|replace("/", "-") }}</h3>{% for rule in version.rules %}<p>{{ rule.id }}：{{ rule.description }} → {{ {'text':'辨識文字','appearance':'只放圖','unused':'不放圖'}[rule.group] }}</p>{% endfor %}{% endfor %}</details></section>
-<h2 id="selection">挑選圖片</h2>
-<p data-group-notice role="status" aria-live="polite"></p>
+<span id="pending"></span><span id="text"></span><h2 id="selection">挑選圖片</h2>
+<div class="image-feedback"><p data-group-notice role="status" aria-live="polite"></p></div>
 <div id="image-names" role="listbox" aria-label="名稱候選" hidden></div>
 <form method="post" action="/image-text/action" id="image-selection"></form>
 {% set groups = [('text','辨識文字','讀取圖片中的文字。'),('appearance','只放圖','在活動頁顯示圖片預覽。'),('unused','不放圖','不在活動頁顯示，仍可查看官方原文。')] %}
-<div role="tablist" aria-label="圖片分組">{% for group,label,description in groups %}<button type="button" role="tab" data-group-tab="{{ group }}" aria-selected="{{ 'true' if group == 'appearance' else 'false' }}">{{ label }}（<span data-group-count="{{ group }}">{{ cards|selectattr('group','equalto',group)|list|length }}</span>）<span data-pending-count="{{ group }}">{% set count = cards|selectattr('group','equalto',group)|selectattr('pending')|list|length %}{% if count %}待確認 {{ count }}{% endif %}</span></button>{% endfor %}</div>
+<div role="tablist" aria-label="圖片分組">{% for group,label,description in groups %}<button type="button" role="tab" data-group-tab="{{ group }}" aria-selected="{{ 'true' if group == 'appearance' else 'false' }}">{{ label }}<span class="group-total">（<span data-group-count="{{ group }}">{{ cards|selectattr('group','equalto',group)|list|length }}</span>）</span><span title="待確認" data-pending-count="{{ group }}">{% set count = cards|selectattr('group','equalto',group)|selectattr('pending')|list|length %}{% if count %}{{ count }}{% endif %}</span></button>{% endfor %}</div>
 {% for group,label,description in groups %}
 <section data-group-panel="{{ group }}" role="tabpanel"{% if group != 'appearance' %} hidden{% endif %}><h3>{{ label }}</h3><p>{{ description }}</p><div class="image-cards">
 {% for card in cards|sort(attribute="pending", reverse=true) if card.group == group %}<div class="image-card{% if card.pending %} is-pending{% endif %}" id="image-{{ card.sha256 }}" data-group-card="{{ card.sha256 }}" data-group="{{ group }}">
@@ -77,7 +83,7 @@
 {% if can_edit %}<button form="image-selection" name="action" value="read" id="read-images">讀取勾選的圖片</button><p>會使用 Claude 與 Codex 訂閱額度。實測每張約使用 Codex 5 小時額度的 0.7%，張數多時可能用完額度；實際用量可能不同。</p>{% endif %}
 <section id="image-review-area"><h2 id="review">圖片文字清單與核對</h2>
 {% if can_edit %}<form id="image-confirm" method="post" action="/image-text/action"><input type="hidden" name="action" value="review"></form>{% endif %}
-{% for card in cards if card.content %}<details class="image-card"{% if card.attention and not card.review %} open{% endif %}><summary>{{ card.content.title or '圖片文字' }} · {% if card.review %}{{ '這張圖不用' if card.review.unused else '已核對' }}{% elif card.attention %}需要核對{% else %}兩家一致{% endif %}</summary>
+{% for card in cards if card.content %}<details class="image-card"{% if not card.review %} data-needs-review{% endif %}{% if card.attention and not card.review %} open{% endif %}><summary>{{ card.content.title or '圖片文字' }} · {% if card.review %}{{ '這張圖不用' if card.review.unused else '已核對' }}{% elif card.attention %}需要核對{% else %}兩家一致{% endif %}</summary>
 {% if can_edit %}<label class="image-check"><input form="image-confirm" type="checkbox" name="confirm" value="{{ card.sha256 }}"{% if not card.attention and not card.review %} checked{% endif %}>確認這張</label>{% endif %}
 <div class="image-columns image-review-columns"><a class="image-original" href="{{ card.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ card.url }}" loading="lazy" alt="官方原圖"></a><section data-review-card="{{ card.sha256 }}">{{ sources(card) }}
 {% if card.outputs|length == 1 %}<p>只有{{ 'Claude' if card.claude else 'Codex' }}讀過</p>{% endif %}

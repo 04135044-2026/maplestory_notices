@@ -368,7 +368,8 @@ def test_image_menu_uses_shared_context(ready):
     for processor in templates.context_processors:
         context.update(processor(request))
     html = templates.env.get_template("base.html").render(request=request, **context)
-    assert ('href="/image-text"' in html) is ready
+    assert 'href="/admin"' in html
+    assert 'href="/image-text"' not in html
 
 
 @pytest.mark.parametrize("with_request", [False, True])
@@ -381,7 +382,8 @@ def test_image_menu_without_app(with_request):
     if with_request:
         context["request"] = Request({"type": "http", "path": "/", "headers": []})
     html = templates.env.get_template("base.html").render(**context)
-    assert 'href="/discover"' in html
+    assert 'href="/admin"' in html
+    assert 'href="/discover"' not in html
     assert 'href="/image-text"' not in html
 
 
@@ -396,7 +398,7 @@ def test_review_stage1_markup(web, image_engine):
         ".image-review-table { max-width: 100%; max-height: 65vh; overflow: auto;"
         in css
     )
-    assert ".image-review-table th { position: sticky; top: 0;" in css
+    assert ".image-review-table th { position: sticky; top: var(--bar-height);" in css
 
 
 def test_three_groups_preserve_drafts_and_review(web, image_engine):
@@ -974,7 +976,15 @@ def test_98_image_choices(web, image_engine, monkeypatch, tmp_path, viewport):
       const pending = () => card.parentElement.firstElementChild === card &&
         card.firstElementChild.innerText.includes('⚠ 待確認：請選名稱或分組') &&
         parseFloat(getComputedStyle(card).borderTopWidth) >= 3 &&
-        appearanceTab.innerText.includes('待確認 1');
+        appearanceTab.querySelector('[data-pending-count]').innerText === '1';
+      const tabs = [...document.querySelectorAll('[data-group-tab]')];
+      const badge = appearanceTab.querySelector('[data-pending-count]');
+      page.tabs = String(new Set(tabs.map(t=>t.offsetHeight)).size === 1 &&
+        tabs.every(t=>t.offsetTop === tabs[0].offsetTop &&
+          t.getBoundingClientRect().right <= innerWidth) &&
+        badge.offsetLeft >
+          appearanceTab.querySelector('[data-group-count]').offsetLeft &&
+        getComputedStyle(badge).color === 'rgb(0, 0, 0)');
       page.priority = String(pending());
       input.scrollIntoView({block:'end'});
       input.focus();
@@ -1029,7 +1039,7 @@ def test_98_image_choices(web, image_engine, monkeypatch, tmp_path, viewport):
         notice.innerText.includes('名稱已儲存') &&
         !card.innerText.includes('名稱已儲存'));
       page.cleared = String(!card.innerText.includes('待確認') &&
-        !appearanceTab.innerText.includes('待確認'));
+        !badge.innerText);
       notice.querySelector('button').click();
       await settle();
       page.restored = String(pending() && input.value === '藍帽交換券');
@@ -1046,6 +1056,32 @@ def test_98_image_choices(web, image_engine, monkeypatch, tmp_path, viewport):
       form.querySelector('[data-name-choice]').dataset.candidates = '[]';
       input.click();
       page.empty = String(!options().length && menu.innerText.includes('直接輸入'));
+      const forms = [...document.querySelectorAll('[data-group-form]')];
+      const other = forms.find(f=>f!==form);
+      const success = window.fetch;
+      for (const failFirst of [true,false]) {
+        let fail, finish;
+        window.fetch = (_, opts) => new Promise(resolve => {
+          if (opts.body.get('sha') === 'z') fail = () => resolve({ok:false});
+          else finish = () => resolve(success(_, opts));
+        });
+        const a = saveImageGroup(form,'appearance','木椅改名');
+        const b = saveImageGroup(other,'appearance','另一張');
+        if (failFirst) { fail(); await a; finish(); await b; }
+        else { finish(); await b; fail(); await a; }
+        const retry = [...document.querySelectorAll('button')]
+          .filter(n=>n.innerText==='再試一次');
+        if (retry.length!==1 ||
+            !retry[0].parentElement.innerText.includes('木椅改名')) {
+          page.concurrent = 'false';
+          break;
+        }
+        window.fetch = success;
+        retry[0].click();
+        await settle();
+        page.concurrent = String(input.defaultValue==='木椅改名' &&
+          !retry[0].isConnected);
+      }
       key('Escape');
       parent.document.body.replaceWith(document.body.cloneNode(true));
     })();
@@ -1059,6 +1095,8 @@ def test_98_image_choices(web, image_engine, monkeypatch, tmp_path, viewport):
             "all-names",
             "one-notice",
             "priority",
+            "tabs",
+            "concurrent",
             "cleared",
             "restored",
             "fits",
@@ -1154,7 +1192,7 @@ def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
           .textContent.includes('已設為例外'));
       const form = document.querySelector('[data-group-form]');
       const box = () => document.querySelector('[data-conflict-notice]');
-      const feedback = document.querySelector('[data-group-notice]');
+      const feedback = document.querySelector('.image-feedback');
       await saveImageGroup(form, 'text', 'new');
       await saveImageGroup(form, 'appearance', 'new');
       feedback.querySelector('button').click();

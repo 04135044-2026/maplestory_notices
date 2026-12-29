@@ -181,9 +181,8 @@ def test_admin_current_location():
             templates.env.get_template("base.html").render(request=request),
             "html.parser",
         )
-        for menu in soup.select(".admin-menu"):
-            assert menu.select_one("summary[aria-current=page]")
-            assert menu.select_one("a[aria-current=page]")["href"] == path
+        assert soup.select_one(".admin-entry[aria-current=page]")
+        assert soup.select_one(".admin-bar a[aria-current=page]")["href"] == path
 
 
 def test_revision_other_last_and_source_deduplication():

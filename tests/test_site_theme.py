@@ -34,20 +34,25 @@ def test_shared_navigation(path, read_only):
     for nav in soup.select("nav.site-nav"):
         links = {a["href"] for a in nav.select(":scope > a")}
         assert links == (
-            {"/", "/calendar"} if read_only else {"/", "/calendar", "/watch", "/qa"}
+            {"/", "/calendar"}
+            if read_only
+            else {"/", "/calendar", "/watch", "/qa", "/admin"}
         )
-    menus = soup.select("details.admin-menu")
-    assert len(menus) == (0 if read_only else 2)
-    for menu in menus:
-        assert menu.parent.name == "nav"
-        assert menu.select_one("summary").get_text(strip=True) == "管理"
-        assert {a["href"] for a in menu.select("a")} == {
+    assert not soup.select(".admin-menu")
+    assert len(soup.select("a.admin-entry[href='/admin']")) == (0 if read_only else 2)
+    assert bool(soup.select(".admin-bar")) == (
+        not read_only
+        and path
+        in {
             "/discover",
             "/terms",
             "/rewards/classes",
             "/stats/models",
+            "/image-text",
+            "/summaries",
+            "/admin",
         }
-        assert not menu.select("[onclick], [tabindex='-1']")
+    )
     assert "非官方網站" in soup.footer.text
     assert "以官方公告為準" in soup.footer.text
 

@@ -27,6 +27,7 @@ async function refreshProgress() {
     if (next.dataset.imageStatus === 'running') {
       setTimeout(refreshProgress, 3000);
     } else if (interacted) {
+      document.dispatchEvent(new Event('admin-change'));
       const link = document.createElement('a');
       link.href = location.href;
       link.textContent = '有新的結果，重新整理';
@@ -241,6 +242,32 @@ function showGroup(group) {
   document.querySelectorAll('[data-group-tab]').forEach(tab => tab.setAttribute('aria-selected', String(tab.dataset.groupTab === group)));
 }
 document.querySelectorAll('[data-group-tab]').forEach(tab => tab.addEventListener('click', () => showGroup(tab.dataset.groupTab)));
+function followImageLink(hash = window.location.hash) {
+  if (!['#text', '#pending', '#review', '#conflict'].includes(hash)) return;
+  if (hash === '#conflict') {
+    const card = document.querySelector('[data-rule-conflict]:not([hidden])')?.closest('[data-group-card]');
+    if (card) {
+      showGroup(card.dataset.group);
+      card.scrollIntoView({block:'start'});
+    }
+    return;
+  }
+  if (hash === '#review') {
+    const card = document.querySelector('[data-needs-review]');
+    if (card) {
+      card.open = true;
+      card.scrollIntoView({block:'start'});
+    }
+    return;
+  }
+  const pending = document.querySelector('[data-group-card].is-pending');
+  showGroup(hash === '#text' ? 'text' : pending?.dataset.group || 'appearance');
+  document.getElementById('selection')?.scrollIntoView({block:'start'});
+}
+if (typeof window !== 'undefined' && window.location) {
+  window.addEventListener('hashchange', () => followImageLink());
+  followImageLink();
+}
 let groupMessage;
 function showGroupMessage(notice) {
   let timer;
@@ -270,10 +297,11 @@ function updatePending(card, pending) {
   }
   document.querySelectorAll('[data-pending-count]').forEach(node => {
     const count = document.querySelectorAll(`[data-group-card].is-pending[data-group="${node.dataset.pendingCount}"]`).length;
-    node.textContent = count ? `待確認 ${count}` : '';
+    node.textContent = count ? String(count) : '';
   });
 }
 let latestSave = 0;
+const saveFailures = new Map();
 async function saveImageGroup(form, group, title, position, command = 'group', confirmGroup = false) {
   if (form.dataset.busy) return;
   const card = form.closest('[data-group-card]');
@@ -322,9 +350,12 @@ async function saveImageGroup(form, group, title, position, command = 'group', c
       } else destination.append(card);
     }
     updatePending(card, result.pending);
+    document.dispatchEvent?.(new Event('admin-change'));
     document.querySelectorAll('[data-group-count]').forEach(count => { count.textContent = document.querySelectorAll(`[data-group-card][data-group="${count.dataset.groupCount}"]`).length; });
     if (!result.conflict) ownBox?.remove();
     countImages();
+    saveFailures.get(form)?.remove();
+    saveFailures.delete(form);
     if (sequence !== latestSave) return;
     notice.textContent = command === 'exception' ? '已設為例外' : command.startsWith('undo') ? '已復原' : previous.group !== result.group ? `已改到${groupLabels[result.group]}` : title !== previous.title ? '名稱已儲存' : '分組已確認';
     if (result.undoable) {
@@ -337,13 +368,25 @@ async function saveImageGroup(form, group, title, position, command = 'group', c
     showGroupMessage(notice);
     if (result.conflict) showConflictNotice(card);
   } catch {
-    if (sequence !== latestSave) return;
-    notice.textContent = '未能儲存，請再按一次。';
+    let failure = saveFailures.get(form);
+    if (!failure) {
+      failure = document.createElement('div');
+      failure.setAttribute('role', 'alert');
+      notice.parentElement.append(failure);
+      saveFailures.set(form, failure);
+    }
+    const source = card.querySelector('[data-activity-title]')?.dataset?.activityTitle;
+    failure.textContent = `${title || previous.title || source || groupLabels[group]} 未能儲存。`;
+    const locate = document.createElement('a');
+    locate.href = '#' + card.id;
+    locate.textContent = '查看圖片';
+    locate.addEventListener('click', () => showGroup(card.dataset.group));
+    failure.append(locate);
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = '再試一次';
     button.addEventListener('click', () => saveImageGroup(form, group, title, position, command, confirmGroup));
-    notice.append(button);
+    failure.append(button);
   } finally {
     processing.forEach(node => { node.textContent = ''; });
     status.hidden = true;

@@ -20,14 +20,14 @@ def available(connection):
     return sa.inspect(connection).has_table("hidden_notice_skips", schema=schema)
 
 
-def hidden_notice_view(connection, now):
+def hidden_notice_view(connection, now, *, rows=None):
     if not available(connection):
         return {
             "navigation_candidates": [],
             "navigation_skipped": [],
             "navigation_available": False,
         }
-    candidates = find_hidden_notices(connection, now)
+    candidates = find_hidden_notices(connection, now, rows=rows)
     skipped = list(
         connection.execute(
             sa.select(m.hidden_notice_skips)

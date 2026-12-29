@@ -42,7 +42,7 @@
 </article></li>{% endfor %}{% endcall %}{% else %}<p>最近 7 天沒有新增或變更的公告。</p>{% endif %}
 {% if recent_changes.ignored %}<p class="list-group-body"><a href="/discover?kind=related&amp;ignored=1#saved-related">另有 {{ recent_changes.ignored }} 篇已忽略 ▸</a></p>{% endif %}
 </section>{% endif %}
-{% if navigation_candidates or navigation_skipped %}<section class="hidden-notices"><h2>官網列表沒有的公告（{{ navigation_candidates|length }}）</h2><p>從已保存的活動頁導覽列找到</p>
+{% if navigation_candidates or navigation_skipped %}<section id="hidden" class="hidden-notices"><h2>官網列表沒有的公告（{{ navigation_candidates|length }}）</h2><p>從已保存的活動頁導覽列找到</p>
 {% if navigation_candidates %}{% if not read_only %}<form id="navigation-import" method="post" action="/discover/navigation/queue" hidden></form>{% endif %}<ul class="navigation-candidates">
 {% for candidate in navigation_candidates %}<li>{% if not read_only %}<label><input type="checkbox" name="urls" value="{{ candidate.url }}" form="navigation-import">{{ candidate.title }}</label>{% else %}<span>{{ candidate.title }}</span>{% endif %}<span>來自：{% for source in candidate.sources %}<a href="/discover/{{ source.id }}">{{ source.title }}</a>{% if not loop.last %}、{% endif %}{% endfor %}</span>{% if not read_only %}<form method="post" action="/discover/navigation/skip"><input type="hidden" name="url" value="{{ candidate.url }}"><button>略過</button></form>{% endif %}</li>{% endfor %}</ul>
 {% if not read_only %}<button type="submit" form="navigation-import">匯入勾選的公告</button>{% endif %}{% endif %}
@@ -60,7 +60,7 @@
 <p class="discovery-status-line" id="discovery-current"{% if progress.current_title %} aria-current="step"{% else %} hidden{% endif %}><span class="qa-spinner" aria-hidden="true"></span><span id="discovery-current-text">正在處理：{{ progress.current_title or '' }}</span></p></div>
 {% if progress.active %}<p>可以離開這頁，完成後清單會自動更新。</p>{% endif %}
 <ul id="discovery-results">{% for item in progress.recent %}<li>{{ item.title }}：{{ item.result }}</li>{% endfor %}</ul></section>{% endif %}
-{% if failures %}<section class="notice-failures"><h2>失敗（{{ failures|length }}）</h2>
+{% if failures %}<section id="failures" class="notice-failures"><h2>失敗（{{ failures|length }}）</h2>
 {% for job in failures %}<article class="notice-failure"><h3>{{ job.title }}</h3><p>{{ job.public_message.rstrip('。．. ') }} · 嘗試 {{ job.attempts }} 次</p><p><a href="/discover/{{ job.notice_id }}">詳情頁</a></p>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/removed"><input type="hidden" name="action" value="removed"><button>標記已下架</button></form>

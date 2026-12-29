@@ -127,8 +127,11 @@ def inventory_notes(connection, ids):
     return notes
 
 
-def inventory(connection, now):
-    rows = search_catalog(connection, now=now, for_display=True, include_watches=False)
+def inventory(connection, now, *, rows=None):
+    if rows is None:
+        rows = search_catalog(
+            connection, now=now, for_display=True, include_watches=False
+        )
     ids = dict.fromkeys(r["activity_id"] for r in rows if r["state"] != "已結束")
     result = ImageInventory()
 
@@ -153,6 +156,19 @@ def inventory(connection, now):
             "official_url": note.get("official_url"),
         }
         collect(note, aid)
+    return result
+
+
+def visible_jobs(connection):
+    work = connection.execute(sa.select(jobs).order_by(jobs.c.updated_at.desc()))
+    completed_seen = False
+    result = []
+    for job in work.mappings():
+        if job["status"] == "completed":
+            if completed_seen:
+                continue
+            completed_seen = True
+        result.append(dict(job))
     return result
 
 
@@ -277,20 +293,7 @@ def install_images(app, templates, clock, connection_dependency, settings):
                 }
             )
         cards.sort(key=lambda c: (not c["attention"], c["sha256"]))
-        work = list(
-            connection.execute(
-                sa.select(jobs).order_by(jobs.c.updated_at.desc())
-            ).mappings()
-        )
-        completed_seen = False
-        visible_work = []
-        for job in work:
-            if job["status"] == "completed":
-                if completed_seen:
-                    continue
-                completed_seen = True
-            visible_work.append(dict(job))
-        work = visible_work
+        work = visible_jobs(connection)
         for job in work:
             job["cursor"] = sum(
                 official_image_url(u) for u in job["urls"][: job["cursor"]]

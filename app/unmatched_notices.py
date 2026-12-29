@@ -18,11 +18,14 @@ class UnmatchedError(ValueError):
         self.status = status
 
 
-def unmatched_view(connection):
+def unmatched_view(connection, *, titles_only=False):
     rows = [
         dict(row)
         for row in connection.execute(
-            sa.select(m.notices, m.notice_registry.c.published_date)
+            sa.select(
+                m.notices.c.title if titles_only else m.notices,
+                m.notice_registry.c.published_date,
+            )
             .join(m.notice_registry, m.notice_registry.c.notice_id == m.notices.c.id)
             .where(
                 m.notices.c.kind == "related",
@@ -36,6 +39,8 @@ def unmatched_view(connection):
             )
         ).mappings()
     ]
+    if titles_only:
+        return rows
     queries = []
     for row in rows:
         row.update(name=activity_name(row["title"]), sources=[])

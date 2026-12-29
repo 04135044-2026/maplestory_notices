@@ -51,9 +51,12 @@ def navigation_candidates(sources, excluded_urls=()):
     return list(candidates.values())
 
 
-def find_hidden_notices(connection, now):
+def find_hidden_notices(connection, now, *, rows=None):
     """Six SELECTs with live activities, independent of candidate/source count."""
-    rows = search_catalog(connection, now=now, for_display=True, include_watches=False)
+    if rows is None:
+        rows = search_catalog(
+            connection, now=now, for_display=True, include_watches=False
+        )
     active = [row["activity_id"] for row in rows if row["state"] in ACTIVE_STATES]
     sources = (
         connection.execute(

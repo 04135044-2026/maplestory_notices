@@ -29,6 +29,74 @@ from app.term_store import load_terms
 from app.watch import current_targets, saved_watches, watch_key, watch_view
 
 
+def current_catalog():
+    return (
+        m.activities.join(
+            m.activity_versions,
+            (m.activities.c.id == m.activity_versions.c.activity_id)
+            & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
+            & (
+                m.activities.c.source_fingerprint
+                == m.activity_versions.c.source_fingerprint
+            )
+            & (
+                m.activities.c.result_fingerprint
+                == m.activity_versions.c.result_fingerprint
+            ),
+        )
+        .join(m.notices, m.activities.c.notice_id == m.notices.c.id)
+        .join(m.source_snapshots, m.activities.c.snapshot_id == m.source_snapshots.c.id)
+        .outerjoin(
+            m.notice_registry, m.activities.c.notice_id == m.notice_registry.c.notice_id
+        )
+    )
+
+
+def dashboard_activities(connection, now):
+    """Project only activity states, without loading rewards, methods or watches."""
+    periods = database_timelines(connection, require_search=True)
+    rows = (
+        connection.execute(
+            select(
+                m.activities.c.id,
+                m.activities.c.snapshot_id,
+                m.notice_registry.c.published_date,
+            )
+            .select_from(current_catalog())
+            .where(m.activity_versions.c.payload["method_ids"] != [])
+            .order_by(m.activities.c.catalog_order, m.activities.c.id)
+        )
+        .mappings()
+        .all()
+    )
+    states = {
+        row["id"]: activity_state(periods[(row["id"], None)], now) for row in rows
+    }
+    # Only an uncertain state can be changed by the whole announcement.
+    needed = {r["snapshot_id"] for r in rows if states[r["id"]] == "時間待確認"}
+    if needed:
+        snapshots = m.source_snapshots
+        html = dict(
+            connection.execute(
+                select(snapshots.c.id, snapshots.c.html).where(
+                    snapshots.c.id.in_(needed)
+                )
+            ).all()
+        )
+        announcements = {}
+        for row in rows:
+            aid, sid = row["id"], row["snapshot_id"]
+            if states[aid] != "時間待確認":
+                continue
+            if sid not in announcements:
+                announcements[sid] = announcement_period(
+                    bytes(html[sid]).decode("utf-8"), row["published_date"]
+                )
+            dates = with_announcement(periods[(aid, None)], announcements[sid])
+            states[aid] = activity_state(dates, now)
+    return [dict(activity_id=aid, state=state) for aid, state in states.items()]
+
+
 def search_catalog(
     connection,
     query="",
@@ -62,26 +130,7 @@ def search_catalog(
     watched = watched and include_watches
     status = status if status in STATUSES else ""
     reward_type = reward_type if reward_type in REWARD_TYPES else ""
-    current = (
-        m.activities.join(
-            m.activity_versions,
-            (m.activities.c.id == m.activity_versions.c.activity_id)
-            & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
-            & (
-                m.activities.c.source_fingerprint
-                == m.activity_versions.c.source_fingerprint
-            )
-            & (
-                m.activities.c.result_fingerprint
-                == m.activity_versions.c.result_fingerprint
-            ),
-        )
-        .join(m.notices, m.activities.c.notice_id == m.notices.c.id)
-        .join(m.source_snapshots, m.activities.c.snapshot_id == m.source_snapshots.c.id)
-        .outerjoin(
-            m.notice_registry, m.activities.c.notice_id == m.notice_registry.c.notice_id
-        )
-    )
+    current = current_catalog()
     activities = list(
         connection.execute(
             select(
