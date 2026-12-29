@@ -199,7 +199,7 @@ class ImageWorker:
 
     def create(self, urls, operation):
         self.allowed()
-        if operation not in {"classify", "read"}:
+        if operation not in {"classify", "reclassify", "read"}:
             raise ValueError("Unknown operation")
         urls = list(dict.fromkeys(urls))
         if not all(official_image_url(url) for url in urls):
@@ -369,17 +369,41 @@ class ImageWorker:
                 .first()
             )
         row = dict(row or {})
-        if operation == "classify":
-            if row.get("classification"):
+        if operation in {"classify", "reclassify"}:
+            classification = row.get("classification") or {}
+            if (
+                classification.get("manual")
+                or classification.get("data", {}).get("group")
+                or (classification and operation == "classify")
+            ):
                 return
             try:
                 result = self.cli("claude", content, mime, classify=True)
             except CliFailure as error:
                 self.save(sha, message=f"claude: {error.category}")
                 raise
-            self.save(sha, classification=result, selected=result["data"]["useful"])
+            values = {
+                "classification": result,
+                "selected": result["data"].get("group") == "text",
+            }
+            with self.engine.begin() as c:
+                c.execute(
+                    insert(images)
+                    .values(sha256=sha, **values)
+                    .on_conflict_do_update(
+                        index_elements=[images.c.sha256],
+                        set_=values,
+                        where=(images.c.classification == row["classification"])
+                        if row.get("classification")
+                        else images.c.classification.is_(None),
+                    )
+                )
             return
-        if not row.get("selected"):
+        if (
+            not row.get("selected")
+            or (row.get("classification") or {}).get("data", {}).get("group", "text")
+            != "text"
+        ):
             return
         for provider in ["claude", "codex"]:
             with self.engine.begin() as c:

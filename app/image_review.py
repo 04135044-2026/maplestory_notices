@@ -188,3 +188,25 @@ def submitted_content(base, form, sha):
         if i != ""
     ]
     return result
+
+
+def public_groups(connection):
+    from app.image_jobs import images
+
+    inspector = sa.inspect(connection, raiseerr=False)
+    schema = (
+        connection.get_execution_options()
+        .get("schema_translate_map", {})
+        .get(None, "public")
+    )
+    if inspector is None or not inspector.has_table("image_drafts", schema=schema):
+        return {}
+    return {
+        row.url: row.classification["data"]
+        for row in connection.execute(
+            sa.select(urls.c.url, images.c.classification).join(
+                images, urls.c.sha256 == images.c.sha256
+            )
+        )
+        if row.classification and row.classification.get("data", {}).get("group")
+    }

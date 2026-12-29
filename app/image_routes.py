@@ -29,6 +29,11 @@ from app.writes import require_private_page, require_write, urlencoded_form
 image_form = urlencoded_form(4 * 1024 * 1024)
 
 
+def reading_group(draft):
+    data = (draft["classification"] or {}).get("data", {})
+    return data.get("group") or ("text" if data.get("useful") else "unused")
+
+
 def difference_label(path):
     fields = {
         "name": "品名",
@@ -103,7 +108,17 @@ def install_images(app, templates, clock, connection_dependency, settings):
         request: Request, connection: Annotated[object, Depends(connection_dependency)]
     ):
         if connection is None or not available(connection):
-            raise HTTPException(503, "圖片文字資料表尚未建立")
+            return templates.TemplateResponse(
+                request=request,
+                name="image_text.html",
+                context={
+                    "cards": [],
+                    "work": [],
+                    "history": [],
+                    "can_edit": False,
+                    "running": False,
+                },
+            )
         request.state.image_review_ready = True
         scope = inventory(connection, clock())
         mapping = dict(connection.execute(sa.select(urls)).all())
@@ -129,6 +144,7 @@ def install_images(app, templates, clock, connection_dependency, settings):
                     **draft,
                     "url": matching[0],
                     "activity_id": scope[matching[0]],
+                    "group": reading_group(draft),
                     "checks": [
                         difference_label(p) if p.startswith("/") else p for p in checks
                     ],
@@ -190,8 +206,40 @@ def install_images(app, templates, clock, connection_dependency, settings):
                 scope = inventory(c, clock())
                 mapping = dict(c.execute(sa.select(urls)).all())
                 active = {mapping[u] for u in scope if u in mapping}
+                if command == "group":
+                    sha = form["sha"][0]
+                    group = form["group"][0]
+                    if sha not in active or group not in {
+                        "text",
+                        "appearance",
+                        "unused",
+                    }:
+                        raise ValueError("圖片或分組無效")
+                    draft = (
+                        c.execute(sa.select(images).where(images.c.sha256 == sha))
+                        .mappings()
+                        .one()
+                    )
+                    classification = dict(draft["classification"] or {})
+                    data = dict(classification.get("data") or {})
+                    data.update(
+                        group=group,
+                        title=form.get("title", [data.get("title")])[0],
+                        useful=group == "text",
+                    )
+                    classification.update(data=data, manual=True)
+                    c.execute(
+                        images.update()
+                        .where(images.c.sha256 == sha)
+                        .values(classification=classification, selected=group == "text")
+                    )
                 if command in {"select", "read"}:
-                    selected = set(form.get("selected", []))
+                    readable = {
+                        row["sha256"]
+                        for row in c.execute(sa.select(images)).mappings()
+                        if row["sha256"] in active and reading_group(row) == "text"
+                    }
+                    selected = set(form.get("selected", [])) & readable
                     for sha in active:
                         c.execute(
                             images.update()
@@ -231,10 +279,10 @@ def install_images(app, templates, clock, connection_dependency, settings):
                             .one()
                         )
                         append(c, sha, old["content"], unused=old["unused"])
-            if command in {"classify", "read"}:
+            if command in {"classify", "reclassify", "read"}:
                 targets = (
                     list(scope)
-                    if command == "classify"
+                    if command in {"classify", "reclassify"}
                     else [u for u in scope if mapping.get(u) in selected]
                 )
                 job = worker.create(targets, command)
@@ -244,7 +292,7 @@ def install_images(app, templates, clock, connection_dependency, settings):
                 getattr(worker, command)(job)
                 if command == "resume":
                     worker.start(job)
-            elif command not in {"select", "review", "unused", "restore"}:
+            elif command not in {"select", "group", "review", "unused", "restore"}:
                 raise ValueError("不支援的操作")
         except (ValueError, KeyError, CliFailure) as error:
             raise HTTPException(400, str(error)) from None

@@ -2,9 +2,11 @@
 const selection = document.querySelector("#image-selection");
 const readButton = document.querySelector("#read-images");
 function countImages() {
-  if (readButton) readButton.textContent = `讀取勾選的 ${selection.querySelectorAll(':checked').length} 張`;
+  if (readButton) readButton.textContent = `讀取勾選的 ${document.querySelectorAll('[form="image-selection"]:checked').length} 張`;
 }
-selection?.addEventListener("change", countImages);
+document.addEventListener("change", event => {
+  if (event.target.matches?.('[form="image-selection"]')) countImages();
+});
 countImages();
 const status = document.querySelector('[data-image-status]');
 let interacted = false;
@@ -158,16 +160,24 @@ document.addEventListener('click', event => {
 });
 
 // Desktop columns fit their longest value; mobile cells grow vertically.
-function sizeImageCells() {
+let imageMeasure;
+function imageTextWidth(field) {
+  imageMeasure ||= document.createElement('canvas').getContext('2d');
+  const style = window.getComputedStyle(field);
+  imageMeasure.font = style.font;
+  const textWidth = Math.max(...(field.value || field.placeholder || '—').split('\n').map(line => imageMeasure.measureText(line).width));
+  return Math.ceil(textWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth));
+}
+function sizeImageCells(root = document) {
   const desktop = window.matchMedia('(min-width:701px)').matches;
-  document.querySelectorAll('[data-rows]').forEach(table => {
+  root.querySelectorAll('[data-rows]').forEach(table => {
     const fields = [...table.querySelectorAll('textarea')];
     for (const field of fields) {
       field.wrap = desktop ? 'off' : 'soft';
       field.style.width = desktop ? 'auto' : '100%';
       field.style.height = desktop ? '2.2em' : 'auto';
       if (desktop) {
-        field.style.width = Math.max(24, field.scrollWidth + 2) + 'px';
+        field.style.width = Math.max(24, imageTextWidth(field)) + 'px';
       } else {
         field.style.height = field.scrollHeight + 2 + 'px';
       }
@@ -180,12 +190,21 @@ function sizeImageCells() {
       }
     }
   });
+  root.querySelectorAll('[data-compact-field]').forEach(field => {
+    field.style.width = desktop ? Math.min(root.clientWidth || 600, Math.max(48, imageTextWidth(field))) + 'px' : '100%';
+    field.style.height = 'auto';
+    field.style.height = field.scrollHeight + 2 + 'px';
+  });
 }
 
-document.addEventListener('input', sizeImageCells);
-document.addEventListener('click', () => requestAnimationFrame(sizeImageCells));
-document.addEventListener('toggle', sizeImageCells, true);
-window.addEventListener('resize', sizeImageCells);
+function sizeChangedCard(event) {
+  const card = event.target.closest('[data-review-card]');
+  if (card?.querySelectorAll) sizeImageCells(card);
+}
+document.addEventListener('input', sizeChangedCard);
+document.addEventListener('click', event => requestAnimationFrame(() => sizeChangedCard(event)));
+document.addEventListener('toggle', sizeChangedCard, true);
+window.addEventListener('resize', () => sizeImageCells());
 sizeImageCells();
 const reviewArea = document.querySelector('#image-review-area');
 const confirmBar = document.querySelector('.image-confirm-bar');
@@ -194,4 +213,16 @@ if (reviewArea && confirmBar) {
   new IntersectionObserver(entries => {
     confirmBar.hidden = !entries[0].isIntersecting;
   }).observe(reviewArea);
+}
+
+// Preserve the viewport for individual grouping and naming submissions.
+document.addEventListener('submit', event => {
+  if (event.target.matches?.('[data-preserve-scroll]')) {
+    sessionStorage.setItem('image-selection-scroll', String(window.scrollY));
+  }
+});
+const selectionScroll = sessionStorage.getItem('image-selection-scroll');
+if (selectionScroll !== null) {
+  sessionStorage.removeItem('image-selection-scroll');
+  requestAnimationFrame(() => window.scrollTo(0, Number(selectionScroll)));
 }

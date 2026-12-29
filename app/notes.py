@@ -13,8 +13,8 @@ from app.corrections import (
     edit_evidence,
     histories,
 )
-from app.image_review import public_content
-from app.images import attach_images
+from app.image_review import public_content, public_groups
+from app.images import attach_appearances, attach_images
 from app.note_display import TABLE_KINDS, heading_ids, ordered_originals, present_note
 from app.note_fields import AGENT_LABELS
 from app.notice_periods import announcement_period, with_announcement
@@ -184,6 +184,8 @@ def activity_note(
         for r in connection.execute(select(m.image_records)).mappings()
     }
     if for_display:
+        for url, group in public_groups(connection).items():
+            image_records.setdefault(url, {})["saved_group"] = group
         for url, content in public_content(connection).items():
             image_records.setdefault(url, {})["reviewed_content"] = content
 
@@ -424,6 +426,10 @@ def activity_note(
         links=links,
         is_v2=is_v2,
     )
+    if for_display:
+        attach_appearances(
+            note, current["image_context"], evidence, image_records, links
+        )
     if for_manage:
         active = {section["id"] for section in sections}
         for (mid, field), versions in history.items():

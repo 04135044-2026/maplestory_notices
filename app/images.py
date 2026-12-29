@@ -166,3 +166,48 @@ def attach_images(
             source["images"] = [
                 image for image in source["images"] if image["url"] not in placed
             ]
+
+
+def attach_appearances(note, context, evidence, records, links):
+    """Project only explicitly saved appearance groups, preserving original sources."""
+    groups = {
+        url: r["saved_group"]
+        for url, r in records.items()
+        if r.get("saved_group", {}).get("group") == "appearance"
+    }
+    placed = set()
+
+    def take(urls):
+        result = []
+        for url in urls:
+            if url not in groups or url in placed or not official_image_url(url):
+                continue
+            placed.add(url)
+            result.append({"url": url, "title": groups[url].get("title") or "外觀圖"})
+            if records[url].get("reviewed_content"):
+                result[-1]["reviewed_content"] = records[url]["reviewed_content"]
+        return result
+
+    for method in note["methods"]:
+        candidates = list(context["method_images"].get(method["id"], []))
+        for link in links:
+            if link["method_id"] == method["id"] and link["role"] == "own":
+                candidates.extend(
+                    image_urls(
+                        (evidence.get(link["source_id"]) or {}).get("structure", {})
+                    )
+                )
+        method["appearances"] = take(candidates)
+    candidates = list(context["images"])
+    for source in evidence.values():
+        candidates.extend(image_urls(source["structure"]))
+    note["appearances"] = take(candidates)
+    for owner in [note, *note["methods"]]:
+        for field in ["images", "collapsed_images"]:
+            owner[field] = [
+                image for image in owner.get(field, []) if image["url"] not in placed
+            ]
+    for source in evidence.values():
+        source["images"] = [
+            image for image in source["images"] if image["url"] not in placed
+        ]
