@@ -2,6 +2,7 @@
 
 import copy
 import json
+from datetime import UTC
 from pathlib import Path
 
 import pytest
@@ -149,9 +150,10 @@ def test_web_review_and_safety(web, image_engine):
         assert public_content(c)[URL]["text"] == "已核對內容"
     app.state.image_text_enabled = False
     assert client.post("/image-text/action", data=review_form()).status_code == 403
-    assert (
-        "<button"
-        not in client.get("/image-text").text.split("<main>")[1].split("</main>")[0]
+    from bs4 import BeautifulSoup
+
+    assert not BeautifulSoup(client.get("/image-text").text, "html.parser").select(
+        "button[name]"
     )
     app.state.image_text_enabled = True
     app.state.read_only = True
@@ -543,9 +545,9 @@ def test_check2_selection_contract(web, image_engine, case):
     page = BeautifulSoup(client.get("/image-text").text, "html.parser")
     if case == "G1":
         form = page.select_one("input[name=title]").find_parent("form")
-        assert form.select_one("button").get("value") == "appearance"
+        assert form.select_one("button[aria-pressed=true]").get("value") == "appearance"
     elif case == "G2":
-        assert not page.select("[name=selected]")
+        assert not page.select("[name=selected]:not([disabled])")
         worker.start = lambda job: None
         client.post("/image-text/action", data={"action": "read", "selected": "a"})
         from app.image_jobs import jobs
@@ -559,7 +561,7 @@ def test_check2_selection_contract(web, image_engine, case):
     else:
         assert (
             page.select_one("[name=selected]").find_parent("section").h3.text
-            == "讀文字"
+            == "辨識文字"
         )
 
 
@@ -578,7 +580,7 @@ def test_check2_G5_appearance_heading():
         ]
     )
     macro = template.module.appearances
-    assert "外觀預覽" in macro([{"url": URL, "title": "外觀"}])
+    assert "圖片預覽" in macro([{"url": URL, "title": "外觀"}])
     assert not macro([]).strip()
 
 
@@ -629,3 +631,244 @@ def test_check2_group_contrast():
     assert (
         '.image-group-options [aria-pressed="false"] { background: var(--wash);' in css
     )
+
+
+def test_97_non_image_and_unused_projection():
+    from app.images import attach_appearances, official_image_url
+
+    assert not official_image_url("https://maplestory.beanfun.com/bulletin?bid=82166")
+    assert official_image_url(URL)
+    image = {"url": URL}
+    note = {"images": [image], "methods": []}
+    evidence = {"s": {"images": [image], "structure": {"image": URL}}}
+    attach_appearances(
+        note,
+        {"images": [URL]},
+        evidence,
+        {URL: {"saved_group": {"group": "unused"}}},
+        [],
+    )
+    assert note["images"] == []
+    assert evidence["s"]["images"] == [image]
+
+
+def test_97_ajax_group_and_tabs(web, image_engine):
+    from bs4 import BeautifulSoup
+
+    client, app, worker = web
+    with image_engine.connect() as c:
+        before = dict(c.execute(sa.select(images)).mappings().one())
+    response = client.post(
+        "/image-text/action",
+        headers={"Accept": "application/json"},
+        data={"action": "group", "sha": "a", "group": "appearance", "title": "名字"},
+    )
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.json()["group"] == "appearance"
+    page = BeautifulSoup(client.get("/image-text").text, "html.parser")
+    assert len(page.select("[data-group-tab]")) == 3
+    assert page.select_one('[data-group-panel="appearance"]') is not None
+    assert page.select_one("input[name=title]")["placeholder"] == "未命名"
+    with image_engine.connect() as c:
+        after = dict(c.execute(sa.select(images)).mappings().one())
+    for key in before.keys() - {"classification", "selected"}:
+        assert after[key] == before[key]
+
+
+def test_97_all_sources_and_safe_results(web, image_engine, monkeypatch):
+    from app import image_routes
+    from app.image_jobs import jobs
+
+    scope = image_routes.ImageInventory()
+    scope[URL] = "one"
+    scope.sources[URL] = [
+        dict(id="one", title="活動一", official_url="https://example.com/notice"),
+        dict(id="two", title="活動二", official_url=None),
+    ]
+    monkeypatch.setattr(image_routes, "inventory", lambda c, now: scope)
+    client, app, worker = web
+    with image_engine.begin() as c:
+        c.execute(
+            jobs.insert().values(
+                id="failure",
+                operation="classify",
+                status="completed",
+                urls=[URL],
+                cursor=1,
+                results={URL: {"error": "UnidentifiedImageError https://bad.example"}},
+            )
+        )
+    text = client.get("/image-text").text
+    assert "活動一" in text and "活動二" in text
+    assert "官方公告" in text and "/activities/one" in text
+    assert "/activities/two" not in text
+    assert "UnidentifiedImageError" not in text and "https://bad.example" not in text
+    assert "稍後按重新分類" in text
+    from bs4 import BeautifulSoup
+
+    page = BeautifulSoup(text, "html.parser")
+    review = page.select_one("[data-review-card]")
+    assert "活動一" in review.get_text() and "活動二" in review.get_text()
+    assert review.select_one('a[href="https://example.com/notice"]')
+
+
+def test_97_historical_bulletin_failure_is_not_a_failure(web, image_engine):
+    from app.image_jobs import jobs
+
+    client, _, _ = web
+    bulletin = "https://maplestory.beanfun.com/bulletin?bid=82166"
+    with image_engine.begin() as c:
+        c.execute(
+            jobs.insert().values(
+                id="old",
+                operation="classify",
+                status="completed",
+                urls=[URL, bulletin],
+                cursor=2,
+                results={URL: {}, bulletin: {"error": "UnidentifiedImageError"}},
+            )
+        )
+    text = client.get("/image-text").text
+    assert "已檢查 1 張圖片，全部成功" in text
+    assert "需要處理" not in text
+
+
+def test_97_completed_jobs_are_named_once_and_only_latest_remains(web, image_engine):
+    from datetime import datetime, timedelta
+
+    from app.image_jobs import jobs
+
+    client, _, _ = web
+    now = datetime.now(UTC)
+    with image_engine.begin() as c:
+        for index in range(3):
+            c.execute(
+                jobs.insert().values(
+                    id=f"completed-{index}",
+                    operation="reclassify",
+                    status="completed",
+                    urls=[URL],
+                    cursor=index,
+                    results={},
+                    updated_at=now + timedelta(seconds=index),
+                )
+            )
+    from bs4 import BeautifulSoup
+
+    page = BeautifulSoup(client.get("/image-text").text, "html.parser")
+    assert len(page.select("[data-job-summary]")) == 1
+    assert page.get_text().count("重新分類完成：已檢查 1 張圖片，全部成功") == 1
+
+
+def test_97_rendered_group_action_is_not_shadowed(web):
+    from bs4 import BeautifulSoup
+
+    client, _, _ = web
+    form = BeautifulSoup(client.get("/image-text").text, "html.parser").select_one(
+        "[data-group-form]"
+    )
+    assert form["action"] == "/image-text/action"
+    assert form.select_one('[name="action"]') is not None
+    script = (Path(__file__).parents[1] / "app/static/image-review.js").read_text(
+        "utf8"
+    )
+    assert "fetch(form.getAttribute('action')," in script
+
+
+def test_97_real_rendered_group_form(web, tmp_path):
+    import os
+    import shutil
+    import subprocess
+
+    client, _, _ = web
+    html = client.get("/image-text").text
+    script = (Path(__file__).parents[1] / "app/static/image-review.js").read_text(
+        "utf8"
+    )
+    script = script[script.index("const groupLabels") :]
+    html += (
+        "<script>"
+        + """
+    window.fetch = async (url, options) => {
+      document.body.dataset.savedUrl = String(url);
+      return {ok:true,json:async()=>({group:'appearance',title:'new'})};
+    };
+    function countImages() {}
+    """
+        + script
+        + """
+    saveImageGroup(document.querySelector('[data-group-form]'), 'appearance', 'new');
+    </script>"""
+    )
+    page = tmp_path / "group.html"
+    page.write_text(html, encoding="utf8")
+    chrome = (
+        shutil.which("chromium")
+        or shutil.which("chromium-browser")
+        or shutil.which("google-chrome")
+    )
+    cache = Path(
+        os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+        or (
+            Path(os.environ.get("LOCALAPPDATA", Path.home() / ".cache"))
+            / "ms-playwright"
+        )
+    )
+    if not chrome:
+        candidates = sorted(
+            cache.glob(
+                "chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell.exe"
+            )
+        )
+        chrome = str(candidates[-1]) if candidates else None
+    if not chrome:
+        pytest.skip("Optional browser smoke test: Chromium is not installed")
+    result = subprocess.run(
+        [
+            str(chrome),
+            "--headless",
+            "--disable-gpu",
+            "--no-sandbox",
+            "--dump-dom",
+            "--virtual-time-budget=1000",
+            page.as_uri(),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf8",
+        timeout=30,
+        cwd=tmp_path,
+    )
+    assert 'data-saved-url="/image-text/action"' in result.stdout
+    assert 'data-group="appearance"' in result.stdout
+    assert "未能儲存，請再按一次。</p>" not in result.stdout
+
+
+def test_97_unused_owned_image_survives_originals_and_inventory(monkeypatch):
+    from app import image_routes
+    from app.images import attach_appearances, attach_images
+
+    note = dict(
+        id="one",
+        title="??",
+        official_url="https://example.com",
+        methods=[dict(id="m", title="??")],
+    )
+    context = dict(
+        shop_images=[], images=[], method_images={"m": [URL]}, announcement=False
+    )
+    evidence = {"s": dict(source_id="s", text="", structure={"image": URL})}
+    links = [dict(method_id="m", source_id="s", role="own")]
+    records = {URL: dict(saved_group={"group": "unused"}, selected=True)}
+    attach_images(note, context, evidence, records, links=links, is_v2=True)
+    attach_appearances(note, context, evidence, records, links)
+    assert evidence["s"]["images"][0]["url"] == URL
+    note["original_images"] = list(evidence.values())
+    monkeypatch.setattr(
+        image_routes,
+        "search_catalog",
+        lambda *a, **k: [dict(activity_id="one", state="???")],
+    )
+    monkeypatch.setattr(image_routes, "inventory_notes", lambda *a, **k: {"one": note})
+    assert URL in image_routes.inventory(None, None)
+    assert note["methods"][0]["images"] == []

@@ -113,19 +113,6 @@ test('sizing an input touches only its card and includes both paddings and borde
 });
 
 
-test('group submissions restore the previous scroll position once',()=>{
-  const listeners={}, saved={}; let restored;
-  const form={matches:s=>s==='[data-preserve-scroll]'};
-  const document={querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>{const prev=listeners[n];listeners[n]=e=>{prev?.(e);fn(e);};}};
-  const context={document,window:{scrollY:1234,scrollTo:(x,y)=>{restored=y;},matchMedia:()=>({matches:true}),addEventListener:()=>{}},sessionStorage:{getItem:k=>saved[k]??null,setItem:(k,v)=>{saved[k]=v;},removeItem:k=>{delete saved[k];}},requestAnimationFrame:fn=>fn()};
-  const source=readFileSync('app/static/image-review.js','utf8');
-  vm.runInNewContext(source,context);
-  listeners.submit({target:form});
-  vm.runInNewContext(source,{...context});
-  assert.equal(restored,1234);
-  assert.equal(saved['image-selection-scroll'],undefined);
-});
-
 test('external selection controls refresh the read count',()=>{
   const listeners={}, button={textContent:''}; let checked=[];
   const selection={addEventListener:()=>{}};
@@ -134,4 +121,104 @@ test('external selection controls refresh the read count',()=>{
   checked=[{}];
   listeners.change?.({target:{matches:()=>true}});
   assert.match(button.textContent,/1/);
+});
+
+function groupSetup(fail=false) {
+  let finish, calls=0, moved=0;
+  const original={append(){moved++;},insertBefore(node,next){moved++;this.restoredNext=next;}};
+  const sibling={parentNode:original};
+  const destination={append(){moved++;card.parentNode=this;}};
+  const name={value:'new',defaultValue:'old',disabled:false};
+  const controls=[name,{disabled:false}];
+  const buttons=[];
+  const status={textContent:'',classList:{add(){},remove(){}},append(button){buttons.push(button);}};
+  const checkbox={checked:true,disabled:false};
+  const choices={};
+  const card={parentNode:original,nextSibling:sibling,dataset:{group:'text',groupCard:'abc'},querySelector(s){if(s==='[name=selected]')return checkbox;return choices[s] ||= {};}};
+  const form={dataset:{},elements:{title:name},action:{value:'group'},getAttribute:()=>'/image-text/action',closest:()=>card,setAttribute(){},querySelector:()=>status,querySelectorAll:s=>s==='button,input'?controls:[]};
+  const counts=['text','appearance','unused'].map(group=>({dataset:{groupCount:group},textContent:0}));
+  const document={querySelector:s=>s==='[data-group-notice]'?null:(s.includes('text')?original:destination),querySelectorAll:s=>s==='[data-group-count]'?counts:s.startsWith('[data-group-card]')?(s.includes('"'+card.dataset.group+'"')?[card]:[]):[],createElement(){return {addEventListener(n,fn){this.click=fn;}};}};
+  const timers=new Map(); let timerId=0;
+  const context={document,URLSearchParams,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);},countImages(){},fetch(url, options){assert.equal(url,'/image-text/action');calls++;return new Promise(resolve=>{finish=()=>resolve({ok:!fail,json:async()=>({group:options.body.get('group'),title:options.body.get('title')})});});}};
+  const source=readFileSync('app/static/image-review.js','utf8');
+  vm.runInNewContext(source.slice(source.indexOf('const groupLabels')),context);
+  return {context,form,card,status,counts,buttons,controls,timers,original,sibling,finish:()=>finish(),calls:()=>calls,moved:()=>moved};
+}
+test('group save blocks duplicates, moves only its card, counts and offers undo',async()=>{
+  const s=groupSetup();
+  const pending=s.context.saveImageGroup(s.form,'appearance','new');
+  assert.equal(s.status.textContent,'處理中…');
+  assert.ok(s.controls.every(c=>c.disabled));
+  await s.context.saveImageGroup(s.form,'unused','new');
+  assert.equal(s.calls(),1);
+  s.finish(); await pending;
+  assert.equal(s.card.dataset.group,'appearance');
+  assert.equal(s.moved(),1);
+  assert.equal(s.counts[1].textContent,1);
+  assert.equal(s.buttons[0].textContent,'復原');
+  assert.ok(s.controls.every(c=>!c.disabled));
+});
+test('failed save stays in its group and offers retry',async()=>{
+  const s=groupSetup(true), pending=s.context.saveImageGroup(s.form,'appearance','new');
+  s.finish(); await pending;
+  assert.equal(s.card.dataset.group,'text'); assert.equal(s.moved(),0);
+  assert.equal(s.buttons[0].textContent,'再試一次');
+});
+
+test('saving a name reports the saved name rather than a group move',async()=>{
+  const s=groupSetup();
+  s.card.dataset.group='appearance';
+  const pending=s.context.saveImageGroup(s.form,'appearance','new');
+  s.finish(); await pending;
+  assert.equal(s.status.textContent,'名稱已儲存');
+});
+
+
+test('F8 rename keeps its position',async()=>{
+  const s=groupSetup(); s.card.dataset.group='appearance';
+  const pending=s.context.saveImageGroup(s.form,'appearance','new');
+  s.finish(); await pending;
+  assert.equal(s.moved(),0);
+});
+
+test('F9 success expires after six seconds',async()=>{
+  const s=groupSetup();
+  const pending=s.context.saveImageGroup(s.form,'appearance','new');
+  s.finish(); await pending;
+  assert.equal(s.timers.size,1);
+  [...s.timers.values()][0]();
+  assert.equal(s.status.textContent,'');
+});
+
+
+test('F8 undo returns to the original sibling',async()=>{
+  const s=groupSetup();
+  let pending=s.context.saveImageGroup(s.form,'appearance','new');
+  s.finish(); await pending;
+  pending=s.buttons[0].click();
+  s.finish(); await pending;
+  assert.equal(s.card.dataset.group,'text');
+  assert.equal(s.original.restoredNext,s.sibling);
+});
+
+test('F9 hover and keyboard focus pause expiry and resume on leaving',async()=>{
+  const s=groupSetup();
+  const pending=s.context.saveImageGroup(s.form,'appearance','new');
+  s.finish(); await pending;
+  s.status.onmouseenter(); assert.equal(s.timers.size,0);
+  s.status.onmouseleave({}); assert.equal(s.timers.size,1);
+  s.status.onfocusin(); assert.equal(s.timers.size,0);
+  s.status.onfocusout({}); assert.equal(s.timers.size,1);
+});
+
+test('F9 consecutive success replaces the previous timer',async()=>{
+  const s=groupSetup();
+  let pending=s.context.saveImageGroup(s.form,'appearance','new');
+  s.finish(); await pending;
+  const first=[...s.timers.keys()][0];
+  pending=s.context.saveImageGroup(s.form,'appearance','second');
+  s.finish(); await pending;
+  assert.equal(s.timers.size,1);
+  assert.ok(!s.timers.has(first));
+  assert.equal(s.status.textContent,'\u540d\u7a31\u5df2\u5132\u5b58');
 });

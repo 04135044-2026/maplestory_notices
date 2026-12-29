@@ -1,12 +1,14 @@
 """Explicit, local-only image selection and review commands."""
 
+import logging
 from pathlib import Path
 from typing import Annotated
 
 import sqlalchemy as sa
 from fastapi import Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
+from app import models as m
 from app.image_cli import CliFailure
 from app.image_jobs import ImageWorker, differences, images, jobs
 from app.image_review import (
@@ -21,8 +23,7 @@ from app.image_review import (
     urls,
     versions,
 )
-from app.images import official_image_url
-from app.notes import activity_note
+from app.images import image_urls, official_image_url
 from app.search import search_catalog
 from app.writes import require_private_page, require_write, urlencoded_form
 
@@ -57,23 +58,92 @@ def difference_label(path):
     )
 
 
+class ImageInventory(dict):
+    def __init__(self):
+        super().__init__()
+        self.sources = {}
+
+
+def inventory_notes(connection, ids):
+    current = list(
+        connection.execute(
+            sa.select(
+                m.activities.c.id,
+                m.activities.c.title,
+                m.notices.c.url.label("official_url"),
+                m.activity_versions.c.id.label("version_id"),
+                m.activity_versions.c.image_context,
+            )
+            .join(
+                m.activity_versions,
+                (m.activities.c.id == m.activity_versions.c.activity_id)
+                & (m.activities.c.snapshot_id == m.activity_versions.c.snapshot_id)
+                & (
+                    m.activities.c.source_fingerprint
+                    == m.activity_versions.c.source_fingerprint
+                )
+                & (
+                    m.activities.c.result_fingerprint
+                    == m.activity_versions.c.result_fingerprint
+                ),
+            )
+            .join(m.notices, m.activities.c.notice_id == m.notices.c.id)
+            .where(m.activities.c.id.in_(ids))
+        ).mappings()
+    )
+    structures = {}
+    for row in connection.execute(
+        sa.select(
+            m.activity_blocks.c.activity_version_id, m.original_blocks.c.structure
+        )
+        .join(m.original_blocks, m.original_blocks.c.id == m.activity_blocks.c.block_id)
+        .where(
+            m.activity_blocks.c.activity_version_id.in_(
+                [r["version_id"] for r in current]
+            )
+        )
+    ).mappings():
+        structures.setdefault(row["activity_version_id"], []).append(row["structure"])
+    notes = {}
+    for row in current:
+        context = row["image_context"]
+        candidates = list(context["images"]) + list(context["shop_images"])
+        for values in context["method_images"].values():
+            candidates.extend(values)
+        candidates.extend(image_urls(structures.get(row["version_id"], [])))
+        notes[row["id"]] = {
+            **row,
+            "images": [{"url": u} for u in dict.fromkeys(candidates)],
+        }
+    return notes
+
+
 def inventory(connection, now):
     rows = search_catalog(connection, now=now, for_display=True, include_watches=False)
     ids = dict.fromkeys(r["activity_id"] for r in rows if r["state"] != "已結束")
-    result = {}
+    result = ImageInventory()
 
     def collect(value, aid):
         if isinstance(value, dict):
             if official_image_url(value.get("url")):
                 result.setdefault(value["url"], aid)
+                if source not in result.sources.setdefault(value["url"], []):
+                    result.sources[value["url"]].append(source)
             for child in value.values():
                 collect(child, aid)
         elif isinstance(value, list):
             for child in value:
                 collect(child, aid)
 
+    notes = inventory_notes(connection, ids)
     for aid in ids:
-        collect(activity_note(connection, aid, now=now, for_display=True), aid)
+        note = notes[aid]
+        source = {
+            "id": aid,
+            "title": note["title"],
+            "official_url": note.get("official_url"),
+        }
+        collect(note, aid)
     return result
 
 
@@ -144,6 +214,22 @@ def install_images(app, templates, clock, connection_dependency, settings):
                     **draft,
                     "url": matching[0],
                     "activity_id": scope[matching[0]],
+                    "sources": list(
+                        {
+                            v["id"]: v
+                            for u in matching
+                            for v in getattr(scope, "sources", {}).get(
+                                u,
+                                [
+                                    {
+                                        "id": scope[u],
+                                        "title": scope[u],
+                                        "official_url": None,
+                                    }
+                                ],
+                            )
+                        }.values()
+                    ),
                     "group": reading_group(draft),
                     "checks": [
                         difference_label(p) if p.startswith("/") else p for p in checks
@@ -166,13 +252,50 @@ def install_images(app, templates, clock, connection_dependency, settings):
                 sa.select(jobs).order_by(jobs.c.updated_at.desc())
             ).mappings()
         )
-        work = [
-            j
-            for i, j in enumerate(work)
-            if i == 0
-            or j["status"] != "completed"
-            or any(r.get("error") for r in j["results"].values())
-        ]
+        completed_seen = False
+        visible_work = []
+        for job in work:
+            if job["status"] == "completed":
+                if completed_seen:
+                    continue
+                completed_seen = True
+            visible_work.append(dict(job))
+        work = visible_work
+        for job in work:
+            job["cursor"] = sum(
+                official_image_url(u) for u in job["urls"][: job["cursor"]]
+            )
+            job["urls"] = [u for u in job["urls"] if official_image_url(u)]
+            failures = []
+            for url, result in job["results"].items():
+                if result.get("error") and official_image_url(url):
+                    logging.getLogger(__name__).warning(
+                        "Image job %s: %s: %s", job["id"], url, result["error"]
+                    )
+                    sources = getattr(scope, "sources", {}).get(url, [])
+                    title = "、".join(v["title"] for v in sources) or "活動圖片"
+                    reason = {
+                        "quota": "訂閱用量已用完，額度恢復後按繼續",
+                        "login": "尚未登入圖片讀取工具，登入後按繼續",
+                        "missing_cli": "圖片讀取工具尚未安裝，請先完成安裝",
+                    }.get(result["error"], "圖片暫時無法讀取，稍後按重新分類")
+                    failures.append(f"{title}：{reason}。")
+            job["failures"] = failures
+            label = {
+                "classify": "檢查新圖片",
+                "reclassify": "重新分類",
+                "read": "讀取圖片",
+            }.get(job["operation"], "圖片工作")
+            state = "完成" if job["status"] == "completed" else "進度"
+            job["summary"] = f"{label}{state}：已檢查 {job['cursor']} 張圖片，" + (
+                f"{len(failures)} 張需要處理"
+                if failures
+                else "全部成功"
+                if job["status"] == "completed"
+                else "處理中"
+                if job["status"] in {"queued", "running"}
+                else "已暫停，請按繼續"
+            )
         history = list(
             connection.execute(
                 sa.select(versions).order_by(versions.c.id.desc())
@@ -296,4 +419,10 @@ def install_images(app, templates, clock, connection_dependency, settings):
                 raise ValueError("不支援的操作")
         except (ValueError, KeyError, CliFailure) as error:
             raise HTTPException(400, str(error)) from None
+        if command == "group" and "application/json" in request.headers.get(
+            "accept", ""
+        ):
+            return JSONResponse(
+                {"sha": sha, "group": group, "title": data.get("title") or ""}
+            )
         return RedirectResponse("/image-text", status_code=303)

@@ -1,31 +1,35 @@
 {% extends 'base.html' %}
+{% macro sources(card) %}<div class="image-sources">{% for source in card.sources %}<p>{{ source.title }}{% if source.official_url %} · <a href="{{ source.official_url }}" target="_blank" rel="noopener noreferrer">官方公告</a> · <a href="/activities/{{ source.id }}">活動頁</a>{% endif %}</p>{% endfor %}</div>{% endmacro %}
 {% block content %}
 <h1>圖片文字</h1><p><a href="#selection">挑選圖片</a> · <a href="#review">圖片文字清單與核對</a> · <a href="/image-text">更新進度</a></p>
-<p data-image-status="{{ 'running' if running else 'done' }}">{% for job in work %}{{ '檢查' if job.operation in ['classify','reclassify'] else '讀取' }} {{ job.cursor }}/{{ job.urls|length }} · {{ job.message }} {% endfor %}</p>
-{% if not can_edit %}<p>圖片文字功能關閉；如網站公開，必須保持關閉。</p>{% endif %}
-{% for job in work %}<section><p>{{ {'classify':'檢查新圖片','reclassify':'重新分類','read':'讀取圖片'}.get(job.operation) }}：{{ {'queued':'排隊中','running':'執行中','completed':'已完成','stopped':'已停止','paused':'已暫停','interrupted':'已中斷'}.get(job.status,job.status) }} · {{ job.cursor }}/{{ job.urls|length }} {{ job.message }}</p>
-{% for url,result in job.results.items() %}{% if result.error %}<p>{{ url }}：{{ result.error }}</p>{% endif %}{% endfor %}
+<p data-image-status="{{ 'running' if running else 'done' }}">{{ '圖片工作處理中，進度會自動更新。' if running else '' }}</p>
+{% if not can_edit %}<p>圖片文字功能關閉或唯讀，僅供查看。</p>{% endif %}
+{% for job in work %}<section data-image-job="{{ job.id }}"><p data-job-summary>{{ job.summary }}</p>{% for failure in job.failures %}<p>{{ failure }}</p>{% endfor %}
 {% if can_edit and job.status in ['queued','running','paused','stopped','interrupted'] %}<form method="post" action="/image-text/action"><input type="hidden" name="id" value="{{ job.id }}"><button name="action" value="{{ 'stop' if job.status in ['queued','running'] else 'resume' }}">{{ '停止' if job.status in ['queued','running'] else '繼續' }}</button></form>{% endif %}</section>{% endfor %}
 {% if can_edit %}<form method="post" action="/image-text/action"><button name="action" value="classify">檢查新圖片</button><button name="action" value="reclassify">重新分類</button></form>{% endif %}
 <h2 id="selection">挑選圖片</h2>
+<p data-group-notice role="status" aria-live="polite"></p>
 <form method="post" action="/image-text/action" id="image-selection"></form>
-{% for group,label,description in [('text','讀文字','讀取活動規則、商品與獎勵等文字。'),('appearance','外觀','在活動頁直接預覽可獲得的外觀。'),('unused','不用','裝飾或操作介面，無須讀取。')] %}
-<section><h3>{{ label }}</h3><p>{{ description }}</p><div class="image-cards">
-{% for card in cards if card.group == group %}<div class="image-card">
+{% set groups = [('text','辨識文字','讀取圖片中的文字。'),('appearance','只放圖','在活動頁顯示圖片預覽。'),('unused','不放圖','不在活動頁顯示，仍可查看官方原文。')] %}
+<div role="tablist" aria-label="圖片分組">{% for group,label,description in groups %}<button type="button" role="tab" data-group-tab="{{ group }}" aria-selected="{{ 'true' if group == 'appearance' else 'false' }}">{{ label }}（<span data-group-count="{{ group }}">{{ cards|selectattr('group','equalto',group)|list|length }}</span>）</button>{% endfor %}</div>
+{% for group,label,description in groups %}
+<section data-group-panel="{{ group }}" role="tabpanel"{% if group != 'appearance' %} hidden{% endif %}><h3>{{ label }}</h3><p>{{ description }}</p><div class="image-cards">
+{% for card in cards if card.group == group %}<div class="image-card" data-group-card="{{ card.sha256 }}" data-group="{{ group }}">
 <a href="{{ card.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ card.url }}" loading="lazy" alt="官方原圖"></a>
-{% if card.group == 'text' %}<label><input form="image-selection" type="checkbox" name="selected" value="{{ card.sha256 }}"{% if card.selected %} checked{% endif %}{% if not can_edit %} disabled{% endif %}>讀取這張圖</label>{% endif %}
-<form data-preserve-scroll method="post" action="/image-text/action"><input type="hidden" name="sha" value="{{ card.sha256 }}"><input type="hidden" name="action" value="group">
-{% if group == 'appearance' %}<label>名稱<input name="title" value="{{ (card.classification or {}).get('data',{}).get('title') or '' }}"{% if not can_edit %} disabled{% endif %}></label>{% endif %}
-{% if group == 'appearance' and can_edit %}<button name="group" value="appearance" class="image-save-name">保存名稱</button>{% endif %}
-<div class="image-group-options">{% for value,name in [('text','讀文字'),('appearance','外觀'),('unused','不用')] %}{% if can_edit %}<button name="group" value="{{ value }}" aria-pressed="{{ 'true' if card.group == value else 'false' }}">{{ name }}</button>{% elif card.group == value %}<span>{{ name }}</span>{% endif %}{% endfor %}</div>
-</form><small>{{ (card.classification or {}).get('data',{}).get('reason','') }} {{ card.message }}</small></div>{% endfor %}
+<label data-read-choice{% if group != 'text' %} hidden{% endif %}><input form="image-selection" type="checkbox" name="selected" value="{{ card.sha256 }}"{% if card.selected %} checked{% endif %}{% if not can_edit or group != 'text' %} disabled{% endif %}>讀取這張圖</label>
+<form data-group-form method="post" action="/image-text/action"><input type="hidden" name="sha" value="{{ card.sha256 }}"><input type="hidden" name="action" value="group">
+<label data-name-choice{% if group != 'appearance' %} hidden{% endif %}>名稱<input name="title" placeholder="未命名" value="{{ (card.classification or {}).get('data',{}).get('title') or '' }}"{% if not can_edit %} disabled{% endif %}></label>
+{{ sources(card) }}
+<div class="image-group-options">{% for value,name,description in groups %}{% if can_edit %}<button name="group" value="{{ value }}" aria-pressed="{{ 'true' if card.group == value else 'false' }}">{{ name }}</button>{% elif card.group == value %}<span>{{ name }}</span>{% endif %}{% endfor %}</div>
+<p data-group-status role="status"></p>
+</form></div>{% endfor %}
 </div></section>{% endfor %}
 {% if can_edit %}<button form="image-selection" name="action" value="read" id="read-images">讀取勾選的圖片</button><p>會使用 Claude 與 Codex 訂閱額度。實測每張約使用 Codex 5 小時額度的 0.7%，張數多時可能用完額度；實際用量可能不同。</p>{% endif %}
 <section id="image-review-area"><h2 id="review">圖片文字清單與核對</h2>
 {% if can_edit %}<form id="image-confirm" method="post" action="/image-text/action"><input type="hidden" name="action" value="review"></form>{% endif %}
 {% for card in cards if card.content %}<details class="image-card"{% if card.attention and not card.review %} open{% endif %}><summary>{{ card.content.title or '圖片文字' }} · {% if card.review %}{{ '這張圖不用' if card.review.unused else '已核對' }}{% elif card.attention %}需要核對{% else %}兩家一致{% endif %}</summary>
 {% if can_edit %}<label class="image-check"><input form="image-confirm" type="checkbox" name="confirm" value="{{ card.sha256 }}"{% if not card.attention and not card.review %} checked{% endif %}>確認這張</label>{% endif %}
-<div class="image-columns image-review-columns"><a class="image-original" href="{{ card.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ card.url }}" loading="lazy" alt="官方原圖"></a><section data-review-card="{{ card.sha256 }}"><a href="/activities/{{ card.activity_id }}">活動頁</a>
+<div class="image-columns image-review-columns"><a class="image-original" href="{{ card.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ card.url }}" loading="lazy" alt="官方原圖"></a><section data-review-card="{{ card.sha256 }}">{{ sources(card) }}
 {% if card.outputs|length == 1 %}<p>只有{{ 'Claude' if card.claude else 'Codex' }}讀過</p>{% endif %}
 {% for diff in card.diffs %}<div class="image-diff"><b>{{ card.checks[loop.index0] }}</b><div class="image-columns">{% for provider, side in [('Claude','left'),('Codex','right')] %}<div><pre>{{ diff[side ~ '_html'] }}</pre>{% if can_edit %}<button type="button" data-adopt="{{ card.sha256 }}-{{ diff.path.strip('/').replace('/','-') }}" data-provider="{{ provider }}" aria-pressed="false" data-value="{{ diff[side ~ '_full'] }}">採用 {{ provider }}</button>{% endif %}</div>{% endfor %}</div></div>{% endfor %}
 {% if can_edit %}

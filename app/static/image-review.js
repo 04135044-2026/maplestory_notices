@@ -20,6 +20,10 @@ async function refreshProgress() {
     if (!next) return;
     status.textContent = next.textContent;
     status.dataset.imageStatus = next.dataset.imageStatus;
+    for (const job of document.querySelectorAll('[data-image-job]')) {
+      const updated = [...page.querySelectorAll('[data-image-job]')].find(item => item.dataset.imageJob === job.dataset.imageJob);
+      if (updated) job.querySelector('[data-job-summary]').textContent = updated.querySelector('[data-job-summary]').textContent;
+    }
     if (next.dataset.imageStatus === 'running') {
       setTimeout(refreshProgress, 3000);
     } else if (interacted) {
@@ -215,14 +219,105 @@ if (reviewArea && confirmBar) {
   }).observe(reviewArea);
 }
 
-// Preserve the viewport for individual grouping and naming submissions.
-document.addEventListener('submit', event => {
-  if (event.target.matches?.('[data-preserve-scroll]')) {
-    sessionStorage.setItem('image-selection-scroll', String(window.scrollY));
-  }
-});
-const selectionScroll = sessionStorage.getItem('image-selection-scroll');
-if (selectionScroll !== null) {
-  sessionStorage.removeItem('image-selection-scroll');
-  requestAnimationFrame(() => window.scrollTo(0, Number(selectionScroll)));
+
+const groupLabels = {text: '辨識文字', appearance: '只放圖', unused: '不放圖'};
+function showGroup(group) {
+  document.querySelectorAll('[data-group-panel]').forEach(panel => { panel.hidden = panel.dataset.groupPanel !== group; });
+  document.querySelectorAll('[data-group-tab]').forEach(tab => tab.setAttribute('aria-selected', String(tab.dataset.groupTab === group)));
 }
+document.querySelectorAll('[data-group-tab]').forEach(tab => tab.addEventListener('click', () => showGroup(tab.dataset.groupTab)));
+let groupMessage;
+function showGroupMessage(status, notice) {
+  groupMessage?.clear();
+  const nodes = [status, notice].filter(Boolean);
+  let timer;
+  const paused = new Set();
+  const cancel = () => clearTimeout(timer);
+  const clear = () => { cancel(); nodes.forEach(node => { node.textContent = ''; }); };
+  const schedule = () => { cancel(); if (!paused.size) timer = setTimeout(clear, 6000); };
+  nodes.forEach(node => {
+    const enter = () => { paused.add(node); cancel(); };
+    const leave = event => {
+      if (node.contains?.(event.relatedTarget) || node.matches?.(':hover, :focus-within')) return;
+      paused.delete(node); schedule();
+    };
+    node.onmouseenter = enter; node.onmouseleave = leave;
+    node.onfocusin = enter; node.onfocusout = leave;
+    if (node.matches?.(':hover, :focus-within')) paused.add(node);
+  });
+  groupMessage = {clear};
+  schedule();
+}
+async function saveImageGroup(form, group, title, position) {
+  if (form.dataset.busy) return;
+  const card = form.closest('[data-group-card]');
+  const previous = {group: card.dataset.group, title: form.elements.title.defaultValue, parent: card.parentNode, next: card.nextSibling};
+  const status = form.querySelector('[data-group-status]');
+  form.dataset.busy = 'true';
+  form.setAttribute('aria-busy', 'true');
+  const controls = [...form.querySelectorAll('button,input')];
+  controls.forEach(control => { control.disabled = true; });
+  status.classList.add('image-processing');
+  status.textContent = '處理中…';
+  try {
+    const body = new URLSearchParams({action:'group', sha:card.dataset.groupCard, group, title});
+    const response = await fetch(form.getAttribute('action'), {method:'POST', headers:{Accept:'application/json'}, body});
+    if (!response.ok) throw new Error('save failed');
+    const result = await response.json();
+    card.dataset.group = result.group;
+    form.elements.title.value = result.title;
+    form.elements.title.defaultValue = result.title;
+    card.querySelector('[data-name-choice]').hidden = result.group !== 'appearance';
+    card.querySelector('[data-read-choice]').hidden = result.group !== 'text';
+    const checkbox = card.querySelector('[name=selected]');
+    checkbox.disabled = result.group !== 'text';
+    checkbox.checked = result.group === 'text';
+    form.querySelectorAll('button[name=group]').forEach(button => button.setAttribute('aria-pressed', String(button.value === result.group)));
+    if (previous.group !== result.group) {
+      const destination = document.querySelector(`[data-group-panel="${result.group}"] .image-cards`);
+      if (position?.parent === destination) {
+        destination.insertBefore(card, position.next?.parentNode === destination ? position.next : null);
+      } else destination.append(card);
+    }
+    document.querySelectorAll('[data-group-count]').forEach(count => { count.textContent = document.querySelectorAll(`[data-group-card][data-group="${count.dataset.groupCount}"]`).length; });
+    groupMessage?.clear();
+    status.textContent = previous.group === result.group ? '名稱已儲存' : `已改到${groupLabels[result.group]}`;
+    const message = status.textContent;
+    const restore = document.createElement('button');
+    restore.type = 'button'; restore.textContent = '復原';
+    restore.addEventListener('click', () => saveImageGroup(form, previous.group, previous.title, previous));
+    status.append(restore);
+    const notice = document.querySelector('[data-group-notice]');
+    if (notice) {
+      notice.replaceChildren(document.createTextNode(message), restore.cloneNode(true));
+      notice.lastChild.addEventListener('click', () => saveImageGroup(form, previous.group, previous.title, previous));
+    }
+    groupMessage = undefined;
+    showGroupMessage(status, notice);
+    countImages();
+  } catch {
+    status.textContent = '未能儲存，請再按一次。';
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.textContent = '再試一次';
+    retry.addEventListener('click', () => saveImageGroup(form, group, title));
+    status.append(retry);
+  } finally {
+    delete form.dataset.busy;
+    form.setAttribute('aria-busy', 'false');
+    status.classList.remove('image-processing');
+    controls.forEach(control => { control.disabled = false; });
+  }
+}
+document.querySelectorAll('[data-group-form]').forEach(form => {
+  const name = form.elements.title;
+  form.querySelectorAll('button[name=group]').forEach(button => button.addEventListener('mousedown', event => event.preventDefault()));
+  const saveName = () => {
+    if (name.value !== name.defaultValue) saveImageGroup(form, form.closest('[data-group-card]').dataset.group, name.value);
+  };
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    saveImageGroup(form, event.submitter?.value || form.closest('[data-group-card]').dataset.group, name.value);
+  });
+  name.addEventListener('blur', saveName);
+  name.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); saveName(); } });
+});

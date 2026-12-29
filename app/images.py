@@ -19,6 +19,8 @@ def official_image_url(url):
         return (
             parsed.scheme == "https"
             and parsed.hostname in IMAGE_HOSTS
+            and parsed.path.lower().rstrip("/")
+            not in {"/bulletin", "/event", "/eventad"}
             and parsed.port in (None, 443)
             and not parsed.username
             and not parsed.password
@@ -164,7 +166,11 @@ def attach_images(
         # Every own image has one visible entry point, including the originals.
         for source in evidence.values():
             source["images"] = [
-                image for image in source["images"] if image["url"] not in placed
+                image
+                for image in source["images"]
+                if image["url"] not in placed
+                or records.get(image["url"], {}).get("saved_group", {}).get("group")
+                == "unused"
             ]
 
 
@@ -175,7 +181,12 @@ def attach_appearances(note, context, evidence, records, links):
         for url, r in records.items()
         if r.get("saved_group", {}).get("group") == "appearance"
     }
-    placed = set()
+    placed = {
+        url
+        for url, r in records.items()
+        if r.get("saved_group", {}).get("group") == "unused"
+    }
+    excluded = set(placed)
 
     def take(urls):
         result = []
@@ -209,5 +220,7 @@ def attach_appearances(note, context, evidence, records, links):
             ]
     for source in evidence.values():
         source["images"] = [
-            image for image in source["images"] if image["url"] not in placed
+            image
+            for image in source["images"]
+            if image["url"] not in placed or image["url"] in excluded
         ]
