@@ -770,6 +770,7 @@ def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
     import re
     import shutil
     import subprocess
+    from html import escape
 
     from app import image_rules
 
@@ -815,6 +816,8 @@ def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
       const field = editor.querySelector('textarea').getBoundingClientRect();
       document.body.dataset.fieldWidth = String(field.width);
       document.body.dataset.viewportWidth = String(innerWidth);
+      document.body.dataset.mediaMatches = String(
+        matchMedia(`(width: ${innerWidth}px)`).matches);
       document.body.dataset.editorStacked = String(
         editor.querySelector('button').getBoundingClientRect().top >= field.bottom);
       document.body.dataset.compactConflict = String(
@@ -883,13 +886,21 @@ def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
       await revert.onclick();
       document.body.dataset.retried = String(
         !box() && feedback.textContent.includes('已復原'));
+      // Expose the measured DOM to --dump-dom, which only prints the outer page.
+      parent.document.body.replaceWith(document.body.cloneNode(true));
     })();
     </script>"""
     )
+    # An iframe can be narrower than Chrome's minimum window width.
     page = tmp_path / "group.html"
-    page.write_text(html, encoding="utf8")
+    page.write_text(
+        f'<!doctype html><iframe width="{viewport}" height="800" '
+        f'srcdoc="{escape(html)}"></iframe>',
+        encoding="utf8",
+    )
     chrome = (
-        shutil.which("chromium")
+        os.environ.get("CHROME_BIN")
+        or shutil.which("chromium")
         or shutil.which("chromium-browser")
         or shutil.which("google-chrome")
     )
@@ -909,12 +920,12 @@ def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
         chrome = str(candidates[-1]) if candidates else None
     if not chrome:
         pytest.skip("Optional browser smoke test: Chromium is not installed")
+    print(f"Browser: {chrome}")
     result = subprocess.run(
         [
             str(chrome),
             "--headless",
             "--disable-gpu",
-            f"--window-size={viewport},800",
             "--no-sandbox",
             "--dump-dom",
             "--virtual-time-budget=1000",
@@ -925,6 +936,7 @@ def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
         encoding="utf8",
         timeout=30,
         cwd=tmp_path,
+        check=True,
     )
     assert 'data-saved-url="/image-text/action"' in result.stdout
     assert 'data-group="appearance"' in result.stdout
@@ -933,8 +945,10 @@ def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
     assert 'data-exception-saved="true"' in result.stdout
     assert "未能儲存，請再按一次。</p>" not in result.stdout
     width = float(re.search(r'data-field-width="([0-9.]+)"', result.stdout)[1])
-    print(f"Rule editor at {viewport}px: {width}px")
+    inner_width = re.search(r'data-viewport-width="(\d+)"', result.stdout)[1]
+    print(f"Rule editor at {viewport}px: {width}px, innerWidth={inner_width}")
     assert f'data-viewport-width="{viewport}"' in result.stdout
+    assert 'data-media-matches="true"' in result.stdout
     if viewport == 1280:
         assert width >= 600
     for check in (
