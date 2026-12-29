@@ -395,3 +395,237 @@ def test_review_stage1_markup(web, image_engine):
         in css
     )
     assert ".image-review-table th { position: sticky; top: 0;" in css
+
+
+def test_three_groups_preserve_drafts_and_review(web, image_engine):
+    from app import models as m
+    from app.image_review import public_groups
+
+    client, app, worker = web
+    client.post("/image-text/action", data=review_form())
+    with image_engine.begin() as c:
+        before = dict(c.execute(sa.select(images)).mappings().one())
+        review = latest(c)
+        unchanged = [m.activities, m.rewards, m.image_records]
+        snapshots = [
+            list(c.execute(sa.select(table)).mappings()) for table in unchanged
+        ]
+    for group in ["appearance", "unused", "text"]:
+        response = client.post(
+            "/image-text/action",
+            data={"action": "group", "sha": "a", "group": group, "title": "自訂名稱"},
+        )
+        assert response.status_code == 200
+        with image_engine.begin() as c:
+            draft = c.execute(sa.select(images)).mappings().one()
+            assert draft["claude"] == before["claude"]
+            assert draft["codex"] == before["codex"]
+            assert latest(c) == review
+            assert public_content(c)[URL] == review["a"]["content"]
+            assert public_groups(c)[URL]["group"] == group
+            assert draft["classification"]["manual"] is True
+            assert draft["selected"] == (group == "text")
+            assert [
+                list(c.execute(sa.select(table)).mappings()) for table in unchanged
+            ] == snapshots
+        if group == "appearance":
+            assert 'value="自訂名稱"' in response.text
+
+
+def test_appearance_projection_and_legacy_fallback():
+    from app.images import attach_appearances
+
+    other = URL + "?other"
+    note = {
+        "methods": [
+            {"id": "m", "images": [{"url": URL}], "collapsed_images": [{"url": URL}]}
+        ],
+        "images": [{"url": other}],
+    }
+    evidence = {
+        "s": {
+            "structure": {"images": [URL, other]},
+            "images": [{"url": URL}, {"url": other}],
+        }
+    }
+    context = {"method_images": {"m": [URL]}, "images": [other]}
+    original = copy.deepcopy(note)
+    attach_appearances(note, context, evidence, {}, [])
+    assert note["methods"][0]["images"] == original["methods"][0]["images"]
+    attach_appearances(
+        note,
+        context,
+        evidence,
+        {
+            URL: {"saved_group": {"group": "appearance", "title": "名稱"}},
+            other: {"saved_group": {"group": "appearance"}},
+        },
+        [],
+    )
+    assert note["methods"][0]["appearances"] == [{"url": URL, "title": "名稱"}]
+    assert note["methods"][0]["collapsed_images"] == []
+    assert note["appearances"] == [{"url": other, "title": "外觀圖"}]
+    assert evidence["s"]["images"] == []
+
+
+def test_reclassify_is_explicit_resumable_and_keeps_manual(image_engine):
+    calls = []
+
+    def cli(*args, **kwargs):
+        calls.append(kwargs)
+        return fake_cli(*args, **kwargs)
+
+    worker = ImageWorker(image_engine, enabled=True, fetch=lambda u: picture(), cli=cli)
+    job = worker.create([URL], "classify")
+    worker.run(job)
+    assert len(calls) == 1
+    job = worker.create([URL], "reclassify")
+    worker.run(job)
+    assert len(calls) == 1
+    with image_engine.begin() as c:
+        c.execute(images.update().values(classification={"data": {"useful": False}}))
+    job = worker.create([URL], "classify")
+    worker.run(job)
+    assert len(calls) == 1
+    job = worker.create([URL], "reclassify")
+    worker.run(job)
+    assert len(calls) == 2
+
+    with image_engine.begin() as c:
+        c.execute(
+            images.update().values(
+                classification={
+                    "manual": True,
+                    "data": {"group": "appearance", "title": "名稱"},
+                },
+                selected=True,
+            )
+        )
+    job = worker.create([URL], "reclassify")
+    worker.run(job)
+    job = worker.create([URL], "read")
+    worker.run(job)
+    assert len(calls) == 2
+
+
+def test_missing_image_schema_displays_selection_without_writes(web, monkeypatch):
+    from app import image_routes
+
+    client, app, worker = web
+    monkeypatch.setattr(image_routes, "available", lambda c: False)
+    page = client.get("/image-text")
+    assert page.status_code == 200
+    assert 'id="selection"' in page.text
+    assert '<button name="group"' not in page.text
+
+
+@pytest.mark.parametrize("case", ["G1", "G2", "G3", "G4"])
+def test_check2_selection_contract(web, image_engine, case):
+    from bs4 import BeautifulSoup
+
+    client, app, worker = web
+    with image_engine.begin() as c:
+        c.execute(
+            images.update().values(
+                selected=False, classification={"data": {"useful": True}}
+            )
+        )
+    if case == "G3":
+        with image_engine.begin() as c:
+            c.execute(
+                images.update().values(classification={"data": {"group": "text"}})
+            )
+    if case in {"G1", "G2"}:
+        client.post(
+            "/image-text/action",
+            data={"action": "group", "sha": "a", "group": "appearance"},
+        )
+    page = BeautifulSoup(client.get("/image-text").text, "html.parser")
+    if case == "G1":
+        form = page.select_one("input[name=title]").find_parent("form")
+        assert form.select_one("button").get("value") == "appearance"
+    elif case == "G2":
+        assert not page.select("[name=selected]")
+        worker.start = lambda job: None
+        client.post("/image-text/action", data={"action": "read", "selected": "a"})
+        from app.image_jobs import jobs
+
+        with image_engine.connect() as c:
+            assert c.execute(sa.select(jobs.c.urls)).scalar_one() == []
+    elif case == "G3":
+        box = page.select_one("[name=selected]")
+        assert box and not box.has_attr("checked")
+        assert "讀取這張圖" in box.find_parent("label").get_text()
+    else:
+        assert (
+            page.select_one("[name=selected]").find_parent("section").h3.text
+            == "讀文字"
+        )
+
+
+def test_check2_G5_appearance_heading():
+    from app.main import templates
+
+    source = (Path(__file__).parents[1] / "app/templates/activity.html").read_text(
+        "utf8"
+    )
+    template = templates.env.from_string(
+        source[
+            source.index("{% macro appearances") : source.index(
+                "{% endmacro %}", source.index("{% macro appearances")
+            )
+            + len("{% endmacro %}")
+        ]
+    )
+    macro = template.module.appearances
+    assert "外觀預覽" in macro([{"url": URL, "title": "外觀"}])
+    assert not macro([]).strip()
+
+
+def test_check2_G6_mobile_preview_layout():
+    css = (Path(__file__).parents[1] / "app/templates/base.html").read_text("utf8")
+    assert ".appearance-previews figure { width: calc((100% - 1rem) / 2);" in css
+    assert ".appearance-previews img { max-width: 100%;" in css
+
+
+def test_check2_G7_mobile_fields():
+    css = (Path(__file__).parents[1] / "app/templates/base.html").read_text("utf8")
+    assert "[data-review-card] { min-width: 0; }" in css
+    assert (
+        "[data-compact-field] { max-width: 100%;"
+        in css.split("@media(max-width:700px)")[1]
+    )
+
+
+def test_check2_G8_prompt():
+    from app.image_cli import KIND_PROMPT
+
+    for term in [
+        "商店",
+        "箱子內容",
+        "任務",
+        "使用條件",
+        "椅子",
+        "角色背景",
+        "聊天框",
+        "名牌",
+        "勳章",
+        "稱號",
+        "機器人",
+        "傷害字型",
+        "特效",
+        "場景",
+        "按鈕",
+        "操作畫面",
+        "標題圖",
+        "即使有文字也是外觀",
+        "展示角色背景的角色資訊視窗是外觀",
+    ]:
+        assert term in KIND_PROMPT
+
+
+def test_check2_group_contrast():
+    css = (Path(__file__).parents[1] / "app/templates/base.html").read_text("utf8")
+    assert (
+        '.image-group-options [aria-pressed="false"] { background: var(--wash);' in css
+    )

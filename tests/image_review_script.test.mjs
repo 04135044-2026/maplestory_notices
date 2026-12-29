@@ -89,3 +89,49 @@ test('switching provider clears previous adoption mark',()=>{
   assert.equal(s.fields.get('abc-title').value,'two');
 });
 
+test('sizing an input touches only its card and includes both paddings and borders',()=>{
+  const listeners = {}, field = {value:'long name', placeholder:'', name:'abc-0-name', style:{}};
+  let globalScans = 0;
+  const table = {querySelectorAll:()=>[field]};
+  const card = {querySelectorAll:s=>s==='[data-rows]' ? [table] : []};
+  const document = {
+    querySelectorAll:()=>{globalScans++;return [];},
+    createElement:()=>({getContext:()=>({measureText:line=>({width:line.length*10})})}),
+    addEventListener:(event,fn)=>{listeners[event]=fn;}
+  };
+  const window = {matchMedia:()=>({matches:true}), addEventListener:()=>{},
+    getComputedStyle:()=>({font:'16px sans-serif',paddingLeft:'4',paddingRight:'4',borderLeftWidth:'1',borderRightWidth:'1'})};
+  const source = readFileSync('app/static/image-review.js','utf8');
+  vm.runInNewContext(source.slice(source.indexOf('let imageMeasure;'),source.indexOf('const reviewArea')), {document,window,requestAnimationFrame:fn=>fn()});
+  const scansBefore = globalScans;
+  listeners.input({target:{closest:()=>card}});
+  assert.equal(globalScans,scansBefore);
+  assert.equal(field.style.width,'100px');
+  field.value='x';
+  listeners.input({target:{closest:()=>card}});
+  assert.equal(field.style.width,'24px');
+});
+
+
+test('group submissions restore the previous scroll position once',()=>{
+  const listeners={}, saved={}; let restored;
+  const form={matches:s=>s==='[data-preserve-scroll]'};
+  const document={querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>{const prev=listeners[n];listeners[n]=e=>{prev?.(e);fn(e);};}};
+  const context={document,window:{scrollY:1234,scrollTo:(x,y)=>{restored=y;},matchMedia:()=>({matches:true}),addEventListener:()=>{}},sessionStorage:{getItem:k=>saved[k]??null,setItem:(k,v)=>{saved[k]=v;},removeItem:k=>{delete saved[k];}},requestAnimationFrame:fn=>fn()};
+  const source=readFileSync('app/static/image-review.js','utf8');
+  vm.runInNewContext(source,context);
+  listeners.submit({target:form});
+  vm.runInNewContext(source,{...context});
+  assert.equal(restored,1234);
+  assert.equal(saved['image-selection-scroll'],undefined);
+});
+
+test('external selection controls refresh the read count',()=>{
+  const listeners={}, button={textContent:''}; let checked=[];
+  const selection={addEventListener:()=>{}};
+  const document={querySelector:s=>s==='#read-images'?button:s==='#image-selection'?selection:null,querySelectorAll:s=>s==='[form="image-selection"]:checked'?checked:[],addEventListener:(n,fn)=>{listeners[n]=fn;}};
+  vm.runInNewContext(readFileSync('app/static/image-review.js','utf8'),{document,window:{addEventListener:()=>{},matchMedia:()=>({matches:true})},sessionStorage:{getItem:()=>null}});
+  checked=[{}];
+  listeners.change?.({target:{matches:()=>true}});
+  assert.match(button.textContent,/1/);
+});

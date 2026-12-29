@@ -36,7 +36,13 @@ def picture(*, animated=False, size=(160, 120)):
 def fake_cli(provider, content, mime, *, classify=False):
     return {
         "data": (
-            {"kind": "shop", "title": None, "useful": True, "reason": "商店"}
+            {
+                "kind": "shop",
+                "title": None,
+                "useful": True,
+                "reason": "商店",
+                "group": "text",
+            }
             if classify
             else {
                 "kind": "shop",

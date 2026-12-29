@@ -367,7 +367,7 @@ def test_select_counts_fixed_with_many_watches(client):
             counts.append(current)
         # Keyword searches and activity HTML add two fixed image review reads.
         # Home includes five SELECTs for the shared calendar week.
-        assert counts[0] == counts[1] == [22, 24, 16, 15, 16, 18]
+        assert counts[0] == counts[1] == [22, 24, 18, 15, 16, 18]
     finally:
         sa.event.remove(connection, "before_cursor_execute", capture)
 
@@ -557,7 +557,7 @@ def test_read_only_ignores_watch_filter_and_never_reads_private_watches(
             # Search includes terminology, class and slot snapshots; notes do not.
             response = read(
                 path,
-                12
+                14
                 if path.startswith("/activities/")
                 else (22 if "?q=" in path else 20),
             )

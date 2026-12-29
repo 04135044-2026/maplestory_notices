@@ -9,6 +9,7 @@
 {% macro sources_block(sources, title, class_name, id='') -%}
 <details class="{{ class_name }}"{% if id %} id="original-{{ id }}"{% endif %}><summary>{{ title }}</summary>{% for source in sources %}<section data-source-id="{{ source.source_id }}">{{ original(source) }}</section>{% endfor %}</details>
 {%- endmacro %}
+{% macro appearances(images) %}{% if images %}<section class="appearance-section"><h4>外觀預覽</h4><div class="appearance-previews">{% for image in images %}<figure><a href="{{ image.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ image.url }}" loading="lazy" alt="{{ image.title }}"></a><figcaption>{{ image.title }}</figcaption>{% if image.reviewed_content %}<details><summary>圖片裡的文字（已核對）</summary>{% with content=image.reviewed_content %}{% include "image_content.html" %}{% endwith %}</details>{% endif %}</figure>{% endfor %}</div></section>{% endif %}{% endmacro %}
 {% block title %}{{ (note.title)|activity_title }} · 活動筆記{% endblock %}
 {% block extra_head %}{% include "partial_assets.html" %}{% include "activity_style.html" %}{% endblock %}
 {% block content %}
@@ -34,6 +35,7 @@
 {% if note.incomplete %}<p role="status">整理未完成，請核對原文</p>{% endif %}
 {% if note.display.summary_originals %}<section class="note-summary">{{ sources_block(note.display.summary_originals, '官方原文', 'summary-originals') }}</section>{% endif %}
 {% if note.related_notices %}<details class="related-notices"><summary>相關官方公告</summary><ul>{% for notice in note.related_notices %}<li><a href="{{ notice.url }}" target="_blank" rel="noopener noreferrer">{{ notice.title }}</a></li>{% endfor %}</ul></details>{% endif %}
+{{ appearances(note.appearances) }}
 {% for image in note.images %}{{ image_figure(image) }}{% endfor %}
 {% if note.methods|length > 1 %}<nav class="method-jumps" aria-label="跳到玩法">{% for method in note.methods if not note.display.methods[method.id].compact %}<a href="#{{ method.id }}">{{ method.title|activity_title }}</a>{% endfor %}</nav>{% endif %}
 <div class="note-methods">
@@ -59,6 +61,7 @@
 {% if count > 18 %}<button type="button" class="reward-toggle" aria-expanded="true" hidden>顯示全部 {{ count }} 次獎勵 ＋</button>{% endif %}
 </section>{% endfor %}</div>{% endif %}</div>
 {% if view.missing %}<details class="missing-data"><summary>資料缺漏（{{ view.missing|length }}）</summary><ul class="fact-list">{% for fact in view.missing %}{{ fact_item(fact) }}{% endfor %}</ul></details>{% endif %}
+{{ appearances(method.appearances) }}
 {% for image in method.images %}{{ image_figure(image) }}{% endfor %}
 {% if method.collapsed_images %}<details class="method-images"><summary>官方圖片（{{ method.collapsed_images|length }}）</summary>{% for image in method.collapsed_images %}{{ image_figure(image, true) }}{% endfor %}</details>{% endif %}
 </div>

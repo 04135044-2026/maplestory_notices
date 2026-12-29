@@ -81,6 +81,15 @@
       .image-check input, .image-cards input { width: auto; margin: 0; }
       .image-cards .image-card { display: block; padding: .75rem; border: 1px solid var(--line); }
       .image-cards img { display: block; height: 90px; width: 100%; object-fit: contain; margin-bottom: .4rem; }
+      .appearance-section { margin-top: 1.5rem; }
+      [data-review-card] { min-width: 0; }
+      .image-group-options [aria-pressed="false"] { background: var(--wash); color: var(--deep); border: 1px solid var(--line); }
+      .image-save-name { display: block; }
+      .image-group-options { display: flex; gap: .2rem; }
+      .image-group-options [aria-pressed="true"] { background: var(--deep); color: var(--surface); }
+      .appearance-previews { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: flex-start; }
+      .appearance-previews figure { width: 220px; max-width: 100%; margin: 0; }
+      .appearance-previews img { width: auto; max-width: 220px; max-height: 240px; }
       .image-cards small { display: block; }
       .image-confirm-bar { position: sticky; bottom: 0; background: var(--surface); padding: .5rem; z-index: 5; }
       .image-diff { background: var(--wash); border: 1px solid var(--line); padding: .4rem; }
@@ -96,8 +105,14 @@
         .image-review-table table[data-rows] { width: max-content; }
         .image-review-table th, .image-review-table td { white-space: nowrap; overflow-wrap: normal; }
         .image-review-table textarea { white-space: pre; height: 2.2em; }
+        [data-review-card] > label { width: fit-content; max-width: 100%; }
+        [data-review-card] > label select { width: auto; }
+        [data-compact-field] { max-width: 100%; resize: none; overflow: hidden; }
       }
       @media(max-width:700px) {
+        .appearance-previews figure { width: calc((100% - 1rem) / 2); min-width: 0; }
+        .appearance-previews img { max-width: 100%; }
+        [data-compact-field] { max-width: 100%; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; resize: none; overflow: hidden; }
         .image-review-table { width: 100%; max-height: none; overflow: visible; }
         .image-review-table table[data-rows] { width: 100%; }
       }
@@ -110,13 +125,15 @@
         .image-table table[data-rows] thead { display: none; }
         .image-table table[data-rows] tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border-bottom: 1px solid var(--line); padding: .4rem 0; }
         .image-table table[data-rows] td:not([hidden]) { display: block; width: auto; min-width: 0; }
-        .image-table td[data-field=name], .image-table td[data-field=currency] { grid-column: 1 / -1; }
+        .image-table td[data-field=name] { grid-column: 1 / -1; }
+        .image-table td[data-field=price] { grid-column: 1; }
+        .image-table td[data-field=currency] { grid-column: 2; }
         .image-table td[data-label]::before { content: attr(data-label); font-size: .85rem; }
       }
       @media(max-width:700px) { .image-original { position: static; max-height: 45vh; } }
       .image-card fieldset { min-width: 0; max-width: 100%; }
       .image-card input { max-width: 100%; }
-      .image-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: 1rem; }
+      .image-cards { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,220px),220px)); gap: 1rem; }
       @media(max-width:700px) { .image-columns { grid-template-columns: minmax(0,1fr); } }
       body { margin: 0; background: var(--wash); color: var(--ink); font: 1rem/1.65 system-ui, sans-serif; }
       header { padding: 1rem max(1rem, calc((100% - 76rem)/2)); background: var(--brand); color: var(--surface); }
