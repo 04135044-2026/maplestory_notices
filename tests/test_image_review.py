@@ -507,7 +507,11 @@ def test_reclassify_is_explicit_resumable_and_keeps_manual(image_engine):
     worker.run(job)
     job = worker.create([URL], "read")
     worker.run(job)
-    assert len(calls) == 2
+    assert len(calls) == 3
+    with image_engine.connect() as c:
+        saved = c.scalar(sa.select(images.c.classification))
+        assert saved["data"]["title"] == "名稱"
+        assert saved["data"]["group"] == "appearance"
 
 
 def test_missing_image_schema_displays_selection_without_writes(web, monkeypatch):
@@ -600,30 +604,15 @@ def test_check2_G7_mobile_fields():
 
 
 def test_check2_G8_prompt():
-    from app.image_cli import KIND_PROMPT
+    import json
 
-    for term in [
-        "商店",
-        "箱子內容",
-        "任務",
-        "使用條件",
-        "椅子",
-        "角色背景",
-        "聊天框",
-        "名牌",
-        "勳章",
-        "稱號",
-        "機器人",
-        "傷害字型",
-        "特效",
-        "場景",
-        "按鈕",
-        "操作畫面",
-        "標題圖",
-        "即使有文字也是外觀",
-        "展示角色背景的角色資訊視窗是外觀",
-    ]:
-        assert term in KIND_PROMPT
+    from app.image_cli import KIND_PROMPT
+    from app.image_rules import INITIAL
+
+    for rule in INITIAL:
+        assert json.dumps(rule, ensure_ascii=False)[1:-1] in KIND_PROMPT
+    assert "rule_id" in KIND_PROMPT
+    assert "pending" in KIND_PROMPT
 
 
 def test_check2_group_contrast():
@@ -775,11 +764,20 @@ def test_97_rendered_group_action_is_not_shadowed(web):
     assert "fetch(form.getAttribute('action')," in script
 
 
-def test_97_real_rendered_group_form(web, tmp_path):
+@pytest.mark.parametrize("viewport", [1280, 390])
+def test_97_real_rendered_group_form(web, image_engine, tmp_path, viewport):
     import os
+    import re
     import shutil
     import subprocess
 
+    from app import image_rules
+
+    with image_engine.begin() as connection:
+        image_rules.versions.create(connection, checkfirst=True)
+        connection.execute(
+            image_rules.versions.insert().values(rules=image_rules.INITIAL)
+        )
     client, _, _ = web
     html = client.get("/image-text").text
     script = (Path(__file__).parents[1] / "app/static/image-review.js").read_text(
@@ -789,15 +787,103 @@ def test_97_real_rendered_group_form(web, tmp_path):
     html += (
         "<script>"
         + """
+    let failSave = false;
+    let requests = 0;
     window.fetch = async (url, options) => {
+      requests++;
+      if (failSave) return {ok:false};
       document.body.dataset.savedUrl = String(url);
-      return {ok:true,json:async()=>({group:'appearance',title:'new'})};
+      const action = options.body.get('action');
+      return {ok:true,json:async()=>({
+        group:options.body.get('group'),title:options.body.get('title'),
+        conflict:action==='group' && options.body.get('group')==='appearance'?'3':null,
+        undoable:action==='group',
+        pending:false,auto_title:false})};
     };
     function countImages() {}
     """
         + script
         + """
-    saveImageGroup(document.querySelector('[data-group-form]'), 'appearance', 'new');
+    (async () => {
+      showGroup('text');
+      await saveImageGroup(document.querySelector('[data-group-form]'),
+        'appearance', 'new');
+      const notice = document.querySelector('[data-conflict-notice]');
+      document.body.dataset.immediateConflict = String(!!notice &&
+        !document.querySelector('[data-group-panel="text"]').hidden);
+      const editor = document.querySelector('[data-rule-editor]');
+      const field = editor.querySelector('textarea').getBoundingClientRect();
+      document.body.dataset.fieldWidth = String(field.width);
+      document.body.dataset.viewportWidth = String(innerWidth);
+      document.body.dataset.editorStacked = String(
+        editor.querySelector('button').getBoundingClientRect().top >= field.bottom);
+      document.body.dataset.compactConflict = String(
+        notice.offsetWidth <= 520 && notice.offsetWidth < innerWidth &&
+        notice.querySelector('img').src ===
+        document.querySelector('[data-group-card] img').src &&
+        notice.textContent.includes('new') &&
+        notice.textContent.includes('和規則 3 不同：外觀獎勵') &&
+        notice.textContent.includes('→ 只放圖'));
+      editor.querySelector('textarea').dataset.fits = String(
+        field.width >= editor.clientWidth - 1 && field.right <= innerWidth &&
+        notice.getBoundingClientRect().right <= innerWidth &&
+        notice.scrollWidth <= notice.clientWidth);
+      const link = document.querySelector('[data-conflict-list] a');
+      link.click();
+      document.body.dataset.conflictNavigation = String(
+        !document.querySelector('[data-group-panel="appearance"]').hidden);
+      showConflictNotice(document.querySelector('[data-group-card]'));
+      const button = document.querySelector('[data-conflict-notice] button');
+      await button.onclick();
+      document.body.dataset.exceptionSaved = String(
+        !document.querySelector('[data-conflict-notice]') &&
+        document.querySelector('[data-group-status]')
+          .textContent.includes('已設為例外'));
+      const form = document.querySelector('[data-group-form]');
+      const box = () => document.querySelector('[data-conflict-notice]');
+      const feedback = document.querySelector('[data-group-notice]');
+      await saveImageGroup(form, 'text', 'new');
+      await saveImageGroup(form, 'appearance', 'new');
+      feedback.querySelector('button').click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      document.body.dataset.undoCleared = String(
+        !box() && form.closest('[data-group-card]').dataset.group === 'text');
+      await saveImageGroup(form, 'appearance', 'new');
+      await saveImageGroup(form, 'text', 'new');
+      document.body.dataset.directCleared = String(!box());
+
+      await saveImageGroup(form, 'appearance', 'new');
+      const other = form.closest('[data-group-card]').cloneNode(true);
+      other.dataset.groupCard = 'other';
+      other.id = 'image-other';
+      other.querySelector('.image-sources').dataset.activityTitle = '測試活動';
+      form.closest('[data-group-card]').after(other);
+      const otherForm = other.querySelector('[data-group-form]');
+      await saveImageGroup(otherForm, 'appearance', '');
+      await saveImageGroup(form, 'text', 'new');
+      document.body.dataset.latestConflict = String(
+        document.querySelectorAll('[data-conflict-notice]').length === 1 &&
+        box().textContent.includes('測試活動'));
+      await saveImageGroup(form, 'appearance', 'new');
+      failSave = true;
+      const revert = box().querySelectorAll('button')[1];
+      const before = requests;
+      const pending = revert.onclick();
+      const busy = revert.disabled && box().textContent.includes('處理中');
+      revert.click();
+      await pending;
+      document.body.dataset.busyVisible = String(busy && requests === before + 1);
+      document.body.dataset.errorVisible = String(!revert.disabled &&
+        box().textContent.includes('未能儲存，請再按一次'));
+      showGroup('unused');
+      await saveImageGroup(form, 'appearance', 'renamed');
+      document.body.dataset.hiddenError = String(
+        feedback.textContent.includes('未能儲存'));
+      failSave = false;
+      await revert.onclick();
+      document.body.dataset.retried = String(
+        !box() && feedback.textContent.includes('已復原'));
+    })();
     </script>"""
     )
     page = tmp_path / "group.html"
@@ -828,6 +914,7 @@ def test_97_real_rendered_group_form(web, tmp_path):
             str(chrome),
             "--headless",
             "--disable-gpu",
+            f"--window-size={viewport},800",
             "--no-sandbox",
             "--dump-dom",
             "--virtual-time-budget=1000",
@@ -841,7 +928,28 @@ def test_97_real_rendered_group_form(web, tmp_path):
     )
     assert 'data-saved-url="/image-text/action"' in result.stdout
     assert 'data-group="appearance"' in result.stdout
+    assert 'data-immediate-conflict="true"' in result.stdout
+    assert 'data-conflict-navigation="true"' in result.stdout
+    assert 'data-exception-saved="true"' in result.stdout
     assert "未能儲存，請再按一次。</p>" not in result.stdout
+    width = float(re.search(r'data-field-width="([0-9.]+)"', result.stdout)[1])
+    print(f"Rule editor at {viewport}px: {width}px")
+    assert f'data-viewport-width="{viewport}"' in result.stdout
+    if viewport == 1280:
+        assert width >= 600
+    for check in (
+        "fits",
+        "editor-stacked",
+        "compact-conflict",
+        "latest-conflict",
+        "undo-cleared",
+        "direct-cleared",
+        "busy-visible",
+        "error-visible",
+        "hidden-error",
+        "retried",
+    ):
+        assert f'data-{check}="true"' in result.stdout
 
 
 def test_97_unused_owned_image_survives_originals_and_inventory(monkeypatch):

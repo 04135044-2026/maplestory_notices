@@ -33,7 +33,7 @@ def picture(*, animated=False, size=(160, 120)):
     return output.getvalue()
 
 
-def fake_cli(provider, content, mime, *, classify=False):
+def fake_cli(provider, content, mime, *, classify=False, rules=None, candidates=None):
     return {
         "data": (
             {
@@ -42,6 +42,8 @@ def fake_cli(provider, content, mime, *, classify=False):
                 "useful": True,
                 "reason": "商店",
                 "group": "text",
+                "rule_id": "1",
+                "pending": False,
             }
             if classify
             else {
@@ -66,7 +68,8 @@ def image_engine(test_database):
 
 def test_image_contract():
     assert inspect_image(picture(animated=True))[1] == "動畫圖片，暫不支援"
-    assert inspect_image(picture(size=(149, 100)))[1] == "小圖示，略過"
+    assert inspect_image(picture(size=(48, 30)))[1] == "小圖示，略過"
+    assert inspect_image(picture(size=(149, 100)))[1] == ""
     assert inspect_image(picture())[1] == ""
     assert differences({"rows": [{"pack": "10"}]}, {"rows": [{"pack": "1"}]}) == [
         "/rows/0/pack"
@@ -154,17 +157,22 @@ def test_checkpoint_animation_dedupe_and_recovery(image_engine):
     urls = [URL + "?anim", URL, URL + "?alias"]
     job = worker.create(urls, "classify")
     worker.run(job)
-    assert calls == [("claude", True)]
+    assert calls == [("claude", True), ("claude", True)]
     job = worker.create(urls, "read")
     worker.run(job)
-    assert calls == [("claude", True), ("claude", False), ("codex", False)]
+    assert calls == [
+        ("claude", True),
+        ("claude", True),
+        ("claude", False),
+        ("codex", False),
+    ]
     job = worker.create(urls, "read")
     worker.run(job)
-    assert len(calls) == 3
+    assert len(calls) == 4
     pending = worker.create(urls, "read")
     worker.recover()
     worker.run(pending)
-    assert len(calls) == 3
+    assert len(calls) == 4
     with image_engine.connect() as c:
         assert (
             c.scalar(sa.select(jobs.c.status).where(jobs.c.id == pending))
@@ -173,7 +181,7 @@ def test_checkpoint_animation_dedupe_and_recovery(image_engine):
         assert "動畫圖片，暫不支援" in list(c.scalars(sa.select(images.c.message)))
     worker.resume(pending)
     worker.run(pending)
-    assert len(calls) == 3
+    assert len(calls) == 4
 
 
 def test_quota_and_partial_result(image_engine):

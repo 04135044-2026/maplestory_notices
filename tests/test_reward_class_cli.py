@@ -15,6 +15,11 @@ from app.qa_keys import KeySource
 from app.reward_classify import PROMPT, PROMPT_VERSION
 
 
+def test_check_revision_accepts_latest_migration(summary_db):
+    connection, _, _, schema = summary_db
+    cli.check_revision(connection, schema)
+
+
 def test_batches_resume_without_duplicate_calls_or_prompt_storage(
     summary_db, tmp_path, monkeypatch
 ):

@@ -5,11 +5,13 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import inspect, text
+from sqlalchemy import MetaData, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateSchema
 
 from app.config import ROOT
+from app.image_rules import INITIAL, rule_table
+from app.image_schema import review_tables, tables
 from app.models import metadata
 
 
@@ -52,6 +54,64 @@ def test_external_migration_connections_require_isolated_test_transaction(
 
 
 @pytest.mark.database
+def test_image_rules_upgrade_and_downgrade_preserve_0031_data(test_database):
+    schema = "py_test_" + uuid4().hex
+    private = MetaData(schema=schema)
+    drafts, jobs = tables(private)
+    urls, reviews = review_tables(private)
+    versions = rule_table(private)
+    sha = "a" * 64
+    url = "https://example.org/image.png"
+    with test_database.engine.connect() as connection:
+        with connection.begin() as transaction:
+            connection.execute(CreateSchema(schema))
+            config = migration_config()
+            config.attributes.update(connection=connection, version_table_schema=schema)
+            command.upgrade(config, "0031_image_drafts")
+            connection.execute(
+                drafts.insert().values(
+                    sha256=sha,
+                    classification={
+                        "group": "appearance",
+                        "manual": True,
+                        "title": "手動名稱",
+                    },
+                    selected=True,
+                    claude={"text": "甲"},
+                    codex={"text": "乙"},
+                )
+            )
+            connection.execute(urls.insert().values(url=url, sha256=sha))
+            connection.execute(
+                reviews.insert().values(
+                    sha256=sha, content={"text": "甲"}, unused=False
+                )
+            )
+            connection.execute(
+                jobs.insert().values(
+                    id="job", operation="classify", status="done", urls=[url]
+                )
+            )
+
+            def image_rows():
+                return [
+                    connection.execute(select(table)).one()
+                    for table in (drafts, urls, reviews, jobs)
+                ]
+
+            before = image_rows()
+            command.upgrade(config, "0032_image_rules")
+            assert connection.execute(select(versions.c.rules)).scalar_one() == INITIAL
+            assert image_rows() == before
+            command.downgrade(config, "0031_image_drafts")
+            assert versions.name not in inspect(connection).get_table_names(
+                schema=schema
+            )
+            assert image_rows() == before
+            transaction.rollback()
+
+
+@pytest.mark.database
 def test_upgrade_downgrade_uses_private_schema_and_preserves_shared_extension(
     test_database,
 ):
@@ -76,12 +136,13 @@ def test_upgrade_downgrade_uses_private_schema_and_preserves_shared_extension(
                 "image_jobs",
                 "image_urls",
                 "image_reviews",
+                "image_rule_versions",
             }
             assert (
                 connection.execute(
                     text(f'SELECT version_num FROM "{schema}".alembic_version')
                 ).scalar_one()
-                == "0031_image_drafts"
+                == "0032_image_rules"
             )
             assert (
                 connection.execute(

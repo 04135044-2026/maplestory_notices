@@ -15,7 +15,9 @@ import sqlalchemy as sa
 from PIL import Image
 from sqlalchemy.dialects.postgresql import insert
 
+from app import image_rules
 from app.image_cli import CliFailure, recognize
+from app.image_names import context as name_context
 from app.image_review import urls
 from app.image_schema import tables
 from app.images import official_image_url
@@ -49,7 +51,7 @@ def inspect_image(content):
                 raise ValueError("不支援的圖片格式")
             if getattr(image, "n_frames", 1) > 1:
                 return mime, "動畫圖片，暫不支援"
-            if image.width < 150 or image.height < 100:
+            if max(image.size) <= 48:
                 return mime, "小圖示，略過"
             image.verify()
     return mime, ""
@@ -359,10 +361,8 @@ class ImageWorker:
                 )
             )
         self.record(job_id, url, sha256=sha)
-        if message:
-            self.save(sha, message=message)
-            return
         with self.engine.begin() as c:
+            version = image_rules.current(c)
             row = (
                 c.execute(sa.select(images).where(images.c.sha256 == sha))
                 .mappings()
@@ -371,21 +371,62 @@ class ImageWorker:
         row = dict(row or {})
         if operation in {"classify", "reclassify"}:
             classification = row.get("classification") or {}
-            if (
-                classification.get("manual")
-                or classification.get("data", {}).get("group")
-                or (classification and operation == "classify")
+            if classification.get("rule_version") == version["id"] or (
+                classification and operation == "classify"
             ):
                 return
+            with self.engine.begin() as c:
+                context = name_context(c, url)
+            with Image.open(io.BytesIO(content)) as image:
+                animated = getattr(image, "n_frames", 1) > 1
+                tiny = max(image.size) <= 48
+                if animated:
+                    output = io.BytesIO()
+                    image.convert("RGB").save(output, format="PNG")
+                    content, mime = output.getvalue(), "image/png"
             try:
-                result = self.cli("claude", content, mime, classify=True)
+                icon_rule = next(
+                    (
+                        r
+                        for r in version["rules"]
+                        if r["description"] == image_rules.INITIAL[-1]["description"]
+                    ),
+                    None,
+                )
+                if tiny and not context["equipment"] and icon_rule:
+                    result = {
+                        "data": {
+                            "kind": "item",
+                            "title": None,
+                            "group": icon_rule["group"],
+                            "useful": icon_rule["group"] == "text",
+                            "reason": "道具小圖示",
+                            "rule_id": icon_rule["id"],
+                            "pending": False,
+                        }
+                    }
+                else:
+                    result = self.cli(
+                        "claude",
+                        content,
+                        mime,
+                        classify=True,
+                        rules=version["rules"],
+                        candidates=context["candidates"],
+                    )
+                if result["data"].get("title") not in context["candidates"]:
+                    result["data"]["title"] = None
             except CliFailure as error:
                 self.save(sha, message=f"claude: {error.category}")
                 raise
             values = {
-                "classification": result,
-                "selected": result["data"].get("group") == "text",
+                "classification": image_rules.merge_result(
+                    classification, result, version, animated=animated
+                ),
+                "message": "動畫圖片，暫不支援" if animated else "",
             }
+            values["selected"] = values["classification"]["data"].get("group") == "text"
+            values["classification"]["candidates"] = context["candidates"]
             with self.engine.begin() as c:
                 c.execute(
                     insert(images)
@@ -398,6 +439,9 @@ class ImageWorker:
                         else images.c.classification.is_(None),
                     )
                 )
+            return
+        if message:
+            self.save(sha, message=message)
             return
         if (
             not row.get("selected")

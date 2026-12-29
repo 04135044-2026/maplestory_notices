@@ -1,6 +1,9 @@
 """Explicit, local-only image selection and review commands."""
 
+import hmac
+import json
 import logging
+import secrets
 from pathlib import Path
 from typing import Annotated
 
@@ -8,9 +11,13 @@ import sqlalchemy as sa
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
+from app import image_rules
 from app import models as m
 from app.image_cli import CliFailure
 from app.image_jobs import ImageWorker, differences, images, jobs
+from app.image_names import context as name_context
+from app.image_names import index as name_index
+from app.image_names import load_blocks
 from app.image_review import (
     FIELDS,
     append,
@@ -148,6 +155,7 @@ def inventory(connection, now):
 
 
 def install_images(app, templates, clock, connection_dependency, settings):
+    rule_secret = secrets.token_bytes(32)
     app.state.image_worker = (
         ImageWorker(
             app.state.database.engine,
@@ -194,6 +202,7 @@ def install_images(app, templates, clock, connection_dependency, settings):
         mapping = dict(connection.execute(sa.select(urls)).all())
         reviews = latest(connection)
         drafts = list(connection.execute(sa.select(images)).mappings())
+        name_blocks = name_index(load_blocks(connection))
         cards = []
         for draft in drafts:
             matching = [url for url in scope if mapping.get(url) == draft["sha256"]]
@@ -231,6 +240,16 @@ def install_images(app, templates, clock, connection_dependency, settings):
                         }.values()
                     ),
                     "group": reading_group(draft),
+                    "conflict": image_rules.conflict(draft["classification"]),
+                    "name_candidates": list(
+                        dict.fromkeys(
+                            n
+                            for u in matching
+                            for n in name_context(connection, u, name_blocks)[
+                                "candidates"
+                            ]
+                        )
+                    ),
                     "checks": [
                         difference_label(p) if p.startswith("/") else p for p in checks
                     ],
@@ -310,6 +329,17 @@ def install_images(app, templates, clock, connection_dependency, settings):
                 "history": history,
                 "can_edit": app.state.image_text_enabled and not app.state.read_only,
                 "running": any(j["status"] in {"queued", "running"} for j in work),
+                "rules": image_rules.current(connection),
+                "rules_editable": image_rules.available(connection),
+                "rule_history": list(
+                    connection.execute(
+                        sa.select(image_rules.versions).order_by(
+                            image_rules.versions.c.id.desc()
+                        )
+                    ).mappings()
+                )
+                if image_rules.available(connection)
+                else [],
             },
         )
 
@@ -323,12 +353,103 @@ def install_images(app, templates, clock, connection_dependency, settings):
         worker.allowed()
         command = form.get("action", [""])[0]
         try:
+            if command == "rule_preview":
+                with worker.engine.connect() as c:
+                    if not image_rules.available(c):
+                        raise ValueError("請先完成資料庫遷移，再修改規則")
+                    base = image_rules.current(c)
+                # Model work must never hold a database transaction.
+                proposed_rules = image_rules.propose(
+                    form["description"][0], base["rules"]
+                )
+
             with worker.engine.begin() as c:
                 if not available(c):
                     raise HTTPException(503, "圖片文字資料表尚未建立")
                 scope = inventory(c, clock())
                 mapping = dict(c.execute(sa.select(urls)).all())
                 active = {mapping[u] for u in scope if u in mapping}
+                if command in {"rule_preview", "rule_confirm"}:
+                    if not image_rules.available(c):
+                        raise ValueError("請先完成資料庫遷移，再修改規則")
+                    current = image_rules.current(c)
+                    if command == "rule_preview":
+                        try:
+                            if current["id"] != base["id"]:
+                                raise ValueError("規則已更新，請重新預覽")
+                            proposed = proposed_rules
+                        except (CliFailure, ValueError, OSError) as error:
+                            logging.getLogger(__name__).warning(
+                                "Image rule proposal failed: %s", error
+                            )
+                            raise ValueError(
+                                "規則整理失敗，請稍後再試；目前規則未變更。"
+                            ) from None
+                        payload = json.dumps(
+                            {
+                                "base": current["id"],
+                                "rules": proposed,
+                                "description": form["description"][0],
+                            },
+                            ensure_ascii=False,
+                        )
+                        changed = {
+                            r["id"] for r in current["rules"] if r not in proposed
+                        }
+                        affected = [
+                            dict(r)
+                            for r in c.execute(sa.select(images)).mappings()
+                            if r["sha256"] in active
+                            and (
+                                (r["classification"] or {}).get("applied_rule", {})
+                                or {}
+                            ).get("id")
+                            in changed
+                        ]
+                        unknown = [
+                            dict(r)
+                            for r in c.execute(sa.select(images)).mappings()
+                            if r["sha256"] in active
+                            and not (r["classification"] or {}).get("applied_rule")
+                        ]
+                        for image in affected + unknown:
+                            image["url"] = next(
+                                u for u in scope if mapping.get(u) == image["sha256"]
+                            )
+                            image["activity"] = getattr(scope, "sources", {}).get(
+                                image["url"], [{"title": scope[image["url"]]}]
+                            )[0]["title"]
+                            image["group"] = reading_group(image)
+                        return templates.TemplateResponse(
+                            request=request,
+                            name="image_rule_preview.html",
+                            context={
+                                "proposed": proposed,
+                                "affected": affected,
+                                "unknown": unknown,
+                                "before": current["rules"],
+                                "description": form["description"][0],
+                                "check_count": len(active),
+                                "payload": payload,
+                                "signature": image_rules.signature(
+                                    rule_secret, payload
+                                ),
+                                "labels": image_rules.LABELS,
+                            },
+                        )
+                    payload = form["payload"][0]
+                    if not hmac.compare_digest(
+                        form["signature"][0],
+                        image_rules.signature(rule_secret, payload),
+                    ):
+                        raise ValueError("預覽已失效，請重新整理規則")
+                    proposed = json.loads(payload)
+                    c.execute(sa.select(image_rules.versions).with_for_update()).all()
+                    if image_rules.current(c)["id"] != proposed["base"]:
+                        raise ValueError("規則已更新，請重新預覽")
+                    c.execute(
+                        image_rules.versions.insert().values(rules=proposed["rules"])
+                    )
                 if command == "group":
                     sha = form["sha"][0]
                     group = form["group"][0]
@@ -339,23 +460,55 @@ def install_images(app, templates, clock, connection_dependency, settings):
                     }:
                         raise ValueError("圖片或分組無效")
                     draft = (
-                        c.execute(sa.select(images).where(images.c.sha256 == sha))
+                        c.execute(
+                            sa.select(images)
+                            .where(images.c.sha256 == sha)
+                            .with_for_update()
+                        )
                         .mappings()
                         .one()
                     )
-                    classification = dict(draft["classification"] or {})
-                    data = dict(classification.get("data") or {})
-                    data.update(
-                        group=group,
-                        title=form.get("title", [data.get("title")])[0],
-                        useful=group == "text",
+                    classification = image_rules.manual_change(
+                        draft["classification"],
+                        group,
+                        form.get("title", [""])[0],
+                        confirm_group=form.get("confirm_group", ["false"])[0] == "true",
                     )
-                    classification.update(data=data, manual=True)
+                    changed_operation = len(classification.get("history", [])) > len(
+                        (draft["classification"] or {}).get("history", [])
+                    )
+                    data = classification["data"]
                     c.execute(
                         images.update()
                         .where(images.c.sha256 == sha)
                         .values(classification=classification, selected=group == "text")
                     )
+                if command in {"exception", "undo_group", "undo_conflict"}:
+                    sha = form["sha"][0]
+                    if sha not in active:
+                        raise ValueError("圖片已不在目前活動中")
+                    classification = c.scalar(
+                        sa.select(images.c.classification)
+                        .where(images.c.sha256 == sha)
+                        .with_for_update()
+                    )
+                    if command in {"undo_group", "undo_conflict"}:
+                        classification = image_rules.undo(
+                            classification, group_only=command == "undo_conflict"
+                        )
+                    else:
+                        classification = dict(classification or {})
+                        classification.update(exception=True, conflict_open=False)
+                    c.execute(
+                        images.update()
+                        .where(images.c.sha256 == sha)
+                        .values(
+                            classification=classification,
+                            selected=classification["data"]["group"] == "text",
+                        )
+                    )
+                    data = classification["data"]
+                    group = data["group"]
                 if command in {"select", "read"}:
                     readable = {
                         row["sha256"]
@@ -415,14 +568,53 @@ def install_images(app, templates, clock, connection_dependency, settings):
                 getattr(worker, command)(job)
                 if command == "resume":
                     worker.start(job)
-            elif command not in {"select", "group", "review", "unused", "restore"}:
+            elif command not in {
+                "select",
+                "group",
+                "review",
+                "unused",
+                "restore",
+                "exception",
+                "undo_group",
+                "undo_conflict",
+                "rule_preview",
+                "rule_confirm",
+            }:
                 raise ValueError("不支援的操作")
-        except (ValueError, KeyError, CliFailure) as error:
+        except (ValueError, KeyError, CliFailure, OSError) as error:
+            if command in {"rule_preview", "rule_confirm"}:
+                description = form.get("description", [""])[0]
+                if command == "rule_confirm":
+                    try:
+                        description = json.loads(form.get("payload", ["{}"])[0]).get(
+                            "description", ""
+                        )
+                    except ValueError:
+                        pass
+                request.state.rule_error = (
+                    "規則整理或套用失敗，請重新預覽；目前規則未變更。"
+                )
+                request.state.rule_description = description
+                with worker.engine.connect() as c:
+                    response = home(request, c)
+                response.status_code = 400
+                return response
             raise HTTPException(400, str(error)) from None
-        if command == "group" and "application/json" in request.headers.get(
-            "accept", ""
-        ):
+        if command in {
+            "group",
+            "undo_group",
+            "undo_conflict",
+            "exception",
+        } and "application/json" in request.headers.get("accept", ""):
             return JSONResponse(
-                {"sha": sha, "group": group, "title": data.get("title") or ""}
+                {
+                    "sha": sha,
+                    "group": group,
+                    "title": data.get("title") or "",
+                    "conflict": image_rules.conflict(classification),
+                    "pending": classification.get("pending", False),
+                    "auto_title": classification.get("auto_title", False),
+                    "undoable": command == "group" and changed_operation,
+                }
             )
         return RedirectResponse("/image-text", status_code=303)

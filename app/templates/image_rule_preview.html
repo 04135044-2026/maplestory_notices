@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% block content %}
+<h1>確認圖片規則</h1>
+{% for old in before %}{% set matches = proposed|selectattr('id','equalto',old.id)|list %}{% if not matches or matches[0] != old %}<p>規則 {{ old.id }}：原本 {{ old.description }} → {{ labels[old.group] }}<br>改成 {% if matches %}{{ matches[0].description }} → {{ labels[matches[0].group] }}{% else %}刪除{% endif %}</p>{% endif %}{% endfor %}
+{% for rule in proposed %}{% if not before|selectattr('id','equalto',rule.id)|list %}<p>新增規則 {{ rule.id }}：{{ rule.description }} → {{ labels[rule.group] }}</p>{% endif %}{% endfor %}
+<p>重新分類會檢查 {{ check_count }} 張圖片，會使用 Claude 訂閱額度。</p>
+{% for title, items in [('依修改或刪除規則分類',affected),('尚無規則紀錄',unknown)] %}<h2>{{ title }}（{{ items|length }} 張）</h2><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px">{% for image in items %}<div><img src="{{ image.url }}" alt="受影響的圖片" loading="lazy" style="width:100%;height:100px;object-fit:contain"><div>{{ image.activity }} · {{ labels[image.group] }}</div></div>{% endfor %}</div>{% endfor %}
+<form method="post" action="/image-text/action"><input type="hidden" name="payload" value="{{ payload }}"><input type="hidden" name="signature" value="{{ signature }}"><button name="action" value="rule_confirm">確認套用</button></form><a href="/image-text">取消</a>
+{% endblock %}

@@ -134,12 +134,14 @@ function groupSetup(fail=false) {
   const status={textContent:'',classList:{add(){},remove(){}},append(button){buttons.push(button);}};
   const checkbox={checked:true,disabled:false};
   const choices={};
-  const card={parentNode:original,nextSibling:sibling,dataset:{group:'text',groupCard:'abc'},querySelector(s){if(s==='[name=selected]')return checkbox;return choices[s] ||= {};}};
+  const conflictId={textContent:''};
+  const conflict={hidden:true,querySelector:()=>conflictId};
+  const card={parentNode:original,nextSibling:sibling,querySelectorAll:()=>[],dataset:{group:'text',groupCard:'abc'},querySelector(s){if(s==='[name=selected]')return checkbox;if(s==='[data-rule-conflict]')return conflict;return choices[s] ||= {};}};
   const form={dataset:{},elements:{title:name},action:{value:'group'},getAttribute:()=>'/image-text/action',closest:()=>card,setAttribute(){},querySelector:()=>status,querySelectorAll:s=>s==='button,input'?controls:[]};
   const counts=['text','appearance','unused'].map(group=>({dataset:{groupCount:group},textContent:0}));
-  const document={querySelector:s=>s==='[data-group-notice]'?null:(s.includes('text')?original:destination),querySelectorAll:s=>s==='[data-group-count]'?counts:s.startsWith('[data-group-card]')?(s.includes('"'+card.dataset.group+'"')?[card]:[]):[],createElement(){return {addEventListener(n,fn){this.click=fn;}};}};
+  const document={querySelector:s=>['[data-group-notice]','[data-conflict-notice]','[data-conflict-summary]','[data-conflict-list]'].includes(s)?null:(s.includes('text')?original:destination),querySelectorAll:s=>s==='[data-group-count]'?counts:s.startsWith('[data-group-card]')?(s.includes('"'+card.dataset.group+'"')?[card]:[]):[],createElement(){return {addEventListener(n,fn){this.click=fn;}};}};
   const timers=new Map(); let timerId=0;
-  const context={document,URLSearchParams,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);},countImages(){},fetch(url, options){assert.equal(url,'/image-text/action');calls++;return new Promise(resolve=>{finish=()=>resolve({ok:!fail,json:async()=>({group:options.body.get('group'),title:options.body.get('title')})});});}};
+  const context={document,URLSearchParams,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);},countImages(){},fetch(url, options){assert.equal(url,'/image-text/action');calls++;return new Promise(resolve=>{finish=()=>resolve({ok:!fail,json:async()=>({group:options.body.get('group'),title:options.body.get('title'),undoable:options.body.get('action')==='group'})});});}};
   const source=readFileSync('app/static/image-review.js','utf8');
   vm.runInNewContext(source.slice(source.indexOf('const groupLabels')),context);
   return {context,form,card,status,counts,buttons,controls,timers,original,sibling,finish:()=>finish(),calls:()=>calls,moved:()=>moved};
