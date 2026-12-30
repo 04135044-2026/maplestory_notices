@@ -14,7 +14,13 @@ QUANTITY = re.compile("數量|個數")
 
 def table_rewards(method):
     seen = set()
-    for source in method.get("own_sources") or method.get("rule_sources", []):
+    sources = method.get("own_sources") or method.get("rule_sources", [])
+    passes = set()
+    for item in sources:
+        text = item.get("text", "")
+        if re.search("購買.*(?:追加|額外)獎勵", text):
+            passes.update(re.findall(r"[【「]([^」】]+通行證)[】」]", text))
+    for source in sources:
         if source.get("kind") != "table" or source["source_id"] in seen:
             continue
         seen.add(source["source_id"])
@@ -30,6 +36,8 @@ def table_rewards(method):
         except UnsupportedTable:
             continue
         headers = grid[0]
+        if "最大合計" in headers and any("核心Lv" in h for h in headers):
+            continue
         start = 1
         if any(c.get("rowspan", 1) > 1 for c in cells[0]) and any(
             REWARD.search(c) for c in grid[1]
@@ -54,6 +62,12 @@ def table_rewards(method):
             if row == labels:
                 continue
             condition = "、".join(filter(None, row[:first]))
+            paid = ""
+            for label, value in zip(labels, row, strict=True):
+                if "備註" in label and (
+                    match := re.search(r"需啟用\s*([^，；。]+?通行證)", value)
+                ):
+                    paid = match[1]
             for col in sorted(columns + currency):
                 if row[col] in {"", "-", "－", "—", "無"}:
                     continue
@@ -64,7 +78,20 @@ def table_rewards(method):
                     quantity = row[col + 1]
                 elif match := re.fullmatch(r"(.+?)\s+([0-9]+)個", name):
                     name, quantity = match.groups()
+                group = headers[col]
+                tier = next(
+                    (
+                        p
+                        for p in sorted(passes)
+                        if group.startswith(p.removesuffix("通行證"))
+                    ),
+                    paid,
+                )
                 yield {
+                    "paid": tier,
+                    "recipient": group.removesuffix("獎勵")
+                    if len(columns) > 1 and col not in currency
+                    else "",
                     "source": source["source_id"],
                     "row": index,
                     "column": col + 1,
@@ -81,6 +108,8 @@ def condition_text(row, formats):
     if value.isdecimal() and row.get("header"):
         prefix, suffix = formats.get(row["table"], (row["header"] + " ", ""))
         return f"{prefix}{value}{suffix}"
+    if re.match(r"^\d+[（(]", value) and row.get("header"):
+        return f"{row['header']} {value}"
     return value
 
 
@@ -130,6 +159,8 @@ def reward_rows(note):
                     "name": row["name"],
                     "quantity": quantity,
                     "group": group,
+                    "paid": row.get("paid", ""),
+                    "recipient": row.get("recipient", ""),
                 }
             )
     return result
@@ -203,7 +234,13 @@ def period_label(periods):
 
 
 def level_text(qualifications):
-    eligibility = re.sub(r"技能[^，；。]*", "", " ".join(qualifications))
+    clauses = re.split(r"[；。\n]", "；".join(qualifications))
+    eligibility = " ".join(
+        c
+        for c in clauses
+        if not re.search(r"無法參加|不得參加|伺服器轉移|創建「[^」]+」", c)
+    )
+    eligibility = re.sub(r"技能[^，；。]*", "", eligibility)
     eligibility = re.sub(r"(\d+)\s*級以上角色", r"Lv\1以上角色", eligibility)
     levels = re.findall(
         r"(?:Lv\.?|(?<!裝備)等級[：:]?)\s*(\d+(?:[~～]\d+)?)", eligibility, re.I

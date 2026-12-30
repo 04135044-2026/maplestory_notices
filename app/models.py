@@ -5,6 +5,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.cash_slot_schema import correction_table, reference_table
+from app.infographic_storage import storage_tables
 from app.recurrence_schema import table as recurrence_table
 from app.reward_class_schema import job_table
 from app.reward_class_schema import tables as reward_class_tables
@@ -695,6 +696,10 @@ correction_versions = sa.Table(
     sa.Index("ix_correction_versions_scope", "activity_id", "method_id", "field", "id"),
 )
 
+infographic_images, infographic_defaults, infographic_palettes = storage_tables(
+    metadata
+)
+
 infographic_versions = sa.Table(
     "infographic_versions",
     metadata,
@@ -704,6 +709,7 @@ infographic_versions = sa.Table(
     sa.Column("number_label", sa.Text, nullable=False),
     sa.Column("advice", sa.Text, nullable=False),
     sa.Column("selected_rewards", JSONB, nullable=False),
+    sa.Column("document", JSONB(none_as_null=True)),
     sa.Column("selected_methods", JSONB(none_as_null=True), nullable=True),
     sa.Column(
         "created_at",

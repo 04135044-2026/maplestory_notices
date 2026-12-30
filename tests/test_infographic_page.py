@@ -227,7 +227,17 @@ def test_actual_resplit_and_method_move_preserve_settings_without_cascade(split_
     entry = split["entries"][0]
     aid, mid = entry["id"], entry["methods"][0]["id"]
     route = f"/activities/{aid}/infographic"
-    assert submit(web, route, big_number="3", advice="保留設定").status_code == 303
+    assert (
+        submit(
+            web,
+            route,
+            big_number="3",
+            advice="保留設定",
+            settings='{"steps":["改短文字"]}',
+            selected_methods=[entry["methods"][0]["title"]],
+        ).status_code
+        == 303
+    )
     before = version_history(connection, aid)
     assert (
         split_save(web, nid, title="第二個合成活動", method="第二個方法").status_code
@@ -254,7 +264,7 @@ def test_actual_resplit_and_method_move_preserve_settings_without_cascade(split_
         == 303
     )
     assert version_history(connection, aid) == before
-    assert web.get(route).status_code == 200
+    assert "改短文字" in web.get(route).text
     assert version_history(connection, parent) == []
 
 
@@ -339,3 +349,360 @@ def test_downloads_readonly_offline_dimensions_and_no_writes(client, monkeypatch
     assert web.get(route + "/download/nope").status_code == 404
     assert web.get("/activities/not-found/infographic/download/png").status_code == 404
     assert version_history(connection, aid) == before
+
+
+@pytest.mark.database
+def test_0032_explains_upgrade_and_activity_still_opens(client):
+    from alembic import command
+    from alembic.config import Config
+
+    from app.config import ROOT
+
+    web, connection, _ = client
+    aid, _, route = chosen(connection)
+    schema = connection.get_execution_options()["schema_translate_map"][None]
+    config = Config(str(ROOT / "alembic.ini"))
+    config.attributes.update(connection=connection, version_table_schema=schema)
+    command.downgrade(config, "0032_image_rules")
+    response = web.get(route)
+    assert response.status_code == 200 and "0033" in response.text
+    assert web.get("/activities/" + aid).status_code == 200
+    assert web.get("/").status_code == 200
+    assert web.get(route + "/download/svg").status_code == 503
+    assert submit(web, route).status_code == 503
+    command.upgrade(config, "head")
+    assert web.get(route).status_code == 200
+
+
+@pytest.mark.database
+def test_write_guards_cover_images_and_versions(client):
+    web, connection, app = client
+    aid, _, route = chosen(connection)
+    for read_only, headers in [
+        (False, {"Origin": "https://evil.test"}),
+        (False, {"Sec-Fetch-Site": "cross-site"}),
+        (True, {}),
+    ]:
+        app.state.read_only = read_only
+        for path in ("", "/upload", "/official"):
+            assert (
+                web.post(
+                    route + path, data={"action": "save"}, headers=headers
+                ).status_code
+                == 403
+            )
+    assert not version_history(connection, aid)
+    assert not connection.scalar(
+        sa.select(sa.func.count()).select_from(m.infographic_images)
+    )
+
+
+@pytest.mark.database
+def test_append_restore_frozen_artwork_and_sources(client, monkeypatch):
+    import json
+    from dataclasses import replace
+
+    from test_infographic_storage import picture
+
+    from app import infographic_images as images
+    from app.infographic_documents import save_palette
+    from app.infographic_svg import THEMES
+
+    web, connection, _ = client
+    aid, note, route = chosen(connection)
+    schema = connection.get_execution_options()["schema_translate_map"][None]
+    tracked = [
+        t
+        for t in sa.inspect(connection).get_table_names(schema=schema)
+        if t.startswith("image_") or t in {"activities", "methods", "rewards"}
+    ]
+
+    def hashes():
+        return {
+            table: connection.execute(
+                sa.text(
+                    "SELECT count(*),md5(string_agg(h,'' ORDER BY h)) FROM "
+                    f"(SELECT md5(row_to_json(t)::text) h "
+                    f'FROM "{schema}"."{table}" t) s'
+                )
+            ).one()
+            for table in tracked
+        }
+
+    before = hashes()
+    url = "https://tw.hicdn.beanfun.com/news/image.png"
+    monkeypatch.setattr(images, "official_urls", lambda *_: [url])
+    monkeypatch.setattr(images, "fetch_image", lambda _: picture())
+    photo = web.post(route + "/official", data={"url": url})
+    assert photo.status_code == 200
+    digest = photo.json()["digest"]
+    upload = web.post(
+        route + "/upload",
+        content=picture("JPEG", "orange"),
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert upload.status_code == 200
+    assert web.post(route + "/upload", content=picture()).json()["digest"] == digest
+    images.set_default(connection, picture("JPEG", "orange"))
+    save_palette(connection, "黃昏", replace(THEMES["over"], heading="abcdef"))
+    for name, reason in [("  ", "空白"), (" 黃昏 ", "重複"), ("over", "重複")]:
+        with pytest.raises(ValueError, match=reason):
+            save_palette(connection, name, THEMES["over"])
+    settings = {
+        "theme": "黃昏",
+        "steps": ["自己的步驟"],
+        "title": "我的標題",
+        "limits": ["別忘記"],
+        "extra": ["補充"],
+        "bottom": {"digest": digest, "zoom": 2, "x": 0.3, "height": 350},
+        "opacity": 0.65,
+        "blur": 2,
+    }
+    assert submit(web, route, settings=json.dumps(settings)).status_code == 303
+    first = version_history(connection, aid)[0]
+    assert first["document"]["settings"]["top"]["digest"] == upload.json()["digest"]
+    assert first["document"]["snapshot"]["steps"] == ["自己的步驟"]
+
+    def png():
+        response = web.get(route + "/download/png")
+        assert response.status_code == 200
+        return response.content
+
+    original = png()
+    monkeypatch.setattr(images, "fetch_image", lambda _: pytest.fail("offline"))
+    connection.execute(
+        m.infographic_palettes.delete().where(m.infographic_palettes.c.name == "黃昏")
+    )
+    images.set_default(connection, picture("JPEG", "purple"))
+    assert png() == original
+    assert submit(web, route, settings="{}").status_code == 303
+    assert png() != original
+    assert (
+        submit(web, route, action="restore", version_id=str(first["id"])).status_code
+        == 303
+    )
+    history = version_history(connection, aid)
+    assert len(history) == 3 and history[-1] == first
+    assert history[0]["document"] == first["document"] and png() == original
+    assert hashes() == before
+
+
+@pytest.mark.database
+def test_refresh_keeps_edits_formats_and_unmatched_selection(client, frozen_backup):
+    import json
+
+    from test_infographic import synthetic_note
+    from test_infographic_storage import picture
+
+    from app.infographic import save_version
+    from app.infographic_documents import draw
+    from app.infographic_images import store_image
+
+    _, connection, _ = client
+    aid, _, _ = chosen(connection)
+    note = synthetic_note(rewards=0)
+    note["id"] = aid
+    cells = [
+        [{"text": v} for v in row]
+        for row in [["簽到次數", "獎勵"], ["2", "券"], ["3", "箱"]]
+    ]
+    note["methods"][0]["own_sources"] = [
+        {"kind": "table", "source_id": "B1", "structure": {"cells": cells}}
+    ]
+    row = reward_choices(note)[0]
+    settings = {
+        "formats": {row["table"]: ["第", "次"]},
+        "reward_edits": {
+            row["key"]: {
+                "name": "自訂券",
+                "image": store_image(connection, picture("WEBP")),
+            }
+        },
+        "steps": ["提醒"],
+    }
+    save_version(
+        connection,
+        note,
+        {
+            "action": ["save"],
+            "settings": [json.dumps(settings)],
+            "selected_rewards": [row["key"]],
+        },
+        [],
+    )
+    first = version_history(connection, aid)[0]
+    expected = project_infographic(note, first)
+    assert expected["rewards"][0]["label"] == "第2次"
+    svg = draw(connection, expected, first).svg()
+    assert "data:image/png;base64," in svg
+    assert expected["choices"][1]["label"] == "第3次"
+    import_backup(connection, frozen_backup)
+    cells[1][1]["text"] = "不同獎勵"
+    note["methods"][0]["title"] = "重拆後"
+    current = version_history(connection, aid)[0]
+    data = project_infographic(note, current)
+    assert current == first and data["steps"] == ["提醒"]
+    assert current["selected_rewards"] == data["stale"] == [row["key"]]
+    assert data["rewards"][0]["name"] == "自訂券"
+    assert draw(connection, data, current).svg() == svg
+
+
+@pytest.mark.database
+def test_legacy_62dbdff_reads_0033_version(test_database, frozen_backup, tmp_path):
+    import subprocess
+    import sys
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    from conftest import seeded_schema
+
+    from app.config import ROOT
+    from app.infographic import save_version
+
+    archive = subprocess.check_output(
+        ["git", "archive", "--format=zip", "62dbdff", "app", "eval/*.md", "eval/*.py"],
+        cwd=ROOT,
+    )
+    with ZipFile(BytesIO(archive)) as source:
+        source.extractall(tmp_path)
+
+    def seed(connection):
+        import_backup(connection, frozen_backup)
+        aid, note, _ = chosen(connection)
+        save_version(connection, note, {"action": ["save"], "advice": ["新版"]}, [])
+        return aid
+
+    script = """
+import sys,sqlalchemy as sa
+from fastapi.testclient import TestClient
+from app.config import Settings
+from app.main import create_app,search_connection
+from app.periods import FIXED_NOW
+from app.infographic import version_history
+
+app=create_app(Settings(_env_file=None),clock=lambda:FIXED_NOW)
+engine=sa.create_engine(sys.stdin.read())
+schema,aid=sys.argv[1:]
+with engine.connect() as conn:
+    assert conn.scalar(sa.text("SELECT current_database()"))=="maple_test"
+    conn.execution_options(schema_translate_map={None:schema})
+    assert version_history(conn,aid)[0]["advice"]=="新版"
+    app.dependency_overrides[search_connection]=lambda:conn
+    with TestClient(app) as web:
+        for suffix in ["/infographic",""]:
+            result=web.get("/activities/"+aid+suffix)
+            assert result.status_code==200
+"""
+    with seeded_schema(test_database, seed) as (_, _, schema, aid):
+        subprocess.run(
+            [sys.executable, "-B", "-X", "utf8", "-c", script, schema, aid],
+            cwd=tmp_path,
+            input=test_database.engine.url.render_as_string(hide_password=False),
+            text=True,
+            check=True,
+            timeout=90,
+        )
+
+
+@pytest.mark.database
+def test_default_command_and_immutable_old_default(client, tmp_path):
+    import base64
+    import json
+
+    from test_infographic_storage import picture
+
+    from app.infographic_images import default_image, image_content
+    from maintenance.infographic_background import replace
+
+    web, connection, _ = client
+    aid, _, route = chosen(connection)
+    path = tmp_path / "ed_img.json"
+    raw = picture("JPEG", "red")
+    path.write_text(
+        json.dumps({"over": {"s": base64.b64encode(raw).decode("ascii")}}),
+        encoding="utf8",
+    )
+    first = replace(connection, path)
+    assert (
+        first == default_image(connection) and image_content(connection, first) == raw
+    )
+    assert submit(web, route).status_code == 303
+    previous = web.get(route + "/download/png").content
+    path = tmp_path / "new.jpg"
+    path.write_bytes(picture("JPEG", "blue"))
+    second = replace(connection, path)
+    assert first != second and default_image(connection) == second
+    assert web.get(route + "/download/png").content == previous
+    assert (
+        version_history(connection, aid)[0]["document"]["settings"]["top"]["digest"]
+        == first
+    )
+    path.write_bytes(b"bad")
+    with pytest.raises(ValueError):
+        replace(connection, path)
+    assert default_image(connection) == second
+
+
+@pytest.mark.database
+def test_failed_image_and_invalid_settings_leave_input_intact(client):
+    import json
+
+    from test_infographic_storage import picture
+
+    web, connection, _ = client
+    aid, _, route = chosen(connection)
+    assert (
+        web.post(route + "/upload", content=b"x" * (10 * 1024 * 1024 + 1)).status_code
+        == 413
+    )
+    assert web.post(route + "/upload", content=picture("GIF")).status_code == 400
+    assert (
+        web.post(
+            route + "/official", data={"url": "https://invalid.test/x"}
+        ).status_code
+        == 400
+    )
+    for settings in [
+        {"theme": "unknown"},
+        {"top": {"digest": "a" * 64}},
+        {"steps": ["x"] * 4},
+        {"opacity": -1},
+        {"formats": {"x": [""]}},
+    ]:
+        response = submit(web, route, settings=json.dumps(settings), advice="保留輸入")
+        assert response.status_code == 400 and "保留輸入" in response.text
+    assert not version_history(connection, aid)
+    assert not connection.scalar(
+        sa.select(sa.func.count()).select_from(m.infographic_images)
+    )
+
+
+@pytest.mark.database
+def test_0032_legacy_version_survives_upgrade(client):
+    from alembic import command
+    from alembic.config import Config
+
+    from app.config import ROOT
+
+    web, connection, _ = client
+    aid, _, route = chosen(connection)
+    schema = connection.get_execution_options()["schema_translate_map"][None]
+    config = Config(str(ROOT / "alembic.ini"))
+    config.attributes.update(connection=connection, version_table_schema=schema)
+    command.downgrade(config, "0032_image_rules")
+    connection.execute(
+        m.infographic_versions.insert().values(
+            activity_id=aid, **{**empty_values(), "advice": "舊版"}
+        )
+    )
+    command.upgrade(config, "head")
+    version = version_history(connection, aid)[0]
+    assert version["document"] is None
+    assert "舊版" in web.get(route).text
+    assert submit(web, route).status_code == 303
+    assert (
+        submit(web, route, action="restore", version_id=str(version["id"])).status_code
+        == 303
+    )
+    assert version_history(connection, aid)[0]["advice"] == "舊版"
+    assert web.get(route + "/download/svg").status_code == 200

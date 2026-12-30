@@ -18,11 +18,14 @@
 <a href="/activities/{{ note.id }}">← 返回活動筆記</a>
 <h1>{{ note.title|activity_title }} · 一圖懶人包</h1>
 {% if error %}<p role="alert" class="infographic-error">{{ error }}。內容尚未儲存。</p>{% endif %}
+{% if pending %}
+<p role="status">懶人包需要先更新資料庫至 0033，請維護者完成遷移後再開啟。</p>
+{% else %}
 <div class="infographic-layout">
 <section class="infographic-preview" aria-label="1080×1920 預覽">{{ svg|safe }}</section>
 <section class="infographic-editor" aria-label="懶人包欄位">
 {% if read_only %}<p>目前為唯讀模式，顯示已儲存的預覽。</p>{% else %}
-<p>儲存後更新左側預覽。留白的區塊不顯示；未勾選獎勵時顯示官方順序前 3 項。</p>
+<p>儲存後更新左側預覽。留白的區塊不顯示；未勾選時依官方順序顯示前 3 項免費獎勵。</p>
 <form method="post" action="/activities/{{ note.id }}/infographic">
 <input type="hidden" name="action" value="save">
 <label>大數字（最多 8 字）<input type="text" name="big_number" maxlength="8" value="{{ values.big_number }}"></label>
@@ -30,21 +33,22 @@
 <label>一句話建議（最多 40 字）<textarea name="advice" maxlength="40" rows="3">{{ values.advice }}</textarea></label>
 <fieldset><legend>箭頭節點</legend><p>依官方順序排列；少於 2 個時改用步驟事實。</p>
 {% for name in data.method_choices %}<label><input type="checkbox" name="selected_methods" value="{{ name }}"{% if name in data.checked_methods %} checked{% endif %}> {{ name|activity_title }}</label>{% endfor %}
-{% if data.stale_methods %}<p>來源待確認：以下方法不畫進圖，可取消後儲存移除。</p>{% for name in data.stale_methods %}<label><input type="checkbox" name="selected_methods" value="{{ name }}" checked> {{ name|activity_title }}</label>{% endfor %}{% endif %}
+{% if data.stale_methods %}<p>來源待確認：以下方法找不到目前的官方資料，可取消後儲存移除。</p>{% for name in data.stale_methods %}<label><input type="checkbox" name="selected_methods" value="{{ name }}" checked> {{ name|activity_title }}</label>{% endfor %}{% endif %}
 </fieldset>
 <fieldset><legend>重點獎勵（最多 5 項）</legend>
-{% for reward in data.choices %}<label><input type="checkbox" name="selected_rewards" value="{{ reward.key }}"{% if reward.key in values.selected_rewards %} checked{% endif %}> {{ reward.name }}{% if reward.quantity is not none and reward.quantity != '' %} × {{ reward.quantity }}{% endif %}<small>（{{ reward.method }}{% if reward.group %} · {{ reward.group }}{% endif %}）</small></label>{% else %}<p>目前沒有可選的獎勵。</p>{% endfor %}
+{% for reward in data.choices %}<label><input type="checkbox" name="selected_rewards" value="{{ reward.key }}"{% if reward.key in values.selected_rewards %} checked{% endif %}> {{ reward.name }}{% if reward.quantity is not none and reward.quantity != '' %} × {{ reward.quantity }}{% endif %}<small>（{% if reward.paid %}付費 · {% endif %}{{ reward.method }}{% if reward.group %} · {{ reward.group }}{% endif %}）</small></label>{% else %}<p>目前沒有可選的獎勵。</p>{% endfor %}
 </fieldset>
-{% if data.stale %}<fieldset class="infographic-stale"><legend>來源待確認</legend><p>以下勾選找不到目前的獎勵，不會畫進圖。取消勾選後儲存即可移除。</p>{% for key in data.stale %}<label><input type="checkbox" name="selected_rewards" value="{{ key }}" checked> {{ key }}</label>{% endfor %}</fieldset>{% endif %}
+{% if data.stale %}<fieldset class="infographic-stale"><legend>來源待確認</legend><p>以下項目找不到目前的官方資料。取消勾選後儲存即可移除。</p>{% for key in data.stale %}<label><input type="checkbox" name="selected_rewards" value="{{ key }}" checked> {{ key }}</label>{% endfor %}</fieldset>{% endif %}
 <button>儲存並更新預覽</button>
 </form>
 {% endif %}
-{% if read_only and data.stale %}<p>來源待確認：有 {{ data.stale|length }} 項舊勾選未畫進圖。</p>{% endif %}
+{% if read_only and data.stale %}<p>來源待確認：有 {{ data.stale|length }} 項獎勵找不到目前的官方資料。</p>{% endif %}
 <p>下載已儲存的內容：<a href="/activities/{{ note.id }}/infographic/download/png">下載整張 PNG</a> · <a href="/activities/{{ note.id }}/infographic/download/svg">下載 SVG</a> · <a href="/activities/{{ note.id }}/infographic/download/zip">下載全部區塊 ZIP</a></p>
 {% if data.stale_methods and read_only %}<p>來源待確認：{{ data.stale_methods|join('、') }}</p>{% endif %}
 {% if history %}<details class="infographic-history"><summary>修改紀錄（{{ history|length }} 版）</summary>
-{% for version in history %}<section><h2>版本 {{ version.id }}</h2><p>{{ version.created_at }}</p><dl><dt>大數字</dt><dd>{{ version.big_number }} {{ version.number_label }}</dd><dt>建議</dt><dd>{{ version.advice }}</dd><dt>箭頭節點</dt><dd>{{ version.selected_methods|join("、") if version.selected_methods is not none else "預設節點" }}</dd><dt>勾選獎勵</dt><dd>{{ version.selected_rewards|join('、') or '官方順序前 3 項' }}</dd></dl>
+{% for version in history %}<section><h2>版本 {{ version.id }}</h2><p>{{ version.created_at }}</p><dl><dt>大數字</dt><dd>{{ version.big_number }} {{ version.number_label }}</dd><dt>建議</dt><dd>{{ version.advice }}</dd><dt>箭頭節點</dt><dd>{{ version.selected_methods|join("、") if version.selected_methods is not none else "預設節點" }}</dd><dt>勾選獎勵</dt><dd>{{ version.selected_rewards|join('、') or '官方順序前 3 項免費獎勵' }}</dd></dl>
 {% if not read_only %}<form method="post" action="/activities/{{ note.id }}/infographic"><input type="hidden" name="action" value="restore"><input type="hidden" name="version_id" value="{{ version.id }}"><button>還原此版本</button></form>{% endif %}</section>{% endfor %}
 </details>{% endif %}
 </section></div>
+{% endif %}
 {% endblock %}

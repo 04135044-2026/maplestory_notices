@@ -1,6 +1,7 @@
 """Measured task cards for the portrait infographic and transparent PNG crops."""
 
 import base64
+import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from html import escape
@@ -152,17 +153,32 @@ THEMES = {
 }
 
 
-def prepare_background(jpeg, blur=1):
-    """Crop the sample before embedding. No browser-only filters or file URLs."""
-    with Image.open(BytesIO(jpeg)) as image:
-        strip = ImageOps.fit(image.convert("RGB"), (1080, 596))
-        bottom = ImageOps.fit(image.convert("RGB"), (1296, 716)).crop(
-            (6, 120, 1086, 716)
-        )
+def prepare_background(jpeg, blur=1, *, top=None, bottom=None, wash="000000"):
+    """Fit the chosen area of each source before embedding a local JPEG."""
+
+    def crop(content, settings):
+        with Image.open(BytesIO(content)) as image:
+            rgb = ImageOps.exif_transpose(image).convert("RGB")
+            zoom = settings.get("zoom", 1)
+            height = settings.get("height", 596)
+            x, y = settings.get("x", 0.5), settings.get("y", 0.5)
+            w, h = rgb.width / zoom, rgb.height / zoom
+            scale = min(w / 1080, h / height)
+            # Rounding at full width can put the crop just outside the image.
+            w, h = min(w, 1080 * scale), min(h, height * scale)
+            left, up = (rgb.width - w) * x, (rgb.height - h) * y
+            return rgb.resize(
+                (1080, height),
+                Image.Resampling.LANCZOS,
+                box=(left, up, min(rgb.width, left + w), min(rgb.height, up + h)),
+            )
+
+    canvas = Image.new("RGB", (1080, HEIGHT), "#" + wash)
+    canvas.paste(crop(jpeg, top or {}))
+    if bottom:
+        strip = crop(*bottom)
+        canvas.paste(strip, (0, HEIGHT - strip.height))
     buffer = BytesIO()
-    canvas = Image.new("RGB", (1080, HEIGHT))
-    canvas.paste(strip)
-    canvas.paste(bottom, (0, HEIGHT - 596))
     canvas.filter(ImageFilter.GaussianBlur(blur)).save(buffer, "JPEG", quality=90)
     return base64.b64encode(buffer.getvalue()).decode("ascii")
 
@@ -194,6 +210,12 @@ def text_width(text, size, weight=900):
     return sum(advance(c, weight) for c in text) * size
 
 
+def can_break(left, right):
+    if left[-1] in "（(「『【[<《×" or right in "。，、；：！？）)」』】]}%.,:;!?":
+        return False
+    return not re.fullmatch(r"[A-Za-z0-9/]{2}", left[-1] + right)
+
+
 def wrap(text, size, width, weight=900):
     lines = []
     line = ""
@@ -201,9 +223,15 @@ def wrap(text, size, width, weight=900):
     for char in clean(text):
         w = advance(char, weight) * size
         if line and used + w > width + 0.001:
-            lines.append(line.rstrip())
-            line = ""
-            used = 0
+            cut = len(line)
+            while cut and not can_break(
+                line[:cut], line[cut] if cut < len(line) else char
+            ):
+                cut -= 1
+            cut = cut or len(line)
+            lines.append(line[:cut].rstrip())
+            line = line[cut:].lstrip()
+            used = text_width(line, size, weight)
         if line or not char.isspace():
             line += char
             used += w
@@ -351,6 +379,7 @@ class Infographic:
     cards: list[Card]
     theme: Theme
     background: str
+    opacity: float = 1
 
     def issues(self):
         problems = []
@@ -368,7 +397,7 @@ class Infographic:
         image = ""
         if self.background:
             image = (
-                f'<image width="1080" height="1920"'
+                f'<image width="1080" height="1920" opacity="{self.opacity:g}"'
                 f' xlink:href="data:image/jpeg;base64,{self.background}"/>'
             )
         return (
@@ -553,9 +582,16 @@ def reward_name(row):
     return row["name"] + (f" ×{q}" if q not in (None, "") else "")
 
 
+def condition_lines(row, width):
+    label = row["label"]
+    if row.get("recipient") and text_width(label, 40) > width:
+        return label.removesuffix(f"（{row['recipient']}）"), f"（{row['recipient']}）"
+    return label, ""
+
+
 def rewards_card(data, t, size):
     card = Card("rewards", t)
-    card.heading("可以拿什麼")
+    card.heading(data["reward_title"])
     pictures = [r for r in data["rewards"] if r.get("image")]
     rows = [r for r in data["rewards"] if not r.get("image")]
     if len(pictures) > 3:
@@ -570,9 +606,11 @@ def rewards_card(data, t, size):
                 f'<image x="{x + 8}" y="{y}" width="{w - 28}" height="200"'
                 f' xlink:href="data:image/png;base64,{image}"/>'
             )
-            end = card.text(
-                row["label"], x + 12, y + 208, w - 36, 40, t.condition, 900, center=True
-            )
+            end = y + 208
+            for part in condition_lines(row, w - 36):
+                end = card.text(
+                    part, x + 12, end, w - 36, 40, t.condition, 900, center=True
+                )
             card.text(reward_name(row), x + 12, end, w - 36, 40, t.ink, center=True)
         for i in range(len(pictures)):
             card.rect(60 + i * w, y - 5, w - 12, card.height - y + 15, t.panel, True)
@@ -581,9 +619,14 @@ def rewards_card(data, t, size):
     if rows:
         start = card.height + 8
         col = min(
-            400,
+            450,
             max(
-                (round(text_width(r["label"], 40)) + 30 for r in rows if r["label"]),
+                (
+                    round(text_width(part, 40)) + 30
+                    for r in rows
+                    if r["label"]
+                    for part in condition_lines(r, 432)
+                ),
                 default=0,
             ),
         )
@@ -592,13 +635,18 @@ def rewards_card(data, t, size):
             if i:
                 card.rect(78, y - 9, 924, 2, t.border)
             if row["label"]:
-                card.text(row["label"], 82, y, col - 18, 40, t.condition, 900)
+                label, suffix = condition_lines(row, col - 18)
+                end = card.text(label, 82, y, col - 18, 40, t.condition, 900)
+                if suffix:
+                    card.text(
+                        suffix, 82, end, col - 18, 40, t.condition, 900, center=True
+                    )
             card.text(reward_name(row), 82 + col, y, 916 - col, size, t.ink)
             card.height += 4
         card.panel(start, 16)
-    if data["remaining"]:
+    if data["reward_footer"]:
         card.text(
-            f"還有 {data['remaining']} 項獎勵",
+            data["reward_footer"],
             60,
             card.height + 6,
             WIDTH,
@@ -609,17 +657,8 @@ def rewards_card(data, t, size):
     return card
 
 
-@lru_cache(maxsize=1)
-def sample_background():
-    # Stage 1 only. The local sample is outside the deployable tree.
-    sample = Path(__file__).parents[1] / ".scratch/python-rewrite/101-stage1/sample.jpg"
-    return prepare_background(sample.read_bytes()) if sample.is_file() else ""
-
-
-def render_infographic(data, *, background=None):
-    if background is None:
-        background = sample_background()
-    theme = THEMES[data["theme"]]
+def render_infographic(data, *, background=""):
+    theme = Theme(**data["palette"]) if "palette" in data else THEMES[data["theme"]]
     for size in [42, 40, 38, 36, 34] if data["days"] else [46, 44, 42, 40]:
         cards = [header(data, theme)]
         number = highlights(data, theme)
@@ -660,4 +699,4 @@ def render_infographic(data, *, background=None):
         gap = max(gap, min(160, free // (len(cards) - 1)))
         for previous, card in zip(cards, cards[1:], strict=False):
             card.y = previous.y + previous.height + gap
-    return Infographic(cards, theme, background)
+    return Infographic(cards, theme, background, data.get("opacity", 1))

@@ -296,7 +296,7 @@ def test_official_rows_spans_conditions_and_independent_selections():
     )
     assert [r["label"] for r in data["choices"]] == ["第 1 次"] * 4 + [
         "第 3 次",
-        "2(左側)",
+        "簽到次數 2(左側)",
         "羊毛球7",
     ]
     assert [r["column"] for r in data["rewards"]] == [2, 4, 6]
@@ -440,3 +440,102 @@ def test_catalog_title_alone_does_not_create_a_reward_panel():
     choice = data["choices"][0]
     values = {**empty_values(), "selected_rewards": [choice["key"]]}
     assert project_infographic(note, values)["rewards"][0]["name"] == note["title"]
+
+
+@pytest.mark.parametrize(
+    ("text", "level"),
+    [
+        ("指定Lv200~258的角色使用道具時，無法參加燃燒衝刺班。", ""),
+        ("擁有 100 級以上角色時，才可以創建「神之子」職業", ""),
+        ("活動資格：Lv200以上；只有達成Lv101的角色可進行伺服器轉移。", "Lv200"),
+    ],
+)
+def test_participation_level_only(text, level):
+    from app.infographic_content import level_text
+
+    assert level_text([text]) == level
+
+
+def test_numeric_variant_has_context():
+    from app.infographic_content import condition_text
+
+    row = {"table": "t", "header": "登錄羊毛種類"}
+    for value in ["2(左側)", "2(右側)"]:
+        assert condition_text(dict(row, condition=value), {}) == "登錄羊毛種類 " + value
+    for value in ["羊毛球7", "達到285等"]:
+        assert condition_text(dict(row, condition=value), {}) == value
+
+
+@pytest.mark.parametrize(
+    "value", ["今天可以。", "進入(場地)", "明天1/30開始", "領取×10", "收集ABC道具"]
+)
+def test_wrap_boundary(value):
+    from app.infographic_svg import text_width, wrap
+
+    lines = wrap(value, 40, text_width(value[:4], 40))
+    assert "".join(lines) == value
+    for left, right in zip(lines, lines[1:], strict=False):
+        assert left[-1] not in "（(×"
+        assert right[0] not in "。)、"
+        assert not re.match(r"[A-Za-z0-9/]{2}", left[-1] + right[0])
+
+
+def table_note(*rows):
+    note = synthetic_note(rewards=0)
+    note["methods"][0]["own_sources"] = [
+        {
+            "kind": "table",
+            "source_id": "B",
+            "structure": {"cells": [[{"text": v} for v in row] for row in rows]},
+        }
+    ]
+    return note
+
+
+def test_effects_are_not_rewards():
+    note = table_note(
+        ["優惠", "神器啟用", "核心Lv1", "最大合計"], ["成功機率", "20%", "10%", "30%"]
+    )
+    assert not reward_choices(note)
+
+
+def test_pass_free_defaults_and_mixed_labels():
+    note = table_note(
+        ["等級", "動量獎勵", "巔峰動量獎勵"],
+        *[[str(i), "券", "藥水"] for i in range(1, 5)],
+    )
+    note["methods"][0]["own_sources"].append(
+        {"kind": "text", "text": "購買【巔峰通行證】，可以獲得追加獎勵。"}
+    )
+    data = project_infographic(note, {})
+    assert [r["name"] for r in data["rewards"]] == ["券"] * 3
+    assert data["reward_title"] == "可以拿什麼（免費）"
+    assert data["reward_footer"] == "還有 1 項免費獎勵、4 項付費通行證獎勵"
+    mixed = project_infographic(
+        note, {"selected_rewards": [r["key"] for r in data["choices"][:2]]}
+    )
+    assert mixed["reward_title"] == "可以拿什麼"
+    assert [r["label"] for r in mixed["rewards"]] == [
+        "等級 1（免費）",
+        "等級 1（巔峰通行證）",
+    ]
+
+
+def test_pass_note_and_recipient_columns():
+    note = table_note(
+        ["階段", "獎勵", "備註"],
+        ["1", "箱", "需啟用高級通行證 才可以完成"],
+        ["2", "鞋", ""],
+    )
+    data = project_infographic(note, {})
+    assert data["reward_footer"] == "還有 1 項付費通行證獎勵"
+    note = table_note(
+        ["達成條件", "新創角色獎勵", "蕾媞獎勵"], ["完成角色成長任務", "箱", "鞋"]
+    )
+    data = project_infographic(note, {})
+    assert data["rewards"][0]["label"] == "完成角色成長任務（新創角色）"
+    card = next(c for c in render_infographic(data).cards if c.key == "rewards")
+    label = next(line for line in card.lines if line["text"] == "（新創角色）")
+    assert label["x"] > 82
+    note = table_note(["任務", "安可硬幣", "追加獎勵"], ["成功", "1", "鞋"])
+    assert project_infographic(note, {})["rewards"][0]["label"] == "成功"

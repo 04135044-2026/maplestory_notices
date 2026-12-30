@@ -14,6 +14,7 @@ from app.infographic_content import (
     period_label,
     reward_rows,
 )
+from app.infographic_documents import resolve_settings, saved_content, snapshot
 from app.periods import TAIPEI
 
 FIELD_LIMITS = {
@@ -45,6 +46,10 @@ def default_methods(note):
 
 
 def project_infographic(note, values, *, now=None):
+    document = values.get("document")
+    if document:
+        values = {**values, **document["settings"]}
+
     def facts(label):
         return [
             f["text"]
@@ -73,7 +78,8 @@ def project_infographic(note, values, *, now=None):
             row["group"] = " · ".join(filter(None, [row["label"], row["group"]]))
     selected = values.get("selected_rewards", [])
     known = {c["key"] for c in choices}
-    rewards = [c for c in choices if c["key"] in selected] if selected else choices[:3]
+    free = [c for c in choices if not c["paid"]]
+    rewards = [c for c in choices if c["key"] in selected] if selected else free[:3]
     # An unqualified catalog echo of the title carries no reward information.
     if not selected and len(choices) == 1:
         only = choices[0]
@@ -92,7 +98,27 @@ def project_infographic(note, values, *, now=None):
         row["name"] = edit.get("name", row["name"]).strip()
         if edit.get("image"):
             row["image"] = edit["image"]
-    rewards = [r for r in rewards if r["name"]]
+    rewards = [r for r in rewards if r["name"]][:5]
+    title = "可以拿什麼"
+    remaining = len(choices) - len(rewards)
+    footer = f"還有 {remaining} 項獎勵" if remaining else ""
+    if len(free) < len(choices):
+        mixed = any(r["paid"] for r in rewards)
+        if not mixed:
+            title += "（免費）"
+        left = len(free) - sum(not r["paid"] for r in rewards)
+        counts = [(left, "免費"), (remaining - left, "付費通行證")]
+        footer = (
+            "還有 "
+            + "、".join(f"{count} 項{kind}獎勵" for count, kind in counts if count)
+            if remaining
+            else ""
+        )
+        for row in rewards:
+            row["recipient"] = (row["paid"] or "免費") if mixed else ""
+    for row in rewards:
+        if row["recipient"]:
+            row["label"] += f"（{row['recipient']}）"
     periods = []
     for kind in ("participation", "claim"):
         candidates = [
@@ -122,7 +148,7 @@ def project_infographic(note, values, *, now=None):
             if r["label"] in {"參加資格", "版本共用資格"}
         ]
     )
-    return {
+    data = {
         "title": activity_title(note["title"]),
         "eligibility": "；".join(dict.fromkeys(eligibility)),
         "periods": periods,
@@ -133,8 +159,10 @@ def project_infographic(note, values, *, now=None):
         "theme": values.get("theme", "over"),
         "extra": values.get("extra", []),
         "steps": [s for s in steps if s.strip()][:3],
-        "rewards": rewards[:5],
-        "remaining": len(choices) - len(rewards[:5]),
+        "rewards": rewards,
+        "remaining": remaining,
+        "reward_title": title,
+        "reward_footer": footer,
         "limits": facts("限制")[:1],
         "choices": choices,
         "method_choices": method_names,
@@ -145,6 +173,11 @@ def project_infographic(note, values, *, now=None):
         "stale": [k for k in selected if k not in known],
         **{key: values.get(key, "") for key in FIELD_LIMITS},
     }
+    for key in ("title", "date", "level", "steps", "limits"):
+        if key in values:
+            data[key] = values[key]
+    data["steps"] = [step for step in data["steps"] if step.strip()]
+    return saved_content(data, document)
 
 
 def version_history(connection, activity_id):
@@ -166,7 +199,7 @@ def empty_values():
     }
 
 
-def save_version(connection, note, form, history):
+def save_version(connection, note, form, history, *, now=None):
     def value(key):
         return form.get(key, [""])[0]
 
@@ -178,6 +211,7 @@ def save_version(connection, note, form, history):
             k: target[k]
             for k in (*FIELD_LIMITS, "selected_rewards", "selected_methods")
         }
+        values["document"] = target.get("document")
     elif value("action") == "save":
         values = {}
         for key, (label, limit) in FIELD_LIMITS.items():
@@ -204,6 +238,17 @@ def save_version(connection, note, form, history):
         if any(name not in allowed_methods for name in methods):
             raise HTTPException(400, "步驟方法不屬於這個活動，請重新載入頁面")
         values["selected_methods"] = methods
+        previous = (history[0].get("document") if history else None) or {}
+        try:
+            settings, palette = resolve_settings(
+                connection, form.get("settings", [None])[0], previous
+            )
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        if set(settings["reward_edits"]) - allowed:
+            raise HTTPException(400, "獎勵不屬於這個活動，請重新載入頁面")
+        data = project_infographic(note, {**values, **settings}, now=now)
+        values["document"] = {"settings": settings, "snapshot": snapshot(data, palette)}
     else:
         raise HTTPException(400, "不合法的懶人包操作")
     connection.execute(
