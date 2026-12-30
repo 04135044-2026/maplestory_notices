@@ -1,82 +1,221 @@
-"""Bounded SVG cards, measured with the bundled Noto Sans TC font."""
+"""Measured task cards for the portrait infographic and transparent PNG crops."""
 
 import base64
-from copy import deepcopy
 from dataclasses import dataclass, field
 from functools import lru_cache
 from html import escape
 from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
+from PIL import Image, ImageFilter, ImageFont, ImageOps
+from resvg_py import svg_to_bytes
 
 FONT_PATH = Path(__file__).parent / "assets/fonts/NotoSansTC.ttf"
-MAX_HEIGHTS = {
-    "title": 360,
-    "number": 290,
-    "steps": 320,
-    "rewards": 410,
-    "limits": 260,
-    "advice": 190,
+HEIGHT = 1920
+SAFE_BOTTOM = 1560
+WIDTH = 960
+OVERFLOW = "內容太多，超出版面"
+
+
+@dataclass(frozen=True)
+class Theme:
+    wash: str
+    title: str
+    outline: str
+    date: str
+    date_text: str
+    panel: str
+    ink: str
+    border: str
+    stroke: int
+    radius: int
+    heading: str
+    accent: str
+    accent_text: str
+    condition: str
+    tip: str
+    tip_text: str
+
+
+THEMES = {
+    "over": Theme(
+        "06060c",
+        "ffffff",
+        "0a0a10",
+        "ff6a2a",
+        "170600",
+        "14161f",
+        "ffffff",
+        "8fa3b8",
+        4,
+        0,
+        "ffb07a",
+        "ff6a2a",
+        "170600",
+        "ff9a5a",
+        "dfe8f0",
+        "14161f",
+    ),
+    "blood": Theme(
+        "18050e",
+        "ffe3e8",
+        "4d0014",
+        "c3122f",
+        "ffffff",
+        "200c18",
+        "ffe9ee",
+        "8f1f3a",
+        4,
+        0,
+        "ff9db0",
+        "c3122f",
+        "ffffff",
+        "ff8197",
+        "ffe3e8",
+        "5a0018",
+    ),
+    "hud": Theme(
+        "082e5c",
+        "ffffff",
+        "0b4a86",
+        "7df3ff",
+        "06335f",
+        "0c3f74",
+        "f0fdff",
+        "6fe6ff",
+        4,
+        26,
+        "9df3ff",
+        "8a5cf0",
+        "ffffff",
+        "8af0ff",
+        "8a4bea",
+        "ffffff",
+    ),
+    "neon": Theme(
+        "2c0e62",
+        "ffffff",
+        "6a1fb0",
+        "5dffc4",
+        "2b0b55",
+        "33106b",
+        "ffffff",
+        "ff6fd8",
+        5,
+        0,
+        "ffb3ec",
+        "5dffc4",
+        "2b0b55",
+        "5dffc4",
+        "5dffc4",
+        "2b0b55",
+    ),
+    "wood": Theme(
+        "4a2812",
+        "fff8dc",
+        "7a4518",
+        "fff3c4",
+        "7a3d0c",
+        "fff6da",
+        "4a2a12",
+        "7a4518",
+        7,
+        22,
+        "fff0b8",
+        "6da62a",
+        "ffffff",
+        "b0440a",
+        "f5b921",
+        "4a2404",
+    ),
+    "flame": Theme(
+        "081852",
+        "ffffff",
+        "0a49b8",
+        "a6e22a",
+        "12330a",
+        "0f2a6c",
+        "eef6ff",
+        "2f7df0",
+        5,
+        18,
+        "79d2ff",
+        "a6e22a",
+        "12330a",
+        "bdf04a",
+        "ff7a1f",
+        "2a0d00",
+    ),
 }
-NAVY, ORANGE, INK = "#153552", "#d75a13", "#233e52"
-WIDTH, HEIGHT, INNER = 1080, 1920, 920
+
+
+def prepare_background(jpeg, blur=1):
+    """Crop the sample before embedding. No browser-only filters or file URLs."""
+    with Image.open(BytesIO(jpeg)) as image:
+        strip = ImageOps.fit(image.convert("RGB"), (1080, 596))
+        bottom = ImageOps.fit(image.convert("RGB"), (1296, 716)).crop(
+            (6, 120, 1086, 716)
+        )
+    buffer = BytesIO()
+    canvas = Image.new("RGB", (1080, HEIGHT))
+    canvas.paste(strip)
+    canvas.paste(bottom, (0, HEIGHT - 596))
+    canvas.filter(ImageFilter.GaussianBlur(blur)).save(buffer, "JPEG", quality=90)
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 @lru_cache(maxsize=1)
 def font():
-    return instantiateVariableFont(TTFont(FONT_PATH), {"wght": 400})
+    return TTFont(FONT_PATH)
+
+
+@lru_cache(maxsize=3)
+def metrics(weight):
+    face = ImageFont.truetype(str(FONT_PATH), 1000)
+    face.set_variation_by_axes([weight])
+    return face
+
+
+@lru_cache(maxsize=16384)
+def advance(char, weight):
+    return metrics(weight).getlength(char) / 1000
 
 
 def clean(text):
     cmap = font().getBestCmap()
-    return "".join(
-        c if ord(c) in cmap else "?"
-        for c in " ".join(str(text).replace("　", "\ue000").split()).replace(
-            "\ue000", "　"
-        )
-    )
+    text = " ".join(str(text).replace("　", "\ue000").split()).replace("\ue000", "　")
+    return "".join(c if ord(c) in cmap else "?" for c in text)
 
 
-def text_width(text, size):
-    face = font()
-    cmap, metrics = face.getBestCmap(), face["hmtx"].metrics
-    return (
-        sum(metrics[cmap[ord(c)]][0] for c in clean(text))
-        * size
-        / face["head"].unitsPerEm
-    )
+def text_width(text, size, weight=900):
+    return sum(advance(c, weight) for c in text) * size
 
 
-def wrap(text, size, width, max_lines):
-    """Use advances for mixed scripts; reserve ellipsis space on the final line."""
-    text = clean(text)
-    lines, line = [], ""
-    for char in text:
-        if text_width(line + char, size) <= width:
-            line += char
-        else:
+def wrap(text, size, width, weight=900):
+    lines = []
+    line = ""
+    used = 0
+    for char in clean(text):
+        w = advance(char, weight) * size
+        if line and used + w > width + 0.001:
             lines.append(line.rstrip())
-            line = char.lstrip()
+            line = ""
+            used = 0
+        if line or not char.isspace():
+            line += char
+            used += w
     if line:
-        lines.append(line.rstrip())
-    if len(lines) > max_lines:
-        lines = lines[:max_lines]
-        last = lines[-1]
-        while last and text_width(last + "…", size) > width:
-            last = last[:-1]
-        lines[-1] = last.rstrip() + "…"
+        lines.append(line)
     return lines
 
 
 @lru_cache(maxsize=32)
 def embedded_font(characters):
-    face = deepcopy(font())
-    options = subset.Options()
-    options.recalc_timestamp = False
-    worker = subset.Subsetter(options=options)
+    face = TTFont(FONT_PATH, recalcTimestamp=False)
+    worker = subset.Subsetter()
     worker.populate(text=characters)
     worker.subset(face)
     buffer = BytesIO()
@@ -85,210 +224,440 @@ def embedded_font(characters):
 
 
 @dataclass
+class Frame:
+    top: int
+    height: int
+    lines: list[dict]
+    text: str
+    width: int
+    size: int
+    weight: int
+
+
+@dataclass
 class Card:
     key: str
-    y: int
+    theme: Theme
+    y: int = 0
     height: int = 0
     elements: list[str] = field(default_factory=list)
-    lines: list[dict] = field(default_factory=list)
+    frames: list[Frame] = field(default_factory=list)
+
+    @property
+    def lines(self):
+        return [line for frame in self.frames for line in frame.lines]
+
+    def rect(self, x, y, width, height, color, border=False, radius=None):
+        t = self.theme
+        stroke = f' stroke="#{t.border}" stroke-width="{t.stroke}"' if border else ""
+        radius = t.radius if radius is None else radius
+        self.elements.append(
+            f'<rect x="{x}" y="{y}" width="{width}" height="{height}"'
+            f' rx="{radius}" fill="#{color}"{stroke}/>'
+        )
 
     def text(
         self,
-        text,
+        value,
+        x,
         y,
+        width,
+        size,
+        color,
+        weight=700,
         *,
-        size=36,
-        width=INNER,
-        max_lines=2,
-        x=80,
-        color=INK,
-        line_height=None,
-        centered=False,
+        center=False,
+        outline=False,
     ):
-        line_height = line_height or round(size * 1.25)
-        lines = wrap(text, size, width, max_lines)
-        for index, line in enumerate(lines):
-            top = y + index * line_height
-            line_x = x + (width - text_width(line, size)) / 2 if centered else x
-            # Baselines reserve ascenders and descenders inside each line box.
+        start = y
+        lines = []
+        for line in wrap(value, size, width, weight):
+            length = text_width(line, size, weight)
+            left = x + (width - length) / 2 if center else x
+            height = round(size * 1.24)
+            stroke = (
+                f' stroke="#{self.theme.outline}"'
+                f' stroke-width="{16 if size >= 80 else 6}"'
+                f' stroke-linejoin="round" paint-order="stroke fill"'
+                if outline
+                else ""
+            )
             self.elements.append(
-                f'<text x="{line_x}" y="{top + size}" font-size="{size}" '
-                f'fill="{color}" xml:space="preserve">{escape(line)}</text>'
+                f'<text x="{left:g}" y="{y + size}" font-size="{size}"'
+                f' font-weight="{weight}" '
+                f'fill="#{color}" xml:space="preserve"{stroke}>{escape(line)}</text>'
             )
-            self.lines.append(
-                {
-                    "text": line,
-                    "size": size,
-                    "width": width,
-                    "x": line_x,
-                    "centered": centered,
-                    "y": top,
-                    "height": line_height,
-                }
+            lines.append(
+                dict(
+                    text=line,
+                    x=left,
+                    y=y,
+                    size=size,
+                    width=width,
+                    height=height,
+                    weight=weight,
+                )
             )
-        return y + len(lines) * line_height
+            y += height
+        if lines:
+            self.frames.append(
+                Frame(start, y - start, lines, value, width, size, weight)
+            )
+        self.height = max(self.height, y)
+        return y
 
-    def finish(self, bottom):
-        self.height = bottom + 24
-        if self.height > MAX_HEIGHTS[self.key]:
-            raise ValueError(f"Infographic card too tall: {self.key}")
-        for line in self.lines:
-            if text_width(line["text"], line["size"]) > line["width"] + 0.01:
-                raise ValueError("Infographic line exceeds its width")
-            if line["y"] < 0 or line["y"] + line["height"] > self.height:
-                raise ValueError("Infographic line exceeds its height")
+    def panel(self, top=5, pad=12, *, fill=None):
+        self.height += pad
+        self.rect(60, top, WIDTH, self.height - top - 5, fill or self.theme.panel, True)
+        self.elements.insert(0, self.elements.pop())
+
+    def heading(self, value):
+        self.rect(60, 10, 14, 40, self.theme.accent, radius=4)
+        self.text(value, 94, 0, 920, 46, self.theme.heading, 900)
+
+    def issues(self):
+        if not self.frames or any(not f.lines for f in self.frames):
+            yield f"{self.key}: empty"
+        for i, frame in enumerate(self.frames):
+            bottom = frame.top + frame.height
+            expected = wrap(frame.text, frame.size, frame.width, frame.weight)
+            if expected != [line["text"] for line in frame.lines]:
+                yield f"{self.key}/{i}: missing text"
+            required = round(frame.size * 1.24) * len(expected)
+            if (
+                required > frame.height
+                or frame.top < 0
+                or bottom > self.height
+                or any(
+                    line["y"] < frame.top
+                    or line["y"] + max(line["height"], round(line["size"] * 1.24))
+                    > bottom
+                    for line in frame.lines
+                )
+            ):
+                yield f"{self.key}/{i}: height"
+            for line in frame.lines:
+                w = text_width(line["text"], line["size"], line["weight"])
+                if (
+                    w > line["width"] + 0.01
+                    or line["x"] < 60
+                    or line["x"] + w > 1020.01
+                ):
+                    yield f"{self.key}/{i}: width"
 
 
 @dataclass
 class Infographic:
     cards: list[Card]
+    theme: Theme
+    background: str
 
-    def svg(self, card_key=None):
-        chosen = (
-            self.cards
-            if card_key is None
-            else [c for c in self.cards if c.key == card_key]
-        )
-        if not chosen:
-            raise ValueError("Unknown infographic card")
-        height = HEIGHT if card_key is None else chosen[0].height
-        characters = "".join(
-            sorted(
-                set("".join(line["text"] for card in self.cards for line in card.lines))
-            )
-        )
-        encoded = embedded_font(characters)
-        groups = []
-        for card in chosen:
-            background = "#fff0dc" if card.key in {"number", "advice"} else "#ffffff"
-            groups.append(
-                f'<g id="{card.key}" '
-                f'transform="translate(0 {card.y if card_key is None else 0})">'
-                f'<rect x="48" width="984" height="{card.height}" rx="24" '
-                f'fill="{background}"/>{"".join(card.elements)}</g>'
+    def issues(self):
+        problems = []
+        previous = 0
+        for card in self.cards:
+            problems.extend(card.issues())
+            if card.y < previous:
+                problems.append(f"{card.key}: overlap")
+            previous = card.y + card.height
+        if previous > SAFE_BOTTOM:
+            problems.append(OVERFLOW)
+        return problems
+
+    def backdrop(self):
+        image = ""
+        if self.background:
+            image = (
+                f'<image width="1080" height="1920"'
+                f' xlink:href="data:image/jpeg;base64,{self.background}"/>'
             )
         return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="{height}" '
-            f'viewBox="0 0 1080 {height}" role="img" aria-label="活動一圖懶人包">'
-            f"<style>@font-face{{font-family:InfographicNoto;src:url(data:font/ttf;base64,"
-            f'{encoded}) format("truetype");font-weight:400}}'
-            'text{font-family:InfographicNoto,"Noto Sans TC";font-weight:400;'
-            "font-kerning:none;font-variant-ligatures:none}</style>"
-            f'<rect width="1080" height="{height}" fill="#eef3f7"/>'
-            + "".join(groups)
+            '<defs><linearGradient id="shade" x2="0" y2="1">'
+            + "".join(
+                f'<stop offset="{pos}%" stop-color="#{self.theme.wash}"'
+                f' stop-opacity="{opacity}"/>'
+                for pos, opacity in [
+                    (0, 0.14),
+                    (27, 0.4),
+                    (31, 1),
+                    (69, 1),
+                    (78, 0.4),
+                    (100, 0.2),
+                ]
+            )
+            + "</linearGradient></defs>"
+            + f'<rect width="1080" height="1920" fill="#{self.theme.wash}"/>'
+            + image
+            + '<rect width="1080" height="1920" fill="url(#shade)"/>'
+        )
+
+    def svg(self, card_key=None, *, embed=True):
+        chosen = [c for c in self.cards if card_key is None or c.key == card_key]
+        if not chosen:
+            raise ValueError("Unknown infographic card")
+        full = card_key is None
+        height = HEIGHT if full else chosen[0].height
+        warning = full and bool(self.issues())
+        view_height = (
+            max(HEIGHT, chosen[-1].y + chosen[-1].height + 30) if full else height
+        )
+        style = ""
+        if embed:
+            characters = "".join(
+                sorted(
+                    {c for card in chosen for line in card.lines for c in line["text"]}
+                )
+            )
+            encoded = embedded_font(characters + (OVERFLOW if warning else ""))
+            style = (
+                f"@font-face{{font-family:InfographicNoto;"
+                f"src:url(data:font/ttf;base64,{encoded})"
+                f' format("truetype");font-weight:500 900}}'
+            )
+        groups = "".join(
+            f'<g id="{card.key}" transform="translate(0 {card.y if full else 0})"'
+            f">{''.join(card.elements)}</g>"
+            for card in chosen
+        )
+        if warning:
+            groups += (
+                f'<text x="60" y="55" font-size="42" fill="white">{OVERFLOW}</text>'
+            )
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg"'
+            f' xmlns:xlink="http://www.w3.org/1999/xlink"'
+            f' width="1080" height="{height}" '
+            f'viewBox="0 0 1080 {view_height}" role="img" aria-label="活動一圖懶人包">'
+            f'<style>{style}text{{font-family:InfographicNoto,"Noto Sans TC";'
+            f"font-kerning:none;font-variant-ligatures:none}}</style>"
+            + (self.backdrop() if full else "")
+            + groups
             + "</svg>"
         )
 
-
-def render_infographic(data):
-    cards = []
-
-    def new(key):
-        card = Card(key, 40 if not cards else cards[-1].y + cards[-1].height + 20)
-        cards.append(card)
-        return card
-
-    title = new("title")
-    y = title.text(data["title"], 20, size=52, line_height=64, color=NAVY)
-    if data["eligibility"]:
-        y = title.text(data["eligibility"], y + 8, size=28, line_height=36)
-    for period in data["periods"]:
-        y = title.text(
-            f"{period['label']}  {period['text']}",
-            y + 8,
-            size=28,
-            max_lines=1,
-            line_height=36,
-            color=NAVY,
+    def png(self, card_key=None):
+        return svg_to_bytes(
+            svg_string=self.svg(card_key, embed=False),
+            skip_system_fonts=True,
+            font_files=[str(FONT_PATH)],
         )
-        title.elements.append(
-            f'<path d="M80 {y + 2}H1000" stroke="#8ca7bc" stroke-width="4"/>'
-        )
-    title.finish(y + 4)
 
-    if data["big_number"]:
-        number = new("number")
-        y = number.text(
-            data["big_number"], 10, size=160, color=ORANGE, max_lines=1, centered=True
-        )
-        if data["number_label"]:
-            y = number.text(
-                data["number_label"], y, size=32, max_lines=1, centered=True
-            )
-        number.finish(y)
+    def archive(self):
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("0-full.png", self.png())
+            for index, card in enumerate(self.cards, 1):
+                archive.writestr(f"{index}-{card.key}.png", self.png(card.key))
+        return buffer.getvalue()
 
-    if data["steps"]:
-        steps = new("steps")
-        steps.text("怎麼做", 16, size=36, max_lines=1, color=NAVY)
-        # Four nodes in a two-row route; the third continues below the second.
-        positions = [(80, 76), (570, 76), (570, 200), (80, 200)]
-        arrows = [
-            "M510 118h30l-9 -9m9 9l-9 9",
-            "M785 165v30l-9 -9m9 9l9 -9",
-            "M550 242h-30l9 -9m-9 9l9 9",
-        ]
-        for index, text in enumerate(data["steps"]):
-            x, top = positions[index]
-            steps.elements.append(
-                f'<rect x="{x}" y="{top}" width="430" height="84" '
-                'rx="12" fill="#edf3f8"/>'
+
+def header(data, theme):
+    card = Card("title", theme)
+    title = data["title"]
+    size = 112 if len(title) <= 8 else 88
+    while size > 80 and len(wrap(title, size, WIDTH)) > 1:
+        size -= 2
+    if len(wrap(title, size, WIDTH)) > 1:
+        size = 80
+    y = card.text(title, 60, 10, WIDTH, size, theme.title, 900, outline=True)
+    if data["date"]:
+        size = 58 if text_width(data["date"], 58) < 900 else 44
+        width = min(960, round(text_width(data["date"], size)) + 54)
+        y += 14
+        end = card.text(data["date"], 86, y + 6, width - 52, size, theme.date_text, 900)
+        card.rect(60, y, width, end - y + 12, theme.date, radius=0)
+        card.elements.insert(0, card.elements.pop())
+        card.height = end + 12
+    return card
+
+
+def highlights(data, theme):
+    items = []
+    if data["level"]:
+        items.append(("等級", data["level"]))
+    if data["big_number"].strip() or data["number_label"].strip():
+        items.append((data["number_label"], data["big_number"]))
+    if not items:
+        return None
+    card = Card("number", theme)
+    w = WIDTH // len(items)
+    for i, (label, value) in enumerate(items):
+        x = 60 + i * w
+        y = card.text(label, x + 24, 16, w - 48, 40, theme.ink, 500)
+        card.text(value, x + 24, y, w - 48, 48, theme.ink, 900)
+        if i:
+            card.rect(x, 6, 4, card.height, theme.border)
+    card.panel()
+    return card
+
+
+def schedule(data, theme, size):
+    result = []
+    entries = [
+        (
+            d["date"].strftime("%m/%d").replace("/0", "/").lstrip("0"),
+            d["offers"],
+            d["state"],
+        )
+        for d in data["days"]
+    ]
+    if data["common"]:
+        entries.append(("每週都有", data["common"], "common"))
+    for i, (label, offers, state) in enumerate(entries):
+        card = Card("day-" + str(i + 1), theme)
+        active = state == "next"
+        label_width = 224 if state == "common" else 184
+        y = 12
+        for item in offers:
+            y = card.text(
+                item,
+                60 + label_width,
+                y,
+                WIDTH - label_width - 18,
+                size,
+                "170600" if active else theme.ink,
             )
-            node_lines = wrap(text, 28, 406, 2)
-            steps.text(
-                text,
-                top + (84 - len(node_lines) * 36) / 2,
-                size=28,
-                width=406,
-                x=x + 12,
-                line_height=36,
+        card.height = max(card.height, 68)
+        card.text(
+            label,
+            74,
+            (card.height - 56) // 2,
+            label_width - 24,
+            40 if state == "common" else 46,
+            "170600" if active else theme.condition,
+            900,
+        )
+        card.panel(pad=12, fill="ff6a2a" if active else theme.panel)
+        if state == "past":
+            card.elements = [f'<g opacity=".72">{"".join(card.elements)}</g>']
+        result.append(card)
+    return result
+
+
+def steps_card(steps, t, size):
+    card = Card("steps", t)
+    card.heading("怎麼玩")
+    for i, step in enumerate(steps, 1):
+        y = card.height + 10
+        card.rect(60, y, 60, 60, t.accent, radius=min(30, t.radius))
+        card.text(str(i), 60, y + 4, 60, 40, t.accent_text, 900, center=True)
+        card.text(step, 140, y, 880, size, t.title, outline=True)
+        card.height = max(card.height, y + 60)
+    return card
+
+
+def reward_name(row):
+    q = row["quantity"]
+    if row["source"] and str(q) == "1":
+        return row["name"]
+    return row["name"] + (f" ×{q}" if q not in (None, "") else "")
+
+
+def rewards_card(data, t, size):
+    card = Card("rewards", t)
+    card.heading("可以拿什麼")
+    pictures = [r for r in data["rewards"] if r.get("image")]
+    rows = [r for r in data["rewards"] if not r.get("image")]
+    if len(pictures) > 3:
+        raise ValueError("最多 3 項獎勵可放圖")
+    if pictures:
+        w = (WIDTH + 12) // len(pictures)
+        y = card.height + 12
+        for i, row in enumerate(pictures):
+            x = 60 + i * w
+            image = base64.b64encode(row["image"]).decode("ascii")
+            card.elements.append(
+                f'<image x="{x + 8}" y="{y}" width="{w - 28}" height="200"'
+                f' xlink:href="data:image/png;base64,{image}"/>'
             )
-            if index < len(data["steps"]) - 1:
-                steps.elements.append(
-                    f'<path d="{arrows[index]}" stroke="{ORANGE}" '
-                    'stroke-width="4" fill="none"/>'
+            end = card.text(
+                row["label"], x + 12, y + 208, w - 36, 40, t.condition, 900, center=True
+            )
+            card.text(reward_name(row), x + 12, end, w - 36, 40, t.ink, center=True)
+        for i in range(len(pictures)):
+            card.rect(60 + i * w, y - 5, w - 12, card.height - y + 15, t.panel, True)
+            card.elements.insert(0, card.elements.pop())
+        card.height += 20
+    if rows:
+        start = card.height + 8
+        col = min(
+            400,
+            max(
+                (round(text_width(r["label"], 40)) + 30 for r in rows if r["label"]),
+                default=0,
+            ),
+        )
+        for i, row in enumerate(rows):
+            y = card.height + 17
+            if i:
+                card.rect(78, y - 9, 924, 2, t.border)
+            if row["label"]:
+                card.text(row["label"], 82, y, col - 18, 40, t.condition, 900)
+            card.text(reward_name(row), 82 + col, y, 916 - col, size, t.ink)
+            card.height += 4
+        card.panel(start, 16)
+    if data["remaining"]:
+        card.text(
+            f"還有 {data['remaining']} 項獎勵",
+            60,
+            card.height + 6,
+            WIDTH,
+            40,
+            t.title,
+            outline=True,
+        )
+    return card
+
+
+@lru_cache(maxsize=1)
+def sample_background():
+    # Stage 1 only. The local sample is outside the deployable tree.
+    sample = Path(__file__).parents[1] / ".scratch/python-rewrite/101-stage1/sample.jpg"
+    return prepare_background(sample.read_bytes()) if sample.is_file() else ""
+
+
+def render_infographic(data, *, background=None):
+    if background is None:
+        background = sample_background()
+    theme = THEMES[data["theme"]]
+    for size in [42, 40, 38, 36, 34] if data["days"] else [46, 44, 42, 40]:
+        cards = [header(data, theme)]
+        number = highlights(data, theme)
+        if number:
+            cards.append(number)
+        cards.extend(schedule(data, theme, size))
+        if data["steps"]:
+            cards.append(steps_card(data["steps"], theme, max(40, size)))
+        if data["rewards"]:
+            cards.append(rewards_card(data, theme, max(40, min(42, size))))
+        extra = [v for v in data["extra"] if v.strip()]
+        if extra:
+            card = Card("extra", theme)
+            for i, value in enumerate(extra):
+                card.text(
+                    value,
+                    84,
+                    card.height + 12,
+                    912,
+                    44 if i == 0 else 40,
+                    theme.condition if i == 0 else theme.ink,
                 )
-        steps.finish(284 if len(data["steps"]) > 2 else 160)
-
-    if data["rewards"] or data["remaining"]:
-        rewards = new("rewards")
-        y = rewards.text("重點獎勵", 16, size=36, max_lines=1, color=NAVY) + 10
-        for reward in data["rewards"]:
-            quantity = reward["quantity"]
-            suffix = f" ×{quantity}" if quantity not in (None, "") else ""
-            # Reserve quantity space so long names cannot hide the amount.
-            suffix = " " + "".join(wrap(suffix.strip(), 32, 268, 1)) if suffix else ""
-            name = "".join(
-                wrap(reward["name"], 32, INNER - 40 - text_width(suffix, 32), 1)
-            )
-            y = rewards.text(
-                "• " + name + suffix, y, size=32, max_lines=1, line_height=48
-            )
-        if data["remaining"]:
-            y = rewards.text(
-                f"其餘 {data['remaining']} 項見網站",
-                y + 8,
-                size=28,
-                max_lines=1,
-                color=ORANGE,
-            )
-        rewards.finish(y)
-
-    if data["limits"]:
-        limits = new("limits")
-        y = limits.text("！ 限制", 16, size=36, max_lines=1, color=ORANGE) + 8
-        for limit in data["limits"]:
-            y = limits.text(limit, y, size=32, line_height=37) + 8
-        limits.finish(y)
-
-    if data["advice"]:
-        advice = new("advice")
-        y = advice.text("一句話建議", 16, size=32, max_lines=1, color=ORANGE) + 8
-        y = advice.text(data["advice"], y, size=32, max_lines=3, line_height=34)
-        advice.finish(y)
-
-    if cards[-1].y + cards[-1].height > HEIGHT - 40:
-        raise ValueError("Infographic exceeds the canvas")
-    offset = (HEIGHT - (cards[-1].y + cards[-1].height - cards[0].y)) // 2 - cards[0].y
-    for card in cards:
-        card.y += offset
-    return Infographic(cards)
+            card.panel()
+            cards.append(card)
+        tip = data["advice"].strip() or next(iter(data["limits"]), "")
+        if tip.strip():
+            card = Card("advice", theme)
+            card.text(tip, 86, 16, 908, max(40, size), theme.tip_text, 900)
+            card.panel(pad=20, fill=theme.tip)
+            cards.append(card)
+        top = 84
+        gap = 6 if data["days"] else 10
+        free = SAFE_BOTTOM - top - sum(c.height for c in cards)
+        if free >= gap * (len(cards) - 1):
+            break
+    cards[0].y = top
+    if len(cards) > 1:
+        gap = max(gap, min(160, free // (len(cards) - 1)))
+        for previous, card in zip(cards, cards[1:], strict=False):
+            card.y = previous.y + previous.height + gap
+    return Infographic(cards, theme, background)

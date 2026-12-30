@@ -4,18 +4,24 @@ import base64
 import re
 import struct
 from copy import deepcopy
+from datetime import datetime
 from io import BytesIO
 from unittest.mock import Mock
 from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 import pytest
 from fontTools.ttLib import TTFont
+from PIL import Image
 from resvg_py import svg_to_bytes
 
 from app.infographic import empty_values, project_infographic, reward_choices
 from app.infographic_svg import (
     FONT_PATH,
-    MAX_HEIGHTS,
+    OVERFLOW,
+    SAFE_BOTTOM,
+    THEMES,
+    prepare_background,
     render_infographic,
     text_width,
     wrap,
@@ -73,9 +79,9 @@ def test_method_route_and_fallback_fact_order_without_mutation():
     note = synthetic_note(methods=7)
     before = deepcopy(note)
     data = project_infographic(note, empty_values())
-    assert data["steps"] == ["路線 1", "路線 2", "路線 3", "＋3 步"]
+    assert data["steps"] == ["進入場地", "收集任務道具", "兌換獎勵"]
     assert [r["name"] for r in data["rewards"]] == ["獎勵 0", "獎勵 1", "獎勵 2"]
-    assert data["remaining"] == 46 and len(data["limits"]) == 2
+    assert data["remaining"] == 46 and len(data["limits"]) == 1
     assert note == before
     for count in (1, 2):
         note = synthetic_note(methods=count)
@@ -132,9 +138,9 @@ def test_source_writer_refuses_infographic_settings():
         "窄i寬W" * 100,
     ],
 )
-def test_real_advances_wrap_and_ellipsis(text):
-    lines = wrap(text, 36, 420, 2)
-    assert len(lines) == 2 and lines[-1].endswith("…")
+def test_real_advances_wrap_without_ellipsis(text):
+    lines = wrap(text, 36, 420)
+    assert "".join(lines).replace(" ", "") == text.replace(" ", "")
     assert all(text_width(line, 36) <= 420 for line in lines)
     assert text_width("WWW", 36) > text_width("iii", 36)
 
@@ -162,49 +168,37 @@ def test_empty_blocks_collapse_and_png_dimensions_and_embedded_font(monkeypatch)
     values.update(big_number="123", advice="建議文字")
     cards = render_infographic(project_infographic(note, values)).cards
     assert [c.key for c in cards] == ["title", "number", "advice"]
-    assert cards[1].y == cards[0].y + cards[0].height + 20
+    assert cards[1].y > cards[0].y + cards[0].height
 
 
-def test_all_maximum_blocks_keep_fixed_fonts_and_fit_canvas():
-    note = synthetic_note(methods=7, rewards=8)
-    note["title"] *= 30
-    note["periods"].append({"kind": "claim", "text": "1/21–2/1"})
-    for view in note["display"]["methods"].values():
-        for group in view["groups"]:
-            for fact in group["facts"]:
-                fact["text"] *= 70
-    values = {
-        "big_number": "12345678",
-        "number_label": "共計獎勵可以獲得的數量",
-        "advice": "建議" * 20,
-        "selected_rewards": [c["key"] for c in reward_choices(note)[:5]],
-    }
-    document = render_infographic(project_infographic(note, values))
-    assert [c.key for c in document.cards] == list(MAX_HEIGHTS)
-    for card in document.cards:
-        assert card.height <= MAX_HEIGHTS[card.key]
-        for line in card.lines:
-            assert text_width(line["text"], line["size"]) <= line["width"] + 0.01
-            assert line["y"] + line["height"] <= card.height
-            assert (
-                line["x"]
-                + (
-                    text_width(line["text"], line["size"])
-                    if line["centered"]
-                    else line["width"]
-                )
-                <= 1000
-            )
-    assert document.cards[-1].y + document.cards[-1].height <= 1880
+def test_all_maximum_blocks_warn_without_cutting_text():
+    note = synthetic_note()
+    note["title"] = "極" * 22
+    data = project_infographic(note, empty_values())
+    data["steps"] = ["完整文字" * 40 + "末尾"] * 3
+    document = render_infographic(data)
+    assert OVERFLOW in document.issues()
+    svg = document.svg()
+    assert OVERFLOW in svg and svg.count("末尾") == 3
+    assert "…" not in svg
+    assert int(ET.fromstring(svg).attrib["viewBox"].split()[-1]) > 1920
 
 
-def test_method_defaults_explicit_selection_stale_and_reward_dedup():
+def test_short_frame_fails_even_when_the_canvas_has_room():
+    doc = render_infographic(project_infographic(synthetic_note(), empty_values()))
+    assert not doc.issues()
+    card = next(c for c in doc.cards if c.key == "rewards")
+    card.frames[-1].height -= 1
+    assert any("height" in issue for issue in doc.issues())
+
+
+def test_method_defaults_explicit_selection_stale_and_repeat_rows():
     note = synthetic_note(methods=7, rewards=2)
     note["methods"][1]["title"] = "共同資格"
     data = project_infographic(note, empty_values())
     assert "共同資格" not in data["checked_methods"]
-    assert [r["name"] for r in data["rewards"]] == ["獎勵 0", "獎勵 1"]
-    assert data["remaining"] == 12
+    assert [r["name"] for r in data["rewards"]] == ["獎勵 0", "獎勵 1", "獎勵 0"]
+    assert data["remaining"] == 11
     values = {**empty_values(), "selected_methods": ["路線 3", "共同資格", "舊方法"]}
     data = project_infographic(note, values)
     assert data["steps"] == ["共同資格", "路線 3"]
@@ -214,24 +208,24 @@ def test_method_defaults_explicit_selection_stale_and_reward_dedup():
     assert project_infographic(note, values)["steps"][0] == "進入場地"
 
 
-def test_centered_layout_number_nodes_spacing_and_independent_crop():
+def test_safe_area_level_steps_and_independent_crop():
     data = project_infographic(
         synthetic_note(methods=5),
         {**empty_values(), "big_number": "123", "number_label": "項獎勵"},
     )
     doc = render_infographic(data)
-    assert abs(doc.cards[0].y - (1920 - doc.cards[-1].y - doc.cards[-1].height)) <= 1
+    assert doc.cards[0].y >= 78
+    assert doc.cards[-1].y + doc.cards[-1].height <= SAFE_BOTTOM
+    assert not doc.issues()
     number = next(c for c in doc.cards if c.key == "number")
-    assert number.lines[0]["size"] >= 160
-    for line in number.lines:
-        assert abs(line["x"] + text_width(line["text"], line["size"]) / 2 - 540) < 0.01
+    assert [line["text"] for line in number.lines] == ["等級", "Lv101", "項獎勵", "123"]
     steps = next(c for c in doc.cards if c.key == "steps")
-    for line in steps.lines[1:]:
-        assert line["y"] in (100, 224)
-    assert "M785 165v30l-9 -9m9 9l9 -9" in doc.svg()
-    assert steps.height == 308 <= MAX_HEIGHTS["steps"]
-    rewards = next(c for c in doc.cards if c.key == "rewards")
-    assert " ×1" in rewards.lines[1]["text"]
+    assert [line["text"] for line in steps.lines if line["text"].isdecimal()] == [
+        "1",
+        "2",
+        "3",
+    ]
+    assert all(line["size"] >= 40 for c in doc.cards for line in c.lines)
     for card in doc.cards:
         root = ET.fromstring(doc.svg(card.key))
         assert root.attrib["height"] == str(card.height)
@@ -246,12 +240,12 @@ def test_reward_halfwidth_space_survives_svg_and_png():
     text = next(
         t
         for t in root.iter("{http://www.w3.org/2000/svg}text")
-        if "×1" in (t.text or "")
+        if "×2" in (t.text or "")
     )
-    assert text.text == "• 獎勵 0 ×1"
+    assert text.text == "獎勵 1 ×2"
     assert text.attrib["{http://www.w3.org/XML/1998/namespace}space"] == "preserve"
     joined = doc.svg("rewards")
-    collapsed = joined.replace(" 0 ×1", " 0×1")
+    collapsed = joined.replace(" 1 ×2", " 1×2")
 
     def png(svg):
         return svg_to_bytes(
@@ -259,3 +253,190 @@ def test_reward_halfwidth_space_survives_svg_and_png():
         )
 
     assert png(joined) != png(collapsed)
+
+
+def test_official_rows_spans_conditions_and_independent_selections():
+    note = synthetic_note(rewards=0)
+    cells = [
+        [
+            {"text": v}
+            for v in [
+                "簽到次數",
+                "一般獎勵",
+                "數量",
+                "高級獎勵",
+                "數量",
+                "額外獎勵",
+                "數量",
+            ]
+        ],
+        [{"text": "1", "rowspan": 2}]
+        + [{"text": v} for v in ["寶箱", "2", "代幣", "3", "鞋", "1"]],
+        [{"text": v} for v in ["戒指", "2", "", "", "", ""]],
+        [{"text": v} for v in ["3", "寶箱", "2", "", "", "", ""]],
+        [{"text": v} for v in ["2(左側)", "寶箱", "5", "", "", "", ""]],
+        [{"text": v} for v in ["羊毛球7", "寶箱", "7", "", "", "", ""]],
+    ]
+    note["methods"][0]["own_sources"] = [
+        {"kind": "table", "source_id": "A", "structure": {"cells": cells}}
+    ]
+    choices = reward_choices(note)
+    assert [r["name"] for r in choices] == [
+        "寶箱",
+        "代幣",
+        "鞋",
+        "戒指",
+        "寶箱",
+        "寶箱",
+        "寶箱",
+    ]
+    assert len({r["key"] for r in choices}) == 7
+    data = project_infographic(
+        note, {**empty_values(), "formats": {choices[0]["table"]: ("第 ", " 次")}}
+    )
+    assert [r["label"] for r in data["choices"]] == ["第 1 次"] * 4 + [
+        "第 3 次",
+        "2(左側)",
+        "羊毛球7",
+    ]
+    assert [r["column"] for r in data["rewards"]] == [2, 4, 6]
+    assert choices[2]["quantity"] == "1"
+    values = {
+        **empty_values(),
+        "selected_rewards": [choices[i]["key"] for i in (0, 4, 5, 6)],
+    }
+    selected = project_infographic(note, values)
+    assert [r["row"] for r in selected["rewards"]] == [2, 4, 5, 6]
+    assert all(r["name"] == "寶箱" for r in selected["rewards"])
+    assert not render_infographic(selected).issues()
+
+
+@pytest.mark.parametrize(
+    ("moment", "states"),
+    [
+        ("2026-12-31T00:00:00+08:00", ["past", "next", "future"]),
+        ("2027-01-01T00:00:00+08:00", ["past", "next", "future"]),
+        ("2027-01-03T23:59:59+08:00", ["past", "next", "future"]),
+        ("2027-01-03T16:00:00+00:00", ["past", "past", "next"]),
+    ],
+)
+def test_daily_year_boundary_in_taipei(moment, states):
+    note = synthetic_note(rewards=0)
+    note["periods"][0]["text"] = "2026/12/06 00:00 ～ 2027/01/10 23:59"
+    method = note["display"]["methods"]["m0"]
+    method["groups"] = []
+    method["dated"] = {
+        "groups": [
+            {
+                "date": day,
+                "sources": [{"text": day + "限時優惠" + str(i)} for i in range(4)]
+                + [{"text": "共同好禮"}],
+            }
+            for day in ["2026-12-27", "2027-01-03", "2027-01-10"]
+        ]
+    }
+    data = project_infographic(note, empty_values(), now=datetime.fromisoformat(moment))
+    assert "36 天" in data["date"]
+    assert [day["state"] for day in data["days"]] == states
+    assert data["common"] == ["共同好禮"]
+    doc = render_infographic(data)
+    assert not doc.issues()
+    svg = doc.svg()
+    assert svg.count("共同好禮") == 1 and svg.count("限時優惠") == 12
+    assert "每週都有" in svg
+    for card, state in zip(doc.cards[1:], states, strict=False):
+        assert ('opacity=".72"' in doc.svg(card.key)) == (state == "past")
+        assert ('fill="#ff6a2a"' in doc.svg(card.key)) == (state == "next")
+
+
+def test_six_themes_images_transparent_crops_and_no_blank_boxes():
+    note = synthetic_note(rewards=3)
+    buffer = BytesIO()
+    Image.new("RGB", (60, 60), "yellow").save(buffer, "PNG")
+    photo = buffer.getvalue()
+    bg = prepare_background(photo)
+    results = set()
+    for theme in THEMES:
+        data = project_infographic(note, {**empty_values(), "theme": theme})
+        for row in data["rewards"]:
+            row["image"] = photo
+        doc = render_infographic(data, background=bg)
+        svg = doc.svg()
+        assert "data:image/jpeg;base64," in svg
+        assert svg.count("data:image/png;base64,") == 3
+        assert not doc.issues()
+        results.add(doc.theme.date)
+    assert len(results) == 6
+    with ZipFile(BytesIO(doc.archive())) as archive:
+        for name in archive.namelist():
+            png = Image.open(BytesIO(archive.read(name))).convert("RGBA")
+            assert png.getbbox()
+            assert png.getpixel((0, 0))[3] == (255 if name.startswith("0-") else 0)
+
+
+def test_title_22_and_no_date_or_missing_fields():
+    note = synthetic_note(methods=0, rewards=0)
+    note["title"] = "長" * 22
+    note["periods"] = []
+    doc = render_infographic(project_infographic(note, empty_values()))
+    assert len(doc.cards) == 1 and not doc.issues()
+    assert "".join(line["text"] for line in doc.cards[0].lines) == note["title"]
+    assert min(line["size"] for line in doc.cards[0].lines) >= 80
+
+
+def test_repeated_two_line_headers_switch_columns_and_keep_embedded_counts():
+    note = synthetic_note(rewards=0)
+    labels = [{"text": "道具名稱"}, {"text": "數量"}]
+    cells = []
+    for group in ("進階", "大師"):
+        cells.extend(
+            [
+                [{"text": "等級", "rowspan": 2}, {"text": group, "colspan": 2}],
+                labels,
+                [{"text": "30"}, {"text": "鑰匙"}, {"text": "2"}],
+            ]
+        )
+    method = note["methods"][0]
+    method["own_sources"] = [
+        {"kind": "table", "source_id": "B1", "structure": {"cells": cells}},
+        {
+            "kind": "table",
+            "source_id": "B2",
+            "structure": {
+                "cells": [[{"text": "獎勵"}], [{"text": "經驗值4倍券(30分) 2個"}]]
+            },
+        },
+    ]
+    choices = reward_choices(note)
+    assert [(r["row"], r["group"], r["quantity"]) for r in choices] == [
+        (3, "進階", "2"),
+        (6, "大師", "2"),
+        (2, "獎勵", "2"),
+    ]
+    assert choices[-1]["name"] == "經驗值4倍券(30分)"
+    assert not choices[-1]["condition"]
+
+
+def test_levels_dates_extra_and_reminder():
+    from app.infographic_content import level_text
+
+    assert level_text(["限裝備等級150以上"]) == ""
+    assert level_text(["參加資格：Lv.101以上，技能未達Lv3"]) == "Lv101"
+    assert level_text(["入場等級：250"]) == "Lv250"
+    data = project_infographic(synthetic_note(), empty_values())
+    data["extra"] = ["補充說明", "", "原文內容"]
+    doc = render_infographic(data)
+    assert not doc.issues()
+    assert [c.key for c in doc.cards][-2:] == ["extra", "advice"]
+    assert data["date"] == "12/1 到 1/20"
+
+
+def test_catalog_title_alone_does_not_create_a_reward_panel():
+    note = synthetic_note(rewards=1)
+    note["rewards"][0].update(name=note["title"], quantity=None)
+    data = project_infographic(note, empty_values())
+    assert data["rewards"] == []
+    assert "rewards" not in [c.key for c in render_infographic(data).cards]
+    choice = data["choices"][0]
+    values = {**empty_values(), "selected_rewards": [choice["key"]]}
+    assert project_infographic(note, values)["rewards"][0]["name"] == note["title"]

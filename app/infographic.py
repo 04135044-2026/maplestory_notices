@@ -1,12 +1,20 @@
 """Pure infographic content rules and append-only maintainer settings."""
 
-import json
+from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import select
 
 from app import models as m
 from app.activity_titles import activity_title
+from app.infographic_content import (
+    condition_text,
+    daily_offers,
+    level_text,
+    period_label,
+    reward_rows,
+)
+from app.periods import TAIPEI
 
 FIELD_LIMITS = {
     "big_number": ("大數字", 8),
@@ -16,42 +24,8 @@ FIELD_LIMITS = {
 EMPTY = {"", "未載明／待確認", "公告未載明"}
 
 
-def reward_key(method, name, group):
-    return json.dumps(
-        [method, name, group or ""], ensure_ascii=False, separators=(",", ":")
-    )
-
-
 def reward_choices(note):
-    """Keep method order, then the shared reader's official reward order."""
-    result, seen = [], set()
-    for method in note["methods"]:
-        manual = [f for f in method["facts"] if f["label"] == "獎勵" and f["manual"]]
-        rows = (
-            [
-                {"name": line, "quantity": None, "group_name": ""}
-                for fact in manual
-                for line in fact["text"].splitlines()
-                if line.strip()
-            ]
-            if manual
-            else [r for r in note["rewards"] if r["method_id"] == method["id"]]
-        )
-        for row in rows:
-            key = reward_key(method["title"], row["name"], row["group_name"])
-            if key in seen:
-                continue
-            seen.add(key)
-            result.append(
-                {
-                    "key": key,
-                    "method": activity_title(method["title"]),
-                    "name": row["name"],
-                    "group": row["group_name"] or "",
-                    "quantity": row["quantity"],
-                }
-            )
-    return result
+    return reward_rows(note)
 
 
 def method_choices(note):
@@ -70,7 +44,7 @@ def default_methods(note):
     ]
 
 
-def project_infographic(note, values):
+def project_infographic(note, values, *, now=None):
     def facts(label):
         return [
             f["text"]
@@ -88,26 +62,37 @@ def project_infographic(note, values):
         if selection is None
         else [name for name in method_names if name in selection]
     )
-    steps = (
-        [activity_title(name) for name in methods]
-        if len(methods) >= 2
-        else facts("步驟")
-    )
-    if len(steps) > 4:
-        steps = [*steps[:3], f"＋{len(steps) - 3} 步"]
+    days, common = daily_offers(note, now or datetime.now(TAIPEI))
+    steps = list(dict.fromkeys(facts("步驟")))
+    if selection is not None and methods and selection != default_methods(note):
+        steps = [activity_title(name) for name in methods]
     choices = reward_choices(note)
+    for row in choices:
+        row["label"] = condition_text(row, values.get("formats", {}))
+        if row["label"]:
+            row["group"] = " · ".join(filter(None, [row["label"], row["group"]]))
     selected = values.get("selected_rewards", [])
     known = {c["key"] for c in choices}
-    # Explicit but now stale selections must never silently become the defaults.
-    rewards = [c for c in choices if c["key"] in selected]
-    if not selected:
-        seen = set()
-        for choice in choices:
-            if choice["name"] not in seen:
-                rewards.append(choice)
-                seen.add(choice["name"])
-            if len(rewards) == 3:
-                break
+    rewards = [c for c in choices if c["key"] in selected] if selected else choices[:3]
+    # An unqualified catalog echo of the title carries no reward information.
+    if not selected and len(choices) == 1:
+        only = choices[0]
+        if (
+            not only["source"]
+            and not only["condition"]
+            and not only["quantity"]
+            and only["name"] == note["title"]
+        ):
+            rewards = []
+    rewards = [dict(row) for row in rewards]
+    for row in rewards:
+        edit = values.get("reward_edits", {}).get(row["key"], {})
+        if not row["condition"].isdecimal():
+            row["label"] = edit.get("condition", row["label"]).strip()
+        row["name"] = edit.get("name", row["name"]).strip()
+        if edit.get("image"):
+            row["image"] = edit["image"]
+    rewards = [r for r in rewards if r["name"]]
     periods = []
     for kind in ("participation", "claim"):
         candidates = [
@@ -130,20 +115,27 @@ def project_infographic(note, values):
                 }
             )
     eligibility = facts("參加資格")
-    if not eligibility:
-        eligibility = [
+    eligibility.extend(
+        [
             r["text"]
             for r in note["display"]["summary_rows"]
             if r["label"] in {"參加資格", "版本共用資格"}
         ]
+    )
     return {
         "title": activity_title(note["title"]),
         "eligibility": "；".join(dict.fromkeys(eligibility)),
         "periods": periods,
-        "steps": steps,
+        "date": period_label(periods),
+        "level": level_text(eligibility),
+        "days": days,
+        "common": common,
+        "theme": values.get("theme", "over"),
+        "extra": values.get("extra", []),
+        "steps": [s for s in steps if s.strip()][:3],
         "rewards": rewards[:5],
         "remaining": len(choices) - len(rewards[:5]),
-        "limits": facts("限制")[:2],
+        "limits": facts("限制")[:1],
         "choices": choices,
         "method_choices": method_names,
         "checked_methods": default_methods(note) if selection is None else selection,
