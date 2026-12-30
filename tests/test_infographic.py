@@ -611,3 +611,79 @@ def test_check3_catalog_keeps_two_columns_but_counts_a_rowspan_once():
         },
     }
     assert len(reward_choices(note)) == 3
+
+
+def test_stage4_identical_catalog_awards_use_parent_headers():
+    note = synthetic_note(rewards=1)
+    item = note["rewards"][0]
+    item.update(
+        source_id="B",
+        condition="累積學分：95",
+        group_name="獎勵",
+        search_context={"order": 2},
+    )
+    note["rewards"].append(dict(item, id="second"))
+    cells = [
+        [
+            {"text": "累積學分", "rowspan": 2},
+            {"text": "學分獎勵", "colspan": 2},
+            {"text": "高級通行證 獎勵", "colspan": 2},
+        ],
+        [{"text": v} for v in ["獎勵", "數量", "獎勵", "數量"]],
+        [{"text": v} for v in ["95", item["name"], "1", item["name"], "1"]],
+    ]
+    note["reward_sources"] = {
+        "B": {"kind": "table", "source_id": "B", "structure": {"cells": cells}}
+    }
+    data = project_infographic(note, empty_values())
+    assert [r["group"] for r in data["choices"]] == [
+        "累積學分：95 · 學分獎勵",
+        "累積學分：95 · 高級通行證獎勵",
+    ]
+    assert [r["label"] for r in data["rewards"]] == [
+        "累積學分：95（學分）",
+        "累積學分：95（高級通行證）",
+    ]
+
+
+def test_stage4_visible_crop_and_manual_contrast():
+    from io import BytesIO
+
+    from PIL import Image
+
+    from app.infographic_palettes import Colors, contrast, suggestions
+
+    image = Image.new("RGB", (200, 100), "red")
+    image.paste("blue", (100, 0, 200, 100))
+    buf = BytesIO()
+    image.save(buf, "PNG")
+    left, right = [
+        suggestions(buf.getvalue(), {"height": 1080, "x": x}) for x in (0, 1)
+    ]
+    assert len(left) == len(right) == 3 and left != right
+    for colors in [
+        *left,
+        *right,
+        *[
+            Colors(base=v, main=v, tip=v)
+            for v in ["000000", "ffffff", "757575", "767676", "ff00ff"]
+        ],
+    ]:
+        p = colors.theme()
+        assert (
+            min(
+                contrast(text, bg)
+                for text, bg in [
+                    (p.title, p.outline),
+                    (p.heading, p.outline),
+                    (p.date_text, p.date),
+                    (p.ink, p.panel),
+                    (p.past_ink, p.panel),
+                    (p.condition, p.panel),
+                    (p.accent_text, p.accent),
+                    (p.tip_text, p.tip),
+                    ("170600", "ff6a2a"),
+                ]
+            )
+            >= 4.5
+        )

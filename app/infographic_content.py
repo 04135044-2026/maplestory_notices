@@ -124,11 +124,32 @@ def _spanned_rows(cells):
     }
 
 
+def credit_tracks(cells):
+    # The catalog stores the second header ("獎勵") for both credit tracks.
+    if len(cells) < 2 or not any(c.get("rowspan", 1) > 1 for c in cells[0]):
+        return {}
+    try:
+        grid, _ = _grid(cells)
+    except UnsupportedTable:
+        return {}
+    if not any("通行證" in header for header in grid[0]):
+        return {}
+    result = {}
+    for col, label in enumerate(grid[1]):
+        if label == "獎勵":
+            for order, row in enumerate(grid[2:], 2):
+                result.setdefault((order, row[col]), []).append(
+                    grid[0][col].replace(" ", "")
+                )
+    return result
+
+
 def reward_rows(note):
     result = []
     seen_cells = set()
     seen_catalog = set()
     spans = {}
+    tracks = {}
     for method in note["methods"]:
         manual = [f for f in method["facts"] if f["label"] == "獎勵" and f["manual"]]
         if manual:
@@ -145,6 +166,7 @@ def reward_rows(note):
         occurrences = Counter()
         for index, row in enumerate(rows):
             group = row.get("group_name") or ""
+            track = ""
             raw = row.get("condition") or ""
             quantity = row.get("quantity")
             # Linked methods can point to the same official cell. Separate cells
@@ -165,6 +187,12 @@ def reward_rows(note):
                         block.get("structure", {}).get("cells", [])
                     )
                 order = row.get("search_context", {}).get("order")
+                if group == "獎勵" and order is not None:
+                    if original not in tracks:
+                        tracks[original] = credit_tracks(
+                            block.get("structure", {}).get("cells", [])
+                        )
+
                 origin = spans[original].get((row["name"], order), order)
                 award = (original, origin, row["name"], quantity, raw, group)
                 # Equal items in separate columns of one row are separate awards.
@@ -174,6 +202,9 @@ def reward_rows(note):
                 if identity in seen_catalog:
                     continue
                 seen_catalog.add(identity)
+                headers = tracks.get(original, {}).get((order, row["name"]), [])
+                if 1 < len(headers) and occurrences[slot] <= len(headers):
+                    track = headers[occurrences[slot] - 1]
             table = json.dumps([method["title"], row.get("source")], ensure_ascii=False)
             key = json.dumps(
                 [
@@ -200,9 +231,9 @@ def reward_rows(note):
                     "condition": raw,
                     "name": row["name"],
                     "quantity": quantity,
-                    "group": group,
+                    "group": track or group,
                     "paid": row.get("paid", ""),
-                    "recipient": row.get("recipient", ""),
+                    "recipient": track.removesuffix("獎勵") or row.get("recipient", ""),
                 }
             )
     return result

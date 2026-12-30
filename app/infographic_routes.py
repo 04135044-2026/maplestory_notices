@@ -1,6 +1,7 @@
 """Editor and SVG preview using the activity note's existing presentation."""
 
 import json
+from dataclasses import asdict
 from datetime import date, datetime
 from typing import Annotated
 from urllib.parse import quote
@@ -13,9 +14,11 @@ from fastapi.responses import (
     RedirectResponse,
     Response,
 )
-from sqlalchemy import inspect, text
+from pydantic import ValidationError
+from sqlalchemy import delete, inspect, select, text
 from sqlalchemy.engine import Connection
 
+from app import models as m
 from app.infographic import (
     FIELD_LIMITS,
     draft_version,
@@ -25,13 +28,15 @@ from app.infographic import (
     version_history,
 )
 from app.infographic_content import dated_states
-from app.infographic_documents import current_layout, draw
+from app.infographic_documents import Crop, current_layout, draw, save_palette
 from app.infographic_images import (
     UPLOAD_LIMIT,
+    image_content,
     official_urls,
     store_image,
     store_official,
 )
+from app.infographic_palettes import THEME_NAMES, Colors, suggestions
 from app.infographic_svg import FONT_PATH, OVERFLOW, THEMES
 from app.notes import activity_note
 from app.periods import TAIPEI
@@ -94,7 +99,20 @@ def install_infographics(app, templates, clock, connection_dependency):
         active = {k: data[k] for k in source if k != "days"}
         choices = original["choices"]
 
+        palettes = (
+            {}
+            if request.app.state.read_only
+            else dict(
+                connection.execute(
+                    select(
+                        m.infographic_palettes.c.name, m.infographic_palettes.c.colors
+                    ).order_by(m.infographic_palettes.c.name)
+                ).all()
+            )
+        )
         editor_state = dict(
+            palettes=palettes,
+            frozen=doc.get("snapshot", {}).get("palette"),
             settings=settings,
             defaults=defaults,
             choices=choices,
@@ -123,6 +141,7 @@ def install_infographics(app, templates, clock, connection_dependency):
                 "svg": layout.svg(embed=False),
                 "editor": editor_state,
                 "themes": THEMES,
+                "theme_names": THEME_NAMES,
                 "base": str(history[0]["id"]) if history else "",
                 "error": error,
             },
@@ -279,12 +298,16 @@ def install_infographics(app, templates, clock, connection_dependency):
         if wants_json:
             if version is None:
                 version = history[0]["id"]
-                message = f"內容沒有變更，仍是第 {version} 版。"
+                message = f"內容沒有變更，仍是第 {len(history)} 版。"
             elif form["action"] == ["restore"]:
-                restored = form["version_id"][0]
-                message = f"已還原第 {restored} 版，儲存為第 {version} 版。"
+                restored = next(
+                    i
+                    for i, row in enumerate(reversed(history), 1)
+                    if str(row["id"]) == form["version_id"][0]
+                )
+                message = f"已還原第 {restored} 版，儲存為第 {len(history) + 1} 版。"
             else:
-                message = f"已儲存第 {version} 版。"
+                message = f"已儲存第 {len(history) + 1} 版。"
             return JSONResponse({"version": str(version), "message": message})
         return RedirectResponse(
             f"/activities/{activity_id}/infographic", status_code=303
@@ -333,3 +356,45 @@ def install_infographics(app, templates, clock, connection_dependency):
             raise HTTPException(400, str(error)) from None
         connection.commit()
         return {"digest": digest}
+
+    @app.post(
+        "/activities/{activity_id}/infographic/palettes",
+        dependencies=[Depends(require_write)],
+    )
+    def palettes(
+        activity_id: str,
+        form: Annotated[dict, Depends(correction_form)],
+        connection: Annotated[Connection | None, Depends(connection_dependency)],
+    ):
+        require_storage(connection)
+        note_for(connection, activity_id)
+        action = form.get("action", [""])[0]
+        name = form.get("name", [""])[0].strip()
+        table = m.infographic_palettes
+        try:
+            if action == "suggest":
+                crop = Crop.model_validate_json(form.get("top", [""])[0])
+                content = image_content(connection, crop.digest)
+                return {"suggestions": suggestions(content, crop.model_dump())}
+            colors = Colors.model_validate_json(form.get("colors", [""])[0])
+            theme = colors.theme()
+            if action == "create":
+                save_palette(connection, name, theme)
+                message = "已新增配色，所有活動都能使用。"
+            elif action == "delete":
+                removed = connection.scalar(
+                    delete(table)
+                    .where(table.c.name == name, table.c.colors == asdict(theme))
+                    .returning(table.c.name)
+                )
+                if removed is None:
+                    raise ValueError("配色已刪除或變更，請重新載入後再試。")
+                message = "已刪除配色，已儲存的版本會保留原色。"
+            else:
+                raise ValueError("請選擇配色操作")
+        except ValidationError:
+            raise HTTPException(400, "請檢查圖片範圍或三個六位色碼") from None
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        connection.commit()
+        return {"name": name, "message": message, "palette": asdict(theme)}

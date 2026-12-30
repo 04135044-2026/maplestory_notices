@@ -384,7 +384,7 @@ def test_write_guards_cover_images_and_versions(client):
         (True, {}),
     ]:
         app.state.read_only = read_only
-        for path in ("", "/upload", "/official"):
+        for path in ("", "/upload", "/official", "/palettes"):
             assert (
                 web.post(
                     route + path, data={"action": "save"}, headers=headers
@@ -795,19 +795,28 @@ def test_check3_editor_errors_return_the_server_reason(client):
 @pytest.mark.database
 def test_check3_save_duplicate_restore_feedback(client):
     web, connection, _ = client
-    _, _, route = chosen(connection)
+    aid, _, route = chosen(connection)
 
     def post(**data):
         return web.post(route, headers={"Accept": "application/json"}, data=data).json()
 
+    other = connection.scalar(
+        sa.select(m.activities.c.id).where(m.activities.c.id != aid)
+    )
+    submit(web, f"/activities/{other}/infographic", advice="別的活動")
     saved = post(action="save", advice="第一筆")
-    assert saved["message"] == f"已儲存第 {saved['version']} 版。"
+    assert saved["message"] == "已儲存第 1 版。"
     same = post(action="save", advice="第一筆")
     assert same["version"] == saved["version"]
-    assert "沒有變更" in same["message"]
+    assert same["message"] == "內容沒有變更，仍是第 1 版。"
     restored = post(action="restore", version_id=saved["version"])
     assert restored["version"] != saved["version"]
-    assert f"已還原第 {saved['version']} 版" in restored["message"]
+    assert restored["message"] == "已還原第 1 版，儲存為第 2 版。"
+    page = BeautifulSoup(web.get(route).text, "html.parser")
+    assert [b.text for b in page.select(".infographic-history article b")] == [
+        "版本 2",
+        "版本 1",
+    ]
     stale = post(action="save", base_version=saved["version"], advice="較舊")
     assert stale["detail"] == "其他分頁已儲存新版，請先核對修改紀錄。"
 
@@ -824,3 +833,102 @@ def test_check3_history_uses_taipei_minutes(client):
         ".infographic-history article"
     )
     assert created.astimezone(TAIPEI).strftime("%Y/%m/%d %H:%M") in history.text
+
+
+@pytest.mark.database
+def test_palette_dirty_download_and_leave_warning(client, tmp_path):
+    import json
+
+    from test_image_review import render_group_page
+
+    web, connection, _ = client
+    _, _, route = chosen(connection)
+    colors = dict(base="123456", main="123456", tip="ffffff")
+    settings = json.dumps(dict(theme="", colors=colors))
+    assert submit(web, route, settings=settings).status_code == 303
+    html = web.get(route).text
+    probe = """
+    <script>
+    const nameBox = document.getElementById('palette-name');
+    const download = document.getElementById('saved-only');
+    function snapshot() {
+      const event = new Event('beforeunload', {cancelable:true});
+      window.dispatchEvent(event);
+      return [download.textContent, event.defaultPrevented];
+    }
+    const original = snapshot();
+    nameBox.value = '晚霞';
+    nameBox.dispatchEvent(new Event('input'));
+    const named = snapshot();
+    const color = document.querySelector('[data-color]');
+    color.value = color.value === '#ffffff' ? '#000000' : '#ffffff';
+    color.dispatchEvent(new Event('input'));
+    const edited = snapshot();
+    // Capture the state passed to the next page before the editor reloads.
+    window.fetch = async () => Response.json({version:1, message:'saved'});
+    history.replaceState = state => {
+      parent.document.body.textContent = JSON.stringify([
+        original, named, edited, state.paletteName, Boolean(state.paletteDraft)
+      ]);
+    };
+    document.getElementById('save').click();
+    </script>
+    """
+    page = render_group_page(html.replace("</body>", probe + "</body>"), tmp_path, 1024)
+    result = json.loads(BeautifulSoup(page.stdout, "html.parser").body.get_text())
+    original, named, edited, name, draft = result
+    assert original == ["下載已儲存的版本", False]
+    assert edited[0].startswith("目前修改尚未儲存") and edited[1]
+    assert named == [original[0], True]
+    assert name == "晚霞" and not draft
+
+
+@pytest.mark.database
+def test_stage4_palette_write_preview_and_frozen_restore(client):
+    import json
+
+    from test_infographic_storage import picture
+
+    from app.infographic_images import store_image
+
+    web, connection, _ = client
+    aid, _, route = chosen(connection)
+    endpoint = route + "/palettes"
+    digest = store_image(connection, picture())
+    connection.commit()
+    response = web.post(
+        endpoint, data=dict(action="suggest", top=json.dumps({"digest": digest}))
+    )
+    assert len(response.json()["suggestions"]) == 3
+    colors = dict(base="123456", main="123456", tip="ffffff")
+
+    def palette(name, action="create"):
+        return web.post(
+            endpoint, data=dict(action=action, name=name, colors=json.dumps(colors))
+        )
+
+    for name in (" ", " 暗紅 ", "blood"):
+        assert palette(name).status_code == 400
+    assert palette(" 雨天 ").json()["name"] == "雨天"
+    assert palette("雨天 ").status_code == 400
+    assert not version_history(connection, aid)
+    settings = json.dumps(dict(theme="雨天", colors=colors))
+    preview = web.post(route + "/preview", data={"settings": settings}).json()["svg"]
+    assert "#123456" in preview
+    assert submit(web, route, settings=settings).status_code == 303
+    first = version_history(connection, aid)[0]
+    svg = web.get(route + "/download/svg").content
+    assert palette("雨天", "delete").status_code == 200
+    assert palette("雨天", "delete").status_code == 400
+    assert web.get(route + "/download/svg").content == svg
+    assert (
+        web.post(route + "/preview", data={"settings": settings}).json()["svg"]
+        == preview
+    )
+    submit(web, route, settings=json.dumps({"theme": "wood"}))
+    assert (
+        submit(web, route, action="restore", version_id=first["id"]).status_code == 303
+    )
+    assert web.get(route + "/download/svg").content == svg
+    history = version_history(connection, aid)
+    assert len(history) == 3 and history[2] == first

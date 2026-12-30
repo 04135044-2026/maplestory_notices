@@ -39,6 +39,7 @@ class Theme:
     condition: str
     tip: str
     tip_text: str
+    past_ink: str | None = None
 
 
 THEMES = {
@@ -153,30 +154,30 @@ THEMES = {
 }
 
 
+def crop_background(content, settings, width=1080):
+    with Image.open(BytesIO(content)) as image:
+        rgb = ImageOps.exif_transpose(image).convert("RGBA")
+        zoom = settings.get("zoom", 1)
+        height = settings.get("height", HEIGHT)
+        x, y = settings.get("x", 0.5), settings.get("y", 0.5)
+        w, h = rgb.width / zoom, rgb.height / zoom
+        scale = min(w / 1080, h / height)
+        # Rounding at full width can put the crop just outside the image.
+        w, h = min(w, 1080 * scale), min(h, height * scale)
+        left, up = (rgb.width - w) * x, (rgb.height - h) * y
+        return rgb.resize(
+            (width, max(1, round(height * width / 1080))),
+            Image.Resampling.LANCZOS,
+            box=(left, up, min(rgb.width, left + w), min(rgb.height, up + h)),
+        )
+
+
 def prepare_background(jpeg, blur=1, *, top=None, bottom=None, wash="000000"):
     """Fit the chosen area of each source before embedding a local JPEG."""
-
-    def crop(content, settings):
-        with Image.open(BytesIO(content)) as image:
-            rgb = ImageOps.exif_transpose(image).convert("RGBA")
-            zoom = settings.get("zoom", 1)
-            height = settings.get("height", HEIGHT)
-            x, y = settings.get("x", 0.5), settings.get("y", 0.5)
-            w, h = rgb.width / zoom, rgb.height / zoom
-            scale = min(w / 1080, h / height)
-            # Rounding at full width can put the crop just outside the image.
-            w, h = min(w, 1080 * scale), min(h, height * scale)
-            left, up = (rgb.width - w) * x, (rgb.height - h) * y
-            return rgb.resize(
-                (1080, height),
-                Image.Resampling.LANCZOS,
-                box=(left, up, min(rgb.width, left + w), min(rgb.height, up + h)),
-            )
-
     canvas = Image.new("RGB", (1080, HEIGHT), "#" + wash)
 
     def place(content, settings, lower=False):
-        strip = crop(content, settings)
+        strip = crop_background(content, settings)
         if blur:
             strip = (
                 strip.convert("RGBa")
@@ -361,7 +362,16 @@ class Card:
 
     def heading(self, value):
         self.rect(60, 10, 14, 40, self.theme.accent, radius=4)
-        self.text(value, 94, 0, 920, 46, self.theme.heading, 900)
+        self.text(
+            value,
+            94,
+            0,
+            920,
+            46,
+            self.theme.heading,
+            900,
+            outline=bool(self.theme.past_ink),
+        )
 
     def issues(self):
         if not self.frames or any(not f.lines for f in self.frames):
@@ -471,7 +481,13 @@ class Infographic:
         )
         if warning:
             groups += (
-                f'<text x="60" y="55" font-size="42" fill="white">{OVERFLOW}</text>'
+                '<text x="60" y="55" font-size="42" fill="white"'
+                + (
+                    ' stroke="black" stroke-width="6" paint-order="stroke fill"'
+                    if self.theme.past_ink
+                    else ""
+                )
+                + f">{OVERFLOW}</text>"
             )
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg"'
@@ -561,6 +577,8 @@ def schedule(data, theme, size):
     for i, (label, offers, state) in enumerate(entries):
         card = Card("day-" + str(i + 1), theme)
         active = state == "next"
+        # Fade the text against a solid panel when a theme supplies a muted ink.
+        muted = theme.past_ink if state == "past" else None
         label_width = 224 if state == "common" else 184
         y = 12
         for item in offers:
@@ -572,7 +590,7 @@ def schedule(data, theme, size):
                 y,
                 WIDTH - label_width - 18,
                 size,
-                "170600" if active else theme.ink,
+                "170600" if active else muted or theme.ink,
             )
         card.height = max(card.height, 68)
         card.text(
@@ -581,11 +599,11 @@ def schedule(data, theme, size):
             (card.height - 56) // 2,
             label_width - 24,
             40 if state == "common" else 46,
-            "170600" if active else theme.condition,
+            "170600" if active else muted or theme.condition,
             900,
         )
         card.panel(pad=12, fill="ff6a2a" if active else theme.panel)
-        if state == "past":
+        if state == "past" and not muted:
             card.elements = [f'<g opacity=".72">{"".join(card.elements)}</g>']
         result.append(card)
     return result

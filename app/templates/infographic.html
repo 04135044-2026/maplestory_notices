@@ -11,6 +11,7 @@
 {% set route = "/activities/" ~ note.id ~ "/infographic" %}
 <div class="ig" id="editor">
 <header class="ig-bar">
+<div class="ig-actions">
 {% if not read_only %}<button form="draft" id="save">儲存</button>{% endif %}
 <details><summary>下載</summary><section>
 <span id="saved-only">{{ '下載已儲存的版本' if history else '尚未儲存，下載預設內容' }}</span>
@@ -18,7 +19,7 @@
 <a download href="{{ route }}/download/{{ ext }}">下載{{ name }}</a>
 {% endfor %}</section></details>
 <details class="infographic-history"><summary>修改紀錄（{{ history|length }} 版）</summary><section>
-{% for version in history %}<article><b>版本 {{ version.id }}</b> · {{ version.created_at|taipei_time }}
+{% for version in history %}<article><b>版本 {{ loop.revindex }}</b> · {{ version.created_at|taipei_time }}
 <p>{{ version.big_number }} {{ version.number_label }} {{ version.advice }}</p>
 {% if version.document %}<p>{{ version.document.snapshot.title }} · {{ version.document.snapshot.date }}</p>
 <p>{{ version.document.snapshot.steps|join('、') }}</p>
@@ -27,13 +28,14 @@
 <input type="hidden" name="base_version" value="{{ base }}">
 <input type="hidden" name="action" value="restore"><input type="hidden" name="version_id" value="{{ version.id }}"><button>還原此版本</button></form>{% endif %}
 </article>{% else %}尚未儲存任何版本。{% endfor %}</section></details>
-<span role="status" id="message" aria-live="polite"></span>
-<strong id="overflow" {% if not editor.overflow %}hidden{% endif %}>{{ warning }}</strong>
-</header>
+</div>
+<div class="ig-feedback"><span role="status" id="message" aria-live="polite"></span>
+<strong id="overflow" {% if not editor.overflow %}hidden{% endif %}>{{ warning }}</strong></div>
 {% if not read_only %}
 <nav aria-label="編輯區">{% for panel,name in [('background','背景與配色'),('copy','文字'),('rewards','獎勵'),('preview','預覽')] %}
 <button type="button" data-tab="{{ panel }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ name }}</button>
 {% endfor %}</nav>{% endif %}
+</header>
 <section id="preview" class="infographic-preview" aria-label="1080×1920 預覽">{{ svg|safe }}</section>
 {% if read_only %}
 <p>目前為唯讀模式，顯示已儲存的預覽。{% if data.stale or data.stale_methods %}來源待確認。{% endif %}</p>
@@ -48,9 +50,25 @@
 <div id="layers"></div>
 <fieldset><legend>整張蓋色</legend><div id="wash"></div></fieldset>
 <h3>配色</h3>
-<div class="themes">{% for key,name in [('over','改版標題'),('blood','暗紅'),('hud','藍綠'),('neon','紫與薄荷'),('wood','木色'),('flame','深藍與萊姆')] %}
+<div class="themes">{% for key,name in theme_names.items() %}
 <button type="button" data-theme="{{ key }}" style="background:#{{ themes[key].panel }};color:#{{ themes[key].ink }};border-left:10px solid #{{ themes[key].accent }}">{{ name }}</button>
 {% endfor %}</div>
+<div id="personal"></div>
+<button type="button" id="suggest">從背景圖取色，新增配色</button>
+<div id="palette-box" class="pick" hidden>
+<div id="suggestions" hidden><p>從目前的背景取出 3 組，點了會直接套用：</p><div class="swatches"></div></div>
+<div id="custom" hidden>
+<div class="swatches">
+{% for key,name in [('base','底色'),('main','主色'),('tip','提醒色')] %}
+<label>{{ name }}<input type="color" data-color="{{ key }}"></label>
+{% endfor %}
+<label>名稱<input type="text" id="palette-name" placeholder="例如：貝蘿娜紫紅"></label>
+<button type="button" id="create-palette">存成新配色</button>
+</div>
+<p>文字顏色由程式自動搭配，對比至少 4.5。套用後請儲存懶人包。</p>
+</div>
+<p id="palette-result" role="status"></p>
+</div>
 </section>
 <section id="copy" hidden>
 <h2>文字</h2>

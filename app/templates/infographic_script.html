@@ -6,6 +6,15 @@
   const model = JSON.parse($('editor-data').textContent);
   const state = model.settings, source = model.source;
   const feedback=history.state;
+  const toolbar=document.querySelector('.ig-bar');
+  // Keep the preview pinned even at the end of short tabs.
+  document.addEventListener('DOMContentLoaded',()=>{
+    const footer=document.querySelector('.site-footer');
+    if(footer) $('editor').append(footer);
+  });
+  new ResizeObserver(()=>{
+    $('editor').style.setProperty('--bar-height',toolbar.offsetHeight+'px');
+  }).observe(toolbar);
   const message = text => $('message').textContent = text;
   function imageError(reason) {
     message(feedback?.message && !revision ? feedback.message+' '+reason : reason);
@@ -45,17 +54,20 @@
     event.preventDefault();
     event.returnValue=true;
   }
-  function setDirty(value) {
-    dirty=value;
+  const paletteName=$('palette-name');
+  const savedOnly=$('saved-only').textContent;
+  function setDirty(contentChanged) {
+    dirty=contentChanged || Boolean(paletteName.value);
+    $('saved-only').textContent = contentChanged ? '目前修改尚未儲存，下載的是上次儲存或預設內容。' : savedOnly;
     if(dirty) window.addEventListener('beforeunload',leaving);
     else window.removeEventListener('beforeunload',leaving);
   }
-  const savedOnly=$('saved-only').textContent;
   function changed() {
     setDirty(formBody().toString()!==initial);
+    $('palette-result').textContent='';
+    if (sampledArea && sampledArea!==JSON.stringify(state.top)) clearSuggestions();
     revision++;
     message(dirty?'尚未儲存':'沒有變更');
-    $('saved-only').textContent = dirty ? '目前修改尚未儲存，下載的是上次儲存或預設內容。' : savedOnly;
     clearTimeout(timer);
     timer=setTimeout(refresh,55);
   }
@@ -73,7 +85,7 @@
         const line=labels.get(key);
         if(line) line.textContent=label;
       }
-      if(dirty && !saving && submittedRevision!==id) message('預覽已更新 · 尚未儲存');
+      if(dirty && !saving && submittedRevision!==id && !$('palette-result').textContent) message('預覽已更新 · 尚未儲存');
     } catch(e) {
       if (id===revision && submittedRevision!==id) message('預覽未更新。'+e.message);
     } finally {
@@ -87,9 +99,10 @@
   async function submit(event) {
     event.preventDefault();
     if(saving) return;
+    if(busy) return message('配色處理中，請稍後再儲存。');
     if(pendingImages) return message('圖片處理中，完成後再儲存。');
     const restore=event.currentTarget!==form;
-    if(restore && dirty && !confirm('還原將取代目前草稿，確定要還原嗎？')) return;
+    if(restore && dirty && !confirm('還原將取代目前草稿（含未儲存的配色），確定要還原嗎？')) return;
     const body=restore ? new URLSearchParams(new FormData(event.currentTarget)) : formBody();
     const id=revision;
     submittedRevision=id;
@@ -107,7 +120,8 @@
         return;
       }
       const tab=document.querySelector('[data-tab][aria-pressed=true]').dataset.tab;
-      history.replaceState({tab,message:result.message},'');
+      history.replaceState({tab,message:result.message,paletteName:restore?"":paletteName.value},'');
+      paletteName.value="";
       setDirty(false);
       location.reload();
     } catch(e) {
@@ -299,6 +313,7 @@
         state.dim=.5;state.blur=2;state.opacity=1;
       } else state.bottom={digest,height:595,x:.5,y:1,zoom:1};
       backgrounds();
+      clearSuggestions();
     },true));
     group.append(pick);
     if(!crop) {
@@ -379,10 +394,135 @@
   }
   backgrounds();
   const themes=document.querySelectorAll('[data-theme]');
-  function colors(){
-    for(const b of themes) b.setAttribute('aria-pressed',b.dataset.theme===(state.theme||'over'));
+  const palettes=new Map(Object.entries(model.palettes));
+  const inputs=[...document.querySelectorAll('[data-color]')];
+  const components=p=>({base:p.wash,main:p.accent,tip:p.tip});
+  const result=$('palette-result');
+  let sampledArea, busy=false;
+  function clearSuggestions(){
+    sampledArea=null;
+    $('suggestions').hidden=true;
+    $('palette-box').hidden=$('custom').hidden;
   }
-  for(const b of themes) b.onclick=()=>{state.theme=b.dataset.theme;colors();changed();};
+  function swatch(label,colors,action){
+    const b=button('',action);
+    for(const color of [colors.base,colors.main,colors.tip]){
+      const chip=element('i');
+      chip.style.backgroundColor='#'+color;
+      b.append(chip);
+    }
+    b.append(label);
+    return b;
+  }
+  function colors(){
+    for(const b of themes) b.setAttribute('aria-pressed',!state.colors && b.dataset.theme===state.theme);
+    const personal=$('personal');
+    personal.replaceChildren();
+    if(palettes.size){
+      personal.append(element('p','我新增的配色（每個活動都能用）'));
+      const row=element('div','','swatches');
+      for(const [name,p] of palettes){
+        const entry=element('span'), values=components(p);
+        const pick=swatch(name,values,()=>applyPalette(name,values));
+        pick.setAttribute('aria-pressed',state.theme===name);
+        const remove=button('刪除',()=>deletePalette(name,values));
+        remove.setAttribute('aria-label','刪除配色 '+name);
+        entry.append(pick,remove);
+        row.append(entry);
+      }
+      personal.append(row);
+    }
+    $('custom').hidden=!state.colors;
+    $('palette-box').hidden=!state.colors && $('suggestions').hidden && !result.textContent;
+    if(state.colors) for(const input of inputs) input.value='#'+state.colors[input.dataset.color];
+  }
+  function applyPalette(name,values){
+    state.theme=name;
+    if(values) state.colors={...values};
+    else delete state.colors;
+    result.textContent='';
+    colors();
+    changed();
+  }
+  for(const b of themes) b.onclick=()=>{clearSuggestions();applyPalette(b.dataset.theme);};
+  for(const input of inputs) input.oninput=()=>{
+    state.colors[input.dataset.color]=input.value.slice(1);
+    state.theme='';
+    result.textContent='';
+    colors();
+    changed();
+  };
+  paletteName.oninput=()=>{
+    result.textContent='';
+    setDirty(formBody().toString()!==initial);
+  };
+  function report(text){
+    $('palette-box').hidden=false;
+    result.textContent=text;
+    message(text);
+  }
+  async function paletteAction(values,done){
+    if(busy) return;
+    if(saving) return report('懶人包儲存中，請稍後再試。');
+    busy=true;
+    $('suggest').disabled=$('create-palette').disabled=true;
+    try{
+      done(await post('/palettes',new URLSearchParams(values)));
+    } catch(error){
+      report(error.message+' 目前的修改仍保留。');
+    } finally{
+      busy=false;
+      $('suggest').disabled=$('create-palette').disabled=false;
+    }
+  }
+  $('suggest').onclick=()=>{
+    if(!state.top) return report('請先選擇上方背景圖片。');
+    if(pendingImages) return report('圖片還在處理中，完成後請再取色。');
+    const top=JSON.stringify(state.top);
+    paletteAction({action:'suggest',top},data=>{
+      if(top!==JSON.stringify(state.top)) return report('背景範圍已變更，請重新取色。');
+      sampledArea=top;
+      const list=$('suggestions');
+      list.hidden=false;
+      list.querySelector('.swatches').replaceChildren(...data.suggestions.map((p,i)=>
+        swatch('建議 '+(i+1),p,()=>applyPalette('',p))));
+      report('已從上方圖片目前的範圍取出 3 組配色。');
+      $('palette-box').scrollIntoView({block:'nearest'});
+    });
+  };
+  $('create-palette').onclick=()=>{
+    const name=paletteName.value, colorsJSON=JSON.stringify(state.colors);
+    paletteAction({action:'create',name,colors:colorsJSON},data=>{
+      palettes.set(data.name,data.palette);
+      if(paletteName.value===name) paletteName.value='';
+      if(JSON.stringify(state.colors)===colorsJSON) applyPalette(data.name,state.colors);
+      else colors();
+      report(data.message+' 懶人包尚未儲存。');
+    });
+  };
+  function deletePalette(name,values){
+    const active=state.theme===name;
+    const detail=active?'目前草稿會保留原色，可另取名稱再存。':'';
+    if(!confirm('確定刪除「'+name+'」？所有活動都會移除此選項，已儲存的圖會保留原色。'+detail)) return;
+    paletteAction({action:'delete',name,colors:JSON.stringify(values)},data=>{
+      palettes.delete(name);
+      const current=state.theme===name;
+      if(current) applyPalette('',state.colors||values);
+      else colors();
+      report(data.message+(current?' 目前草稿保留原色，可另存新配色。':''));
+    });
+  }
+  paletteName.value=feedback?.paletteName||'';
+  if(model.frozen && !Array.from(themes).some(b=>b.dataset.theme===state.theme)){
+    state.colors??=components(model.frozen);
+    const saved=palettes.get(state.theme);
+    if(!state.theme){
+      result.textContent='此版本已保留自訂色彩，可取名存成所有活動共用的配色。';
+    } else if(!saved || Object.keys(model.frozen).some(k=>saved[k]!==model.frozen[k])){
+      state.theme='';
+      result.textContent='此版本保留原色，原配色已刪除或變更，可另存新配色。';
+    }
+  }
   colors();
 
   const choices=model.choices, selected=new Set(model.selected), boxes=new Map(),labels=new Map();
@@ -464,6 +604,7 @@
   picks();
   $('background').hidden=false;
   let initial=formBody().toString();
+  setDirty(false);
   if(feedback?.tab) {
     history.replaceState(null,'');
     const tab=Array.from(document.querySelectorAll('[data-tab]')).find(item=>item.dataset.tab===feedback.tab);

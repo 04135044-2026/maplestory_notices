@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app import models as m
 from app.infographic_content import dated_states
 from app.infographic_images import image_content, reward_png
+from app.infographic_palettes import THEME_NAMES, Colors
 from app.infographic_svg import THEMES, Theme, prepare_background, render_infographic
 
 
@@ -43,6 +44,7 @@ class Settings(Options):
     blur: float = Field(default=2, ge=0, le=50)
     opacity: float = Field(default=1, ge=0, le=1)
     theme: str = "over"
+    colors: Colors | None = None
     title: str | None = None
     date: str | None = None
     level: str | None = None
@@ -122,7 +124,9 @@ def resolve_settings(connection, raw, previous):
         if digests - found:
             raise ValueError("找不到圖片，請重新選擇")
     name = settings.theme
-    if name == previous.get("settings", {}).get("theme"):
+    if settings.colors:
+        palette = asdict(settings.colors.theme())
+    elif name == previous.get("settings", {}).get("theme"):
         palette = previous["snapshot"]["palette"]
     else:
         palette = (
@@ -211,6 +215,7 @@ def save_palette(connection, name, theme: Theme):
         not re.fullmatch("[0-9a-fA-F]{6}", getattr(theme, f.name))
         for f in fields(Theme)
         if f.name not in {"stroke", "radius"}
+        and not (f.name == "past_ink" and theme.past_ink is None)
     ):
         raise ValueError("請使用六位色碼")
     create = (
@@ -219,5 +224,9 @@ def save_palette(connection, name, theme: Theme):
         .on_conflict_do_nothing()
         .returning(m.infographic_palettes.c.name)
     )
-    if name in THEMES or connection.scalar(create) is None:
+    if (
+        name in THEMES
+        or name in THEME_NAMES.values()
+        or connection.scalar(create) is None
+    ):
         raise ValueError("配色名稱重複")
