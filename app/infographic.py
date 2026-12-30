@@ -67,7 +67,8 @@ def project_infographic(note, values, *, now=None):
         if selection is None
         else [name for name in method_names if name in selection]
     )
-    days, common = daily_offers(note, now or datetime.now(TAIPEI))
+    now = now or datetime.now(TAIPEI)
+    days, common = daily_offers(note, now)
     steps = list(dict.fromkeys(facts("步驟")))
     if selection is not None and methods and selection != default_methods(note):
         steps = [activity_title(name) for name in methods]
@@ -79,9 +80,13 @@ def project_infographic(note, values, *, now=None):
     selected = values.get("selected_rewards", [])
     known = {c["key"] for c in choices}
     free = [c for c in choices if not c["paid"]]
-    rewards = [c for c in choices if c["key"] in selected] if selected else free[:3]
+    rewards = (
+        [c for c in choices if c["key"] in selected]
+        if selected or values.get("explicit_rewards")
+        else free[:3]
+    )
     # An unqualified catalog echo of the title carries no reward information.
-    if not selected and len(choices) == 1:
+    if not selected and not values.get("explicit_rewards") and len(choices) == 1:
         only = choices[0]
         if (
             not only["source"]
@@ -177,16 +182,25 @@ def project_infographic(note, values, *, now=None):
         if key in values:
             data[key] = values[key]
     data["steps"] = [step for step in data["steps"] if step.strip()]
-    return saved_content(data, document)
+    if values.get("offers"):
+        for day in days:
+            key = day["date"].isoformat()
+            if key in values["offers"]:
+                day["offers"] = values["offers"][key]
+    if "common" in values:
+        data["common"] = values["common"]
+    data["common"] = [s for s in data["common"] if s.strip()]
+    return saved_content(data, document, now)
 
 
-def version_history(connection, activity_id):
+def version_history(connection, activity_id, *, latest_only=False):
     return [
         dict(row)
         for row in connection.execute(
             select(m.infographic_versions)
             .where(m.infographic_versions.c.activity_id == activity_id)
             .order_by(m.infographic_versions.c.id.desc())
+            .limit(1 if latest_only else None)
         ).mappings()
     ]
 
@@ -199,7 +213,7 @@ def empty_values():
     }
 
 
-def save_version(connection, note, form, history, *, now=None):
+def draft_version(connection, note, form, history, *, now=None):
     def value(key):
         return form.get(key, [""])[0]
 
@@ -220,7 +234,7 @@ def save_version(connection, note, form, history, *, now=None):
                 raise HTTPException(400, f"{label}最多 {limit} 字")
             if any(ord(c) < 32 and c not in "\n\t\r" for c in raw):
                 raise HTTPException(400, f"{label}含不支援的控制字元")
-            values[key] = raw.strip()
+            values[key] = raw if "settings" in form else raw.strip()
         selected = list(dict.fromkeys(form.get("selected_rewards", [])))
         if len(selected) > 5:
             raise HTTPException(400, "重點獎勵最多勾選 5 項")
@@ -247,10 +261,43 @@ def save_version(connection, note, form, history, *, now=None):
             raise HTTPException(400, str(error)) from None
         if set(settings["reward_edits"]) - allowed:
             raise HTTPException(400, "獎勵不屬於這個活動，請重新載入頁面")
+        if any(
+            edit.get("image") and k not in selected
+            for k, edit in settings["reward_edits"].items()
+        ) and settings.get("explicit_rewards"):
+            raise HTTPException(400, "請先勾選要放圖的獎勵")
         data = project_infographic(note, {**values, **settings}, now=now)
+
         values["document"] = {"settings": settings, "snapshot": snapshot(data, palette)}
     else:
         raise HTTPException(400, "不合法的懶人包操作")
-    connection.execute(
-        m.infographic_versions.insert().values(activity_id=note["id"], **values)
+    return values
+
+
+def save_version(connection, note, form, history, *, now=None):
+    values = draft_version(connection, note, form, history, now=now)
+    latest = history[0] if history else {}
+    if form.get("action") == ["save"] and latest.get("document"):
+        # Ignore only the date-dependent emphasis when comparing saved cards.
+        def comparable(version):
+            saved = version["document"]
+            frozen = saved["snapshot"]
+            days = [
+                {k: v for k, v in day.items() if k != "state"} for day in frozen["days"]
+            ]
+            return (
+                {**frozen, "days": days},
+                saved["settings"],
+                version["selected_methods"],
+                version["selected_rewards"],
+            )
+
+        if comparable(latest) == comparable(values):
+            return
+    if "base_version" in form and form["base_version"] != [str(latest.get("id", ""))]:
+        raise HTTPException(409, "其他分頁已儲存新版，請先核對修改紀錄。")
+    return connection.scalar(
+        m.infographic_versions.insert()
+        .values(activity_id=note["id"], **values)
+        .returning(m.infographic_versions.c.id)
     )

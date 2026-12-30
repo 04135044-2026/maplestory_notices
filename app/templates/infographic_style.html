@@ -1,0 +1,56 @@
+<style>
+@font-face {font-family:InfographicNoto;src:url("/infographic-font.ttf") format("truetype");font-weight:500 900;font-display:block}
+.ig {display:grid;grid-template-columns:minmax(230px, min(40vw, 45vh)) minmax(0, 1fr);gap:16px 32px;max-width:1120px;margin:auto;align-items:start;--ig-line:#c5d2d6}
+.ig [hidden]{display:none!important}
+.ig-bar,.ig nav {display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--surface,#fff);padding:8px 0;z-index:4}
+.ig-bar{grid-column:1/-1;position:sticky;top:0;border-bottom:1px solid var(--ig-line)}
+.ig-bar details section {position:absolute;top:100%;left:0;right:0;max-height:54vh;overflow:auto;background:var(--surface,#fff);padding:16px;box-shadow:0 6px 20px #192f4330}
+.ig-bar details,.ig-bar details summary,.ig-bar #message {color:#18433e;background:white}
+.ig .ig-bar details>summary {cursor:pointer;background:#fff;color:#164f47;border:1px solid #abc3bf;border-radius:8px;padding:6px}
+.ig-bar a,.ig-bar article {display:block;padding:10px 0}
+.ig nav{grid-column:2;position:sticky;top:64px;z-index:3}
+.ig button,.ig input,.ig select,.ig textarea {font:inherit;max-width:100%;min-width:0;box-sizing:border-box}
+.ig button {cursor:pointer;padding:8px 12px;margin:0;border:1px solid var(--ig-line);border-radius:8px;background:#fff;color:#233740}
+.ig button[aria-pressed=true],.ig #save {background:#164f47;color:white;border-color:#164f47}
+.ig button:hover {outline:2px solid #529e95}
+.ig button:disabled {cursor:default;opacity:.6}
+.ig [data-tab=preview]{display:none}
+.ig .infographic-preview {grid-row:2/4;position:sticky;top:86px;touch-action:none;cursor:grab}
+.ig svg {display:block;width:100%;height:auto}
+.ig #draft {display:block;grid-column:2;min-width:0;overflow-wrap:anywhere;margin:0}
+.ig h2 {margin:0 0 14px;font-size:1.25rem}
+.ig h3 {margin:16px 0 8px}
+.ig fieldset,.ig .pick {min-width:0;margin:12px 0;padding:14px;border:1px solid var(--ig-line);border-radius:12px}
+.ig label {display:block;width:auto;margin:6px 0}
+.ig input:not([type=checkbox]),.ig textarea {display:block;width:100%;padding:9px}
+.ig input[type=checkbox]{width:18px;height:18px;vertical-align:middle}
+.ig .grid,.ig .themes,.ig .gallery {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.ig .themes button[aria-pressed=true] {outline:3px solid #12866f;outline-offset:2px}
+.ig .strip {overflow:hidden;position:relative;background:#181826;max-height:200px;margin:6px 0;cursor:grab;touch-action:none;width:100%}
+.ig .strip img {position:absolute;max-width:none;pointer-events:none}
+.ig .restore {font-size:.87rem;margin:4px 0 12px}
+.ig .restore button {padding:3px 8px}
+.ig .reason,.ig strong,#image-message {color:#ac3a1c}
+.ig .gallery button img {width:100%;height:94px;object-fit:contain;display:block}
+.ig dialog {width:min(720px,95vw);max-height:85dvh;box-sizing:border-box;overflow:auto;border:0;border-radius:16px;padding:18px}
+.ig dialog::backdrop {background:#0f242e77}
+.ig #close-picker {float:right}
+.ig #catalog small {display:block;padding-left:28px;color:#546361}
+.ig #catalog label {padding:10px;border-bottom:1px solid var(--ig-line)}
+.ig #catalog small {display:block;padding-left:26px}
+.ig .thumb {width:82px;height:60px;object-fit:contain;vertical-align:middle}
+.ig .tabs-note {font-size:.9rem}
+@media(max-width:760px){
+.ig {display:block}
+.ig .infographic-preview:not(.active) {display:none}
+.ig [data-tab=preview]{display:block}
+.ig nav {flex-wrap:nowrap;top:0;position:static}
+.ig nav button,.ig-bar button {font-size:.92rem;padding:9px 6px;white-space:nowrap}
+.ig-bar summary {font-size:.92rem;padding:9px 6px;white-space:nowrap}
+.ig .infographic-preview {position:static;touch-action:auto}
+.ig-bar {gap:5px}
+.ig-bar #message,.ig-bar #overflow {font-size:.9rem}
+.ig fieldset,.ig .pick {padding:9px;margin:10px 0}
+.ig #draft input[type=text] {font-size:16px}
+}
+</style>

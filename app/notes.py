@@ -407,6 +407,7 @@ def activity_note(
     if for_infographic:
         # Opt-in catalog projection: existing note/API payloads stay unchanged.
         # Use the same current version and official ordering as search_catalog.
+        note["reward_sources"] = evidence
         note["rewards"] = [
             dict(row)
             for row in connection.execute(

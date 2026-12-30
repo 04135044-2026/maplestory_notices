@@ -25,6 +25,8 @@ def validate_image(content, *, official=False):
         formats.append("GIF")
     try:
         with Image.open(BytesIO(content), formats=formats) as image:
+            if official and max(image.size) <= 48:
+                raise ValueError("這是小圖示，請選擇較大的官方圖片")
             if image.width * image.height > MAX_PIXELS or max(image.size) > 16384:
                 raise ValueError("圖片尺寸過大，請縮小後再試")
             image.verify()
@@ -49,12 +51,14 @@ def store_image(connection, content, *, official=False):
     return digest
 
 
-def set_default(connection, content):
+def set_default(connection, content, layout=None):
     digest = store_image(connection, content)
     connection.execute(
         insert(m.infographic_defaults)
-        .values(slot="top", digest=digest)
-        .on_conflict_do_update(index_elements=["slot"], set_={"digest": digest})
+        .values(slot="top", digest=digest, layout=layout or {})
+        .on_conflict_do_update(
+            index_elements=["slot"], set_={"digest": digest, "layout": layout or {}}
+        )
     )
     return digest
 
@@ -88,13 +92,16 @@ def reward_png(content):
 
 
 def official_urls(connection, activity_id):
+    own = sa.select(m.activity_blocks.c.block_id).where(
+        m.activity_blocks.c.activity_id == activity_id
+    )
     structures = connection.scalars(
         sa.select(m.original_blocks.c.structure)
         .join(
             m.activities, m.activities.c.snapshot_id == m.original_blocks.c.snapshot_id
         )
         .where(m.activities.c.id == activity_id)
-        .order_by(m.original_blocks.c.id)
+        .order_by(m.original_blocks.c.id.in_(own).desc(), m.original_blocks.c.id)
     )
     return list(
         dict.fromkeys(

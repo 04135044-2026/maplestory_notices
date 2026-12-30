@@ -706,3 +706,121 @@ def test_0032_legacy_version_survives_upgrade(client):
     )
     assert version_history(connection, aid)[0]["advice"] == "舊版"
     assert web.get(route + "/download/svg").status_code == 200
+
+
+@pytest.mark.database
+def test_editor_preview_no_write_duplicate_and_stale_tab(client):
+    import json
+    import re
+
+    web, connection, _ = client
+    aid, _, route = chosen(connection)
+    soup = BeautifulSoup(web.get(route).text, "html.parser")
+    assert len(soup.select("[data-theme]")) == 6
+    assert soup.select_one("#draft") and soup.select_one("#preview")
+    body = dict(
+        action="save",
+        base_version="",
+        settings=json.dumps(
+            {
+                "theme": "blood",
+                "title": "草稿",
+                "steps": ["試跑"],
+                "explicit_rewards": True,
+            }
+        ),
+    )
+    preview = web.post(route + "/preview", data=body)
+    assert preview.status_code == 200
+    assert "草稿" in preview.json()["svg"]
+    assert not version_history(connection, aid)
+    assert submit(web, route, **body).status_code == 303
+
+    download = web.get(route + "/download/svg").text
+    assert re.sub(r"@font-face[^}]+}", "", download) == preview.json()["svg"]
+    assert submit(web, route, **body).status_code == 303
+    assert submit(web, route, **body, advice="舊分頁").status_code == 409
+    assert len(version_history(connection, aid)) == 1
+
+
+@pytest.mark.database
+def test_editor_clear_fields_and_warn_on_overflow(client):
+    import json
+
+    web, connection, _ = client
+    aid, _, route = chosen(connection)
+    settings = dict(
+        title="",
+        date="",
+        limits=[""],
+        level="",
+        steps=[""],
+        explicit_rewards=True,
+        theme="wood",
+    )
+    data = dict(action="save", settings=json.dumps(settings))
+    preview = web.post(route + "/preview", data=data).json()
+    assert not preview["overflow"] and '<g id="title"' not in preview["svg"]
+    settings["steps"] = ["過長欄位" * 400]
+    data["settings"] = json.dumps(settings)
+    assert web.post(route + "/preview", data=data).json()["overflow"]
+    assert submit(web, route, **data).status_code == 303
+    assert len(version_history(connection, aid)) == 1
+
+
+@pytest.mark.database
+def test_check3_editor_errors_return_the_server_reason(client):
+    web, connection, _ = client
+    _, _, route = chosen(connection)
+    for path, params in [
+        ("/upload", {"content": b"broken"}),
+        ("/official", {"data": {"url": "invalid"}}),
+        ("/preview", {"data": {"preview_day": "invalid"}}),
+    ]:
+        response = web.post(
+            route + path, headers={"Accept": "application/json"}, **params
+        )
+        assert response.status_code == 400
+        assert response.headers["content-type"].startswith("application/json")
+        assert (
+            response.json()["detail"]
+            == {
+                "/upload": "圖片損壞或格式不符，請使用 PNG、JPEG 或 WebP",
+                "/official": "請選擇這篇公告的官方圖片",
+                "/preview": "請重新載入頁面以更新日期",
+            }[path]
+        )
+
+
+@pytest.mark.database
+def test_check3_save_duplicate_restore_feedback(client):
+    web, connection, _ = client
+    _, _, route = chosen(connection)
+
+    def post(**data):
+        return web.post(route, headers={"Accept": "application/json"}, data=data).json()
+
+    saved = post(action="save", advice="第一筆")
+    assert saved["message"] == f"已儲存第 {saved['version']} 版。"
+    same = post(action="save", advice="第一筆")
+    assert same["version"] == saved["version"]
+    assert "沒有變更" in same["message"]
+    restored = post(action="restore", version_id=saved["version"])
+    assert restored["version"] != saved["version"]
+    assert f"已還原第 {saved['version']} 版" in restored["message"]
+    stale = post(action="save", base_version=saved["version"], advice="較舊")
+    assert stale["detail"] == "其他分頁已儲存新版，請先核對修改紀錄。"
+
+
+@pytest.mark.database
+def test_check3_history_uses_taipei_minutes(client):
+    from app.periods import TAIPEI
+
+    web, connection, _ = client
+    aid, _, route = chosen(connection)
+    submit(web, route, advice="紀錄")
+    created = version_history(connection, aid)[0]["created_at"]
+    history = BeautifulSoup(web.get(route).text, "html.parser").select_one(
+        ".infographic-history article"
+    )
+    assert created.astimezone(TAIPEI).strftime("%Y/%m/%d %H:%M") in history.text

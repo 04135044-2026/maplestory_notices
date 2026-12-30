@@ -3,14 +3,16 @@
 import re
 from dataclasses import asdict, fields
 from datetime import date
+from functools import lru_cache
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app import models as m
-from app.infographic_images import default_image, image_content, reward_png
+from app.infographic_content import dated_states
+from app.infographic_images import image_content, reward_png
 from app.infographic_svg import THEMES, Theme, prepare_background, render_infographic
 
 
@@ -24,7 +26,7 @@ class Crop(Options):
     digest: str = Field(pattern=r"^[0-9a-f]{64}$")
     x: float = Field(default=0.5, ge=0, le=1)
     y: float = Field(default=0.5, ge=0, le=1)
-    height: int = Field(default=596, ge=1, le=960)
+    height: int = Field(default=1920, ge=1, le=1920)
     zoom: float = Field(default=1, ge=1, le=16)
 
 
@@ -37,7 +39,8 @@ class RewardEdit(Options):
 class Settings(Options):
     top: Crop | None = None
     bottom: Crop | None = None
-    blur: float = Field(default=1, ge=0, le=50)
+    dim: float = Field(default=0.5, ge=0, le=1)
+    blur: float = Field(default=2, ge=0, le=50)
     opacity: float = Field(default=1, ge=0, le=1)
     theme: str = "over"
     title: str | None = None
@@ -46,10 +49,43 @@ class Settings(Options):
     steps: list[str] | None = Field(default=None, max_length=3)
     extra: list[str] = Field(default_factory=list)
     limits: list[str] | None = Field(default=None, max_length=1)
-    formats: dict[str, Annotated[list[str], Field(min_length=2, max_length=2)]] = Field(
-        default_factory=dict
-    )
+    # Prefixes and suffixes may intentionally include spaces.
+    formats: dict[
+        str,
+        Annotated[
+            list[Annotated[str, StringConstraints(strip_whitespace=False)]],
+            Field(min_length=2, max_length=2),
+        ],
+    ] = Field(default_factory=dict)
+    explicit_rewards: bool = False
+    offers: dict[str, list[str]] = Field(default_factory=dict)
+    common: list[str] | None = None
     reward_edits: dict[str, RewardEdit] = Field(default_factory=dict)
+
+
+class Layout(Options):
+    top: Crop
+    bottom: Crop | None = None
+    dim: float = Field(default=0.4, ge=0, le=1)
+    blur: float = Field(default=1, ge=0, le=50)
+
+
+def default_layout(digest, overrides=None):
+    values = dict(
+        top=dict(height=595, x=1, y=0), bottom=dict(height=595, x=0.03, y=1, zoom=1.2)
+    )
+    values.update(overrides or {})
+    for key in ("top", "bottom"):
+        if values.get(key) is not None:
+            values[key] = dict(values[key], digest=digest)
+    return Layout.model_validate(values).model_dump(exclude_none=True)
+
+
+def current_layout(connection):
+    row = connection.execute(
+        select(m.infographic_defaults).where(m.infographic_defaults.c.slot == "top")
+    ).first()
+    return default_layout(row.digest, row.layout) if row else {}
 
 
 def resolve_settings(connection, raw, previous):
@@ -62,8 +98,13 @@ def resolve_settings(connection, raw, previous):
     except ValidationError:
         raise ValueError("請檢查背景、文字、獎勵及條件寫法的設定") from None
     if not settings.top and (raw is not None or not previous):
-        if digest := default_image(connection):
-            settings.top = Crop(digest=digest)
+        layout = current_layout(connection)
+        if layout:
+            if settings.bottom:
+                layout["bottom"] = settings.bottom
+            settings = Settings.model_validate(
+                {**layout, **settings.model_dump(exclude_unset=True, exclude_none=True)}
+            )
     if settings.bottom and not settings.top:
         raise ValueError("請先選擇上方圖片")
     edits = settings.reward_edits.values()
@@ -106,35 +147,49 @@ def snapshot(data, palette):
     return frozen
 
 
-def saved_content(data, document):
+def saved_content(data, document, now):
     if document:
         data.update(document["snapshot"])
         data["days"] = [
             dict(day, date=date.fromisoformat(day["date"])) for day in data["days"]
         ]
+    dated_states(data["days"], now)
     return data
+
+
+@lru_cache(maxsize=3)
+def background_layer(content, blur, top, wash, lower_content, bottom):
+    return prepare_background(
+        content,
+        blur,
+        top=dict(top),
+        wash=wash,
+        bottom=(lower_content, dict(bottom)) if bottom else None,
+    )
 
 
 def draw(connection, data, values):
     settings = (values.get("document") or {}).get("settings", {})
+    if not values.get("document"):
+        settings = current_layout(connection)
     top = settings.get("top", {})
     digest = top.get("digest")
-    if not values.get("document"):
-        digest = default_image(connection)
     background = ""
     if digest:
         bottom = settings.get("bottom")
-        background = prepare_background(
+        background = background_layer(
             image_content(connection, digest),
             settings.get("blur", 1),
-            top=top,
+            top=tuple(sorted(top.items())),
             wash=data.get("palette", {}).get("wash", THEMES["over"].wash),
-            bottom=(image_content(connection, bottom["digest"]), bottom)
+            lower_content=image_content(connection, bottom["digest"])
             if bottom
             else None,
+            bottom=tuple(sorted(bottom.items())) if bottom else None,
         )
     data = dict(
         data,
+        dim=settings.get("dim", 0.4),
         opacity=settings.get("opacity", 1),
         rewards=[
             dict(row, image=reward_png(image_content(connection, row["image"])))

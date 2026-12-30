@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
-from PIL import Image, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageFilter, ImageFont, ImageOps
 from resvg_py import svg_to_bytes
 
 FONT_PATH = Path(__file__).parent / "assets/fonts/NotoSansTC.ttf"
@@ -158,9 +158,9 @@ def prepare_background(jpeg, blur=1, *, top=None, bottom=None, wash="000000"):
 
     def crop(content, settings):
         with Image.open(BytesIO(content)) as image:
-            rgb = ImageOps.exif_transpose(image).convert("RGB")
+            rgb = ImageOps.exif_transpose(image).convert("RGBA")
             zoom = settings.get("zoom", 1)
-            height = settings.get("height", 596)
+            height = settings.get("height", HEIGHT)
             x, y = settings.get("x", 0.5), settings.get("y", 0.5)
             w, h = rgb.width / zoom, rgb.height / zoom
             scale = min(w / 1080, h / height)
@@ -174,12 +174,32 @@ def prepare_background(jpeg, blur=1, *, top=None, bottom=None, wash="000000"):
             )
 
     canvas = Image.new("RGB", (1080, HEIGHT), "#" + wash)
-    canvas.paste(crop(jpeg, top or {}))
+
+    def place(content, settings, lower=False):
+        strip = crop(content, settings)
+        if blur:
+            strip = (
+                strip.convert("RGBa")
+                .filter(ImageFilter.GaussianBlur(blur))
+                .convert("RGBA")
+            )
+        h = strip.height
+        alpha = strip.getchannel("A")
+        if h < HEIGHT:
+            values = bytes(
+                min(255, round(255 * (h - i) / (0.38 * h))) for i in range(h)
+            )
+            ramp = Image.frombytes("L", (1, h), values[::-1] if lower else values)
+            alpha = ImageChops.multiply(
+                alpha, ramp.resize(strip.size, Image.Resampling.NEAREST)
+            )
+        canvas.paste(strip, (0, HEIGHT - h if lower else 0), alpha)
+
+    place(jpeg, top or {})
     if bottom:
-        strip = crop(*bottom)
-        canvas.paste(strip, (0, HEIGHT - strip.height))
+        place(*bottom, lower=True)
     buffer = BytesIO()
-    canvas.filter(ImageFilter.GaussianBlur(blur)).save(buffer, "JPEG", quality=90)
+    canvas.save(buffer, "JPEG", quality=94)
     return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
@@ -380,6 +400,7 @@ class Infographic:
     theme: Theme
     background: str
     opacity: float = 1
+    dim: float = 0.4
 
     def issues(self):
         problems = []
@@ -404,14 +425,12 @@ class Infographic:
             '<defs><linearGradient id="shade" x2="0" y2="1">'
             + "".join(
                 f'<stop offset="{pos}%" stop-color="#{self.theme.wash}"'
-                f' stop-opacity="{opacity}"/>'
+                f' stop-opacity="{opacity:g}"/>'
                 for pos, opacity in [
-                    (0, 0.14),
-                    (27, 0.4),
-                    (31, 1),
-                    (69, 1),
-                    (78, 0.4),
-                    (100, 0.2),
+                    (0, self.dim * 0.35),
+                    (27, self.dim),
+                    (78, self.dim),
+                    (100, self.dim * 0.5),
                 ]
             )
             + "</linearGradient></defs>"
@@ -422,16 +441,18 @@ class Infographic:
 
     def svg(self, card_key=None, *, embed=True):
         chosen = [c for c in self.cards if card_key is None or c.key == card_key]
-        if not chosen:
+        if not chosen and card_key is not None:
             raise ValueError("Unknown infographic card")
         full = card_key is None
         height = HEIGHT if full else chosen[0].height
         warning = full and bool(self.issues())
         view_height = (
-            max(HEIGHT, chosen[-1].y + chosen[-1].height + 30) if full else height
+            max(HEIGHT, chosen[-1].y + chosen[-1].height + 30)
+            if full and chosen
+            else height
         )
         style = ""
-        if embed:
+        if embed and chosen:
             characters = "".join(
                 sorted(
                     {c for card in chosen for line in card.lines for c in line["text"]}
@@ -482,14 +503,18 @@ class Infographic:
 
 def header(data, theme):
     card = Card("title", theme)
-    title = data["title"]
+    title = data["title"].strip()
     size = 112 if len(title) <= 8 else 88
     while size > 80 and len(wrap(title, size, WIDTH)) > 1:
         size -= 2
     if len(wrap(title, size, WIDTH)) > 1:
         size = 80
-    y = card.text(title, 60, 10, WIDTH, size, theme.title, 900, outline=True)
-    if data["date"]:
+    y = (
+        card.text(title, 60, 10, WIDTH, size, theme.title, 900, outline=True)
+        if title.strip()
+        else 0
+    )
+    if data["date"].strip():
         size = 58 if text_width(data["date"], 58) < 900 else 44
         width = min(960, round(text_width(data["date"], size)) + 54)
         y += 14
@@ -502,7 +527,7 @@ def header(data, theme):
 
 def highlights(data, theme):
     items = []
-    if data["level"]:
+    if data["level"].strip():
         items.append(("等級", data["level"]))
     if data["big_number"].strip() or data["number_label"].strip():
         items.append((data["number_label"], data["big_number"]))
@@ -529,8 +554,9 @@ def schedule(data, theme, size):
             d["state"],
         )
         for d in data["days"]
+        if any(v.strip() for v in d["offers"])
     ]
-    if data["common"]:
+    if any(v.strip() for v in data["common"]):
         entries.append(("每週都有", data["common"], "common"))
     for i, (label, offers, state) in enumerate(entries):
         card = Card("day-" + str(i + 1), theme)
@@ -538,6 +564,8 @@ def schedule(data, theme, size):
         label_width = 224 if state == "common" else 184
         y = 12
         for item in offers:
+            if not item.strip():
+                continue
             y = card.text(
                 item,
                 60 + label_width,
@@ -660,7 +688,11 @@ def rewards_card(data, t, size):
 def render_infographic(data, *, background=""):
     theme = Theme(**data["palette"]) if "palette" in data else THEMES[data["theme"]]
     for size in [42, 40, 38, 36, 34] if data["days"] else [46, 44, 42, 40]:
-        cards = [header(data, theme)]
+        cards = (
+            [header(data, theme)]
+            if data["title"].strip() or data["date"].strip()
+            else []
+        )
         number = highlights(data, theme)
         if number:
             cards.append(number)
@@ -694,9 +726,12 @@ def render_infographic(data, *, background=""):
         free = SAFE_BOTTOM - top - sum(c.height for c in cards)
         if free >= gap * (len(cards) - 1):
             break
-    cards[0].y = top
+    if cards:
+        cards[0].y = top
     if len(cards) > 1:
         gap = max(gap, min(160, free // (len(cards) - 1)))
         for previous, card in zip(cards, cards[1:], strict=False):
             card.y = previous.y + previous.height + gap
-    return Infographic(cards, theme, background, data.get("opacity", 1))
+    return Infographic(
+        cards, theme, background, data.get("opacity", 1), data.get("dim", 0.4)
+    )

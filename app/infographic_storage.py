@@ -17,6 +17,7 @@ def storage_tables(metadata):
         metadata,
         sa.Column("slot", sa.Text, primary_key=True),
         sa.Column("digest", sa.Text, sa.ForeignKey(images.c.digest), nullable=False),
+        sa.Column("layout", JSONB, nullable=False, server_default="{}"),
     )
     palettes = sa.Table(
         "infographic_palettes",

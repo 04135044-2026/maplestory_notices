@@ -317,6 +317,14 @@ def create_app(
             request.url.path == "/qa" or request.url.path.startswith("/qa/")
         ):
             status_code, detail, headers = 404, "找不到這個頁面", None
+        if (
+            request.url.path.startswith("/activities/")
+            and "/infographic" in request.url.path
+            and request.headers.get("accept") == "application/json"
+        ):
+            return JSONResponse(
+                {"detail": detail}, status_code=status_code, headers=headers
+            )
         hidden_watch = (
             request.url.path == "/watch" and app.state.read_only and status_code == 404
         )

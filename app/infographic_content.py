@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections import Counter
 from datetime import date
 
 from app.activity_titles import activity_title
@@ -105,16 +106,29 @@ def table_rewards(method):
 
 def condition_text(row, formats):
     value = row["condition"] or ""
-    if value.isdecimal() and row.get("header"):
-        prefix, suffix = formats.get(row["table"], (row["header"] + " ", ""))
+    if value.isdecimal() and (row.get("header") or row["table"] in formats):
+        prefix, suffix = formats.get(row["table"], (row.get("header", "") + " ", ""))
         return f"{prefix}{value}{suffix}"
     if re.match(r"^\d+[（(]", value) and row.get("header"):
         return f"{row['header']} {value}"
     return value
 
 
+def _spanned_rows(cells):
+    # The catalog expands vertically merged cells once per covered row.
+    return {
+        (cell["text"].strip(), covered): index
+        for index, row in enumerate(cells)
+        for cell in row
+        for covered in range(index + 1, index + (cell.get("rowspan") or 1))
+    }
+
+
 def reward_rows(note):
     result = []
+    seen_cells = set()
+    seen_catalog = set()
+    spans = {}
     for method in note["methods"]:
         manual = [f for f in method["facts"] if f["label"] == "獎勵" and f["manual"]]
         if manual:
@@ -128,10 +142,38 @@ def reward_rows(note):
             rows = list(table_rewards(method)) or [
                 r for r in note["rewards"] if r["method_id"] == method["id"]
             ]
+        occurrences = Counter()
         for index, row in enumerate(rows):
             group = row.get("group_name") or ""
             raw = row.get("condition") or ""
             quantity = row.get("quantity")
+            # Linked methods can point to the same official cell. Separate cells
+            # keep their identities even when the displayed text is identical.
+            if row.get("source"):
+                cell = (row["source"], row["row"], row["column"])
+                if cell in seen_cells:
+                    continue
+                seen_cells.add(cell)
+            elif row.get("source_id"):
+                # Catalog extraction can repeat one award under multiple source
+                # or method IDs pointing to one official block.
+                source_id = row["source_id"]
+                block = note.get("reward_sources", {}).get(source_id, {})
+                original = block.get("source_id", source_id)
+                if original not in spans:
+                    spans[original] = _spanned_rows(
+                        block.get("structure", {}).get("cells", [])
+                    )
+                order = row.get("search_context", {}).get("order")
+                origin = spans[original].get((row["name"], order), order)
+                award = (original, origin, row["name"], quantity, raw, group)
+                # Equal items in separate columns of one row are separate awards.
+                slot = (source_id, order, award)
+                occurrences[slot] += 1
+                identity = (award, occurrences[slot])
+                if identity in seen_catalog:
+                    continue
+                seen_catalog.add(identity)
             table = json.dumps([method["title"], row.get("source")], ensure_ascii=False)
             key = json.dumps(
                 [
@@ -181,8 +223,6 @@ def daily_offers(note, now):
     if not days:
         return [], []
     days.sort(key=lambda d: d["date"])
-    today = now.astimezone(TAIPEI).date()
-    upcoming = next((d for d in days if d["date"] >= today), None)
     common = [
         offer
         for offer in dict.fromkeys(days[0]["offers"])
@@ -190,10 +230,20 @@ def daily_offers(note, now):
     ]
     for day in days:
         day["offers"] = [v for v in day["offers"] if v not in common]
+    return dated_states(days, now), common
+
+
+def dated_states(days, now):
+    today = now.astimezone(TAIPEI).date()
+    upcoming = next(
+        (d for d in days if d["date"] >= today and any(s.strip() for s in d["offers"])),
+        None,
+    )
+    for day in days:
         day["state"] = (
             "past" if day["date"] < today else "next" if day is upcoming else "future"
         )
-    return days, common
+    return days
 
 
 def period_label(periods):

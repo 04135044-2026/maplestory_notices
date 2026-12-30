@@ -1,5 +1,6 @@
 """Image and snapshot boundaries, independent of the stage-three controls."""
 
+from datetime import UTC
 from io import BytesIO
 from unittest.mock import Mock
 
@@ -110,3 +111,100 @@ def test_background_rounding_at_full_width():
 
     # 1080 * (109 / 1080) is slightly larger than the source.
     assert prepare_background(picture(size=(109, 90)))
+
+
+def test_default_crops_and_replacement():
+    from app.infographic_documents import default_layout
+
+    layout = default_layout("a" * 64)
+    assert layout["top"] == dict(digest="a" * 64, height=595, x=1, y=0, zoom=1)
+    assert layout["bottom"] == dict(digest="a" * 64, height=595, x=0.03, y=1, zoom=1.2)
+    assert (layout["dim"], layout["blur"]) == (0.4, 1)
+
+
+def test_full_image_wash():
+    from test_infographic import synthetic_note
+
+    from app.infographic import project_infographic
+    from app.infographic_documents import Crop
+    from app.infographic_svg import render_infographic
+
+    data = project_infographic(synthetic_note(), {})
+    svg = render_infographic(dict(data, dim=0.5), background="abc").svg()
+    for position, alpha in [(0, 0.175), (27, 0.5), (78, 0.5), (100, 0.25)]:
+        assert (
+            f'offset="{position}%" stop-color="#06060c" stop-opacity="{alpha}"' in svg
+        )
+    assert Crop(digest="a" * 64).height == 1920
+
+
+def test_fade_at_both_seams():
+    import base64
+
+    from app.infographic_svg import prepare_background
+
+    red = picture("PNG", "red")
+    result = prepare_background(
+        red, 0, top={"height": 1000}, bottom=(red, {"height": 500})
+    )
+    with Image.open(BytesIO(base64.b64decode(result))) as image:
+        for y in (800, 1520):
+            assert 100 < image.getpixel((500, y))[0] < 170
+        assert image.getpixel((500, 999))[0] < 5
+        assert image.getpixel((500, 1420))[0] < 5
+
+
+def test_hidden_rgb_is_invisible():
+    import base64
+
+    from app.infographic_svg import prepare_background
+
+    buf = BytesIO()
+    Image.new("RGBA", (30, 30), (255, 0, 0, 0)).save(buf, "PNG")
+    with Image.open(
+        BytesIO(base64.b64decode(prepare_background(buf.getvalue(), wash="008000")))
+    ) as image:
+        assert image.getpixel((500, 10))[0] < 5
+
+
+def test_saved_sunday_uses_taipei_day():
+    from datetime import datetime
+
+    from test_infographic import synthetic_note
+
+    from app.infographic import project_infographic
+
+    days = [
+        dict(date="2027-01-03", state="next", offers=["A"]),
+        dict(date="2027-01-10", state="future", offers=["B"]),
+    ]
+    values = {"document": {"snapshot": {"days": days}, "settings": {}}}
+    data = project_infographic(
+        synthetic_note(), values, now=datetime(2027, 1, 3, 16, tzinfo=UTC)
+    )
+    assert [d["state"] for d in data["days"]] == ["past", "next"]
+    assert days[0]["state"] == "next"
+
+
+def test_official_icon_size_threshold():
+    from app.infographic_images import validate_image
+
+    with pytest.raises(ValueError):
+        validate_image(picture(size=(48, 48)), official=True)
+    assert validate_image(picture(size=(49, 15)), official=True)
+    assert validate_image(picture(size=(48, 48)))
+
+
+def test_configurable_layout_without_lower_strip():
+    from app.infographic_documents import default_layout
+
+    overrides = {
+        "top": {"x": 0.3, "height": 1920},
+        "bottom": None,
+        "blur": 4,
+        "dim": 0.3,
+    }
+    current = default_layout("d" * 64, overrides)
+    assert "bottom" not in current
+    assert current["top"]["x"] == 0.3 and current["top"]["height"] == 1920
+    assert current["blur"] == 4 and current["dim"] == 0.3

@@ -1,0 +1,475 @@
+<script>
+{% raw %}
+(() => {
+  const $ = id => document.getElementById(id);
+  const form = $('draft'), route = form.getAttribute("action");
+  const model = JSON.parse($('editor-data').textContent);
+  const state = model.settings, source = model.source;
+  const feedback=history.state;
+  const message = text => $('message').textContent = text;
+  function imageError(reason) {
+    message(feedback?.message && !revision ? feedback.message+' '+reason : reason);
+  }
+  const element = (tag, text='', className='') => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = className;
+    return node;
+  };
+  function button(text, action) {
+    const node = element('button', text);
+    node.type = 'button';
+    node.onclick = action;
+    return node;
+  }
+  function formBody() {
+    form.elements.settings.value = JSON.stringify(state);
+    return new URLSearchParams(new FormData(form));
+  }
+  async function post(path, body, signal) {
+    let response;
+    try {
+      response = await fetch(route + path, {method:'POST', headers:{Accept:'application/json'}, body, signal});
+    } catch {
+      throw Error('無法連線，請檢查網路後再試。');
+    }
+    const result = await response.json().catch(() => {
+      throw Error('無法讀取回應，請檢查連線後再試。');
+    });
+    if (!response.ok) throw Error(result.detail || '處理失敗，請稍後再試。');
+    return result;
+  }
+  let submittedRevision=-1;
+  let revision=0, timer, dirty=false, saving=false, previewing=false;
+  function leaving(event) {
+    event.preventDefault();
+    event.returnValue=true;
+  }
+  function setDirty(value) {
+    dirty=value;
+    if(dirty) window.addEventListener('beforeunload',leaving);
+    else window.removeEventListener('beforeunload',leaving);
+  }
+  const savedOnly=$('saved-only').textContent;
+  function changed() {
+    setDirty(formBody().toString()!==initial);
+    revision++;
+    message(dirty?'尚未儲存':'沒有變更');
+    $('saved-only').textContent = dirty ? '目前修改尚未儲存，下載的是上次儲存或預設內容。' : savedOnly;
+    clearTimeout(timer);
+    timer=setTimeout(refresh,55);
+  }
+  async function refresh() {
+    if (previewing) return;
+    const id=revision;
+    previewing=true;
+    try {
+      const result=await post('/preview',formBody());
+      if(id!==revision) return;
+      $('preview').innerHTML=result.svg;
+      $('preview').dataset.revision=id;
+      $('overflow').hidden=!result.overflow;
+      for (const [key,label] of Object.entries(result.labels)) {
+        const line=labels.get(key);
+        if(line) line.textContent=label;
+      }
+      if(dirty && !saving && submittedRevision!==id) message('預覽已更新 · 尚未儲存');
+    } catch(e) {
+      if (id===revision && submittedRevision!==id) message('預覽未更新。'+e.message);
+    } finally {
+      previewing=false;
+      if(id!==revision) {clearTimeout(timer); refresh();}
+    }
+  }
+  form.onkeydown=event=>{
+    if(event.key==='Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
+  };
+  async function submit(event) {
+    event.preventDefault();
+    if(saving) return;
+    if(pendingImages) return message('圖片處理中，完成後再儲存。');
+    const restore=event.currentTarget!==form;
+    if(restore && dirty && !confirm('還原將取代目前草稿，確定要還原嗎？')) return;
+    const body=restore ? new URLSearchParams(new FormData(event.currentTarget)) : formBody();
+    const id=revision;
+    submittedRevision=id;
+    saving=$('save').disabled=true;
+    try {
+      const result=await post('',body);
+      document.querySelectorAll('[name=base_version]').forEach(input=>input.value=result.version);
+      if (id!==revision) {
+        if(!restore) {
+          body.set('base_version',result.version);
+          initial=body.toString();
+        }
+        setDirty(restore || formBody().toString()!==initial);
+        message(result.message+' 最新修改尚未儲存。');
+        return;
+      }
+      const tab=document.querySelector('[data-tab][aria-pressed=true]').dataset.tab;
+      history.replaceState({tab,message:result.message},'');
+      setDirty(false);
+      location.reload();
+    } catch(e) {
+      message(e.message+' 修改仍保留。');
+    } finally {
+      saving=$('save').disabled=false;
+    }
+  }
+  form.onsubmit=submit;
+  for (const restore of document.querySelectorAll('.restore-form')) restore.onsubmit=submit;
+  for(const tab of document.querySelectorAll('[data-tab]')) tab.onclick=()=>{
+    for(const item of document.querySelectorAll('[data-tab]')) {
+      const active=item===tab, target=item.dataset.tab==='preview' ? $('preview') : form.querySelector('#'+item.dataset.tab);
+      item.setAttribute('aria-pressed',active);
+      if (target=== $('preview')) target.classList.toggle('active',active);
+      else target.hidden=!active;
+    }
+    $('editor').scrollIntoView({block:'start'});
+  };
+  for (const d of document.querySelectorAll('.ig-bar details')) d.ontoggle=()=>{
+    if(d.open) for(const other of document.querySelectorAll('.ig-bar details')) if(other!==d) other.open=false;
+  };
+  function field(parent,label,value,original,apply,name='',max=0) {
+    const container=element('div');
+    const caption=element('label',label);
+    const input=element('input');
+    input.type='text';
+    input.setAttribute('aria-label',label);
+    input.value=value??'';
+    if(name) input.name=name;
+    const help=element('div','','restore');
+    const warn=element('span','','reason');
+    function sync() {
+      help.hidden=original===undefined || original===input.value;
+      warn.textContent=max && [...input.value].length>max ? ' 超過 '+max+' 字，請縮短再儲存。' : '';
+    }
+    const restore=button('還原',()=>{input.value=original; input.dispatchEvent(new Event('input'));});
+    help.append('官方：'+(original||'留白')+' ',restore);
+    input.oninput=()=>{sync(); apply(input.value); changed();};
+    sync();
+    caption.append(warn,input);
+    container.append(caption,help);
+    parent.append(container);
+    return input;
+  }
+  const fields=$('fields');
+  state.opacity ??= 1;
+  for(const [key,label] of Object.entries({title:'標題',date:'活動期間',level:'等級'})) {
+    state[key] ??= model.current[key];
+    field(fields,label,state[key],source[key],v=>state[key]=v);
+  }
+  for(const [key,[label,max]] of Object.entries(model.limits)) {
+    const input=form.elements[key];
+    input.oninput=()=>{
+      input.nextElementSibling.textContent=[...input.value].length>max ? label+'最多 '+max+' 字，請縮短再儲存。' : '';
+      changed();
+    };
+  }
+  state.steps ??= model.current.steps.slice();
+  const stepFields=[];
+  function listFields(key,names,official) {
+    state[key] ??= [];
+    names.forEach((name,i)=>{
+      const input=field(fields,name,state[key][i]??'',official[i],v=>{
+        while(state[key].length<i) state[key].push('');
+        state[key][i]=v;
+      });
+      if(key==='steps') stepFields.push(input);
+    });
+  }
+  listFields('steps',['步驟 1','步驟 2','步驟 3'],source.steps);
+  for (const box of form.querySelectorAll('[name=selected_methods]')) box.onchange=()=>{
+    const selected=Array.from(form.querySelectorAll('[name=selected_methods]:checked'),item=>item.closest('label').textContent.trim());
+    if(box.checked && selected.length>3) {
+      box.checked=false;
+      return message('最多帶入 3 個步驟，請先取消其他勾選。');
+    }
+    state.steps=selected.slice(0,3);
+    stepFields.forEach((input,i)=>{input.value=state.steps[i]||''; input.dispatchEvent(new Event('input'));});
+  };
+  state.limits ??= model.current.limits.slice();
+  listFields('limits',['提醒（已填一句話建議時優先顯示建議）'],source.limits);
+  listFields('extra',['補充標題','補充第 1 行','補充第 2 行'],[]);
+  state.offers ??= {};
+  source.days.forEach(day=>{
+    const values=state.offers[day.date]??=day.offers.slice();
+    day.offers.forEach((offer,i)=>field(fields,day.date+' 優惠 '+(i+1),values[i],offer,v=>values[i]=v));
+  });
+  if(source.common.length){
+    state.common ??= source.common.slice();
+    source.common.forEach((offer,i)=>field(fields,'每週都有 '+(i+1),state.common[i],offer,v=>state.common[i]=v));
+  }
+
+  const picker=$('picker'), imageMessage=$('image-message');
+  let target, pendingImages=0;
+  const imageUrl=digest=>route+'/image/'+digest;
+  function choose(apply,allowDefault=false) {
+    target=apply;
+    imageMessage.textContent='';
+    $('upload').value='';
+    $('official').replaceChildren();
+    if(allowDefault && model.defaults.top) $('official').append(button('改版標題圖',()=>applyImage(null)));
+    if(!model.images.length) imageMessage.textContent='這篇公告沒有官方圖片，請上傳自己的圖。';
+    const images=model.images.map(url=>{
+      const b=button('',()=>loadImage('/official',new URLSearchParams({url})));
+      const img=new Image();
+      img.referrerPolicy='no-referrer';
+      // Hidden placeholders do not trigger lazy loading in all browsers.
+      img.loading='eager';
+      img.alt='';
+      img.onload=()=>{
+        if(Math.max(img.naturalWidth,img.naturalHeight)<=48) b.remove();
+        else {
+          b.disabled=false;
+          b.style.visibility="";
+        }
+        numberImages();
+      };
+      img.onerror=()=>{b.remove();numberImages();imageMessage.textContent='部分官方圖無法載入，請選擇其他圖片。';};
+      b.disabled=true;
+      b.style.visibility="hidden";
+      b.append(img,element('span'));
+      $('official').append(b);
+      img.src=url;
+      return b;
+    });
+    function numberImages(){
+      let n=0;
+      for(const b of images) if(b.isConnected && !b.disabled) b.lastChild.textContent='圖 '+(++n);
+      if(!n && !images.some(b=>b.isConnected)) imageMessage.textContent='沒有可用的官方圖，請上傳自己的圖。';
+    }
+    numberImages();
+    picker.showModal();
+  }
+  function applyImage(digest){
+    target(digest);
+    picker.close();
+    changed();
+  }
+  async function loadImage(path,body) {
+    if (pendingImages) {imageMessage.textContent='正在處理上一張圖，請稍候。';return;}
+    const current=target;
+    const stop=new AbortController();
+    const timeout=setTimeout(()=>stop.abort(),16000);
+    pendingImages++;
+    imageMessage.textContent='正在讀取圖片…';
+    try {
+      const result=await post(path,body,stop.signal);
+      if(picker.open && current===target) applyImage(result.digest);
+    } catch(e){imageMessage.textContent=stop.signal.aborted?'圖片處理逾時，請稍後重試或改選其他圖片。':e.message;}
+    finally {clearTimeout(timeout);pendingImages--;}
+  }
+  $('upload').onchange=event=>{
+    const file=event.target.files[0];
+    if(file) loadImage('/upload',file);
+    else imageMessage.textContent='請先選擇圖片。';
+  };
+  $('close-picker').onclick=()=>picker.close();
+  function slider(parent,label,min,max,step,get,set,unit='') {
+    const box=element('label',label+' '),output=element('output');
+    const range=element('input');
+    Object.assign(range,{type:'range',min,max,step});
+    range.setAttribute('aria-label',label);
+    const update=()=>{
+      range.value=get();
+      output.textContent=range.value+unit;
+    };
+    range.oninput=()=>{set(+range.value);update();changed();};
+    box.append(output,range);
+    parent.append(box);
+    update();
+    return {range,output,update};
+  }
+  function layer(key) {
+    const upper=key==='top', crop=state[key], group=element('fieldset');
+    $('layers').append(group);
+    group.append(element('legend',upper?'上方圖片':'下方圖片'));
+    const pick=button('選官方圖或上傳',()=>choose(digest=>{
+      if(!digest && !upper){
+        state.bottom=structuredClone(model.defaults.bottom??{...model.defaults.top,height:595,y:1});
+      } else if(!digest) {
+        delete state.bottom;
+        state.opacity=1;
+        Object.assign(state,structuredClone(model.defaults));
+      }
+      else if(upper){
+        state.top={digest,height:1920,x:.5,y:.5,zoom:1};
+        delete state.bottom;
+        state.dim=.5;state.blur=2;state.opacity=1;
+      } else state.bottom={digest,height:595,x:.5,y:1,zoom:1};
+      backgrounds();
+    },true));
+    group.append(pick);
+    if(!crop) {
+      group.append(element('p','尚未設定改版標題圖，請先選擇圖片。'));
+      return;
+    }
+    const strip=element('div','','strip'),img=new Image();
+    strip.append(img);
+    group.append(strip);
+    const grid=element('div','','grid');
+    group.append(grid);
+    const controls={};
+    for (const [name,label,min,max,amount,scale,unit] of [
+      ['height','高度',1,100,1,19.2,'%'],['zoom','放大',1,4,.1,1,' 倍'],
+      ['x','水平',0,100,1,.01,'%'],['y','垂直',0,100,1,.01,'%']]){
+      controls[name]=slider(grid,label,min,max,amount,()=>Math.round(crop[name]/scale*100)/100,v=>{
+        crop[name]=name==='height'?Math.round(v*scale):v*scale;
+        position();
+      },unit);
+    }
+    let dx=0,dy=0;
+    function position(){
+      if(!img.naturalWidth) return;
+      const ratio=Math.max(1080/img.naturalWidth,crop.height/img.naturalHeight)*crop.zoom;
+      dx=Math.max(0,ratio*img.naturalWidth-1080);
+      dy=Math.max(0,ratio*img.naturalHeight-crop.height);
+      strip.style.aspectRatio='1080 / '+crop.height;
+      strip.style.maxWidth=Math.min(590,200*1080/crop.height)+'px';
+      Object.assign(img.style,{width:(1080+dx)/10.8+'%',height:(crop.height+dy)*100/crop.height+'%',left:-dx*crop.x/10.8+'%',top:-dy*crop.y*100/crop.height+'%'});
+      for(const [axis,d] of [['x',dx],['y',dy]]) {
+        const control=controls[axis];
+        control.update();
+        control.range.disabled=d<.01;
+        if (control.range.disabled) control.output.textContent='先放大';
+      }
+    }
+    img.onload=position;
+    img.onerror=()=>imageError('找不到背景圖片，請重新選圖。');
+    img.src=imageUrl(crop.digest);
+    function draggable(box){
+      let start;
+      box.onpointerdown=e=>{
+        if(!img.naturalWidth) return message('圖片還沒載好，請稍後再拖曳。');
+        box.setPointerCapture(e.pointerId);
+        start={x:e.clientX,y:e.clientY,u:crop.x,v:crop.y};
+        if(dx<.01 && dy<.01) message('請先放大圖片再拖曳。');
+      };
+      box.onpointermove=e=>{
+        if(!start || !box.hasPointerCapture(e.pointerId)) return;
+        const scale=1080/box.clientWidth;
+        const bound=v=>Math.max(0,Math.min(1,v));
+        if(dx>=.01) crop.x=bound(start.u-(e.clientX-start.x)*scale/dx);
+        if(dy>=.01) crop.y=bound(start.v-(e.clientY-start.y)*scale/dy);
+        position();changed();
+      };
+      box.onlostpointercapture=()=>start=null;
+    }
+    draggable(strip);
+    if(upper) draggable($('preview'));
+  }
+  function backgrounds(){
+    $('layers').replaceChildren();
+    layer('top');
+    const label=element('label'),bottom=element('input');
+    bottom.type='checkbox';bottom.checked=Boolean(state.bottom);
+    bottom.disabled=!state.top;
+    label.append(bottom,' 再加一張下方的圖'+(!state.top?'（請先選上方圖片）':''));
+    $('layers').append(label);
+    bottom.onchange=()=>{
+      if(bottom.checked) state.bottom={digest:state.top.digest,x:.5,y:1,height:595,zoom:1};
+      else delete state.bottom;
+      backgrounds();changed();
+    };
+    if(state.bottom) layer('bottom');
+    $('wash').replaceChildren();
+    slider($('wash'),'蓋色濃度',0,100,1,()=>100*(state.dim??.5),v=>state.dim=v/100,'%');
+    slider($('wash'),'模糊',0,12,1,()=>state.blur??2,v=>state.blur=v,' px');
+  }
+  backgrounds();
+  const themes=document.querySelectorAll('[data-theme]');
+  function colors(){
+    for(const b of themes) b.setAttribute('aria-pressed',b.dataset.theme===(state.theme||'over'));
+  }
+  for(const b of themes) b.onclick=()=>{state.theme=b.dataset.theme;colors();changed();};
+  colors();
+
+  const choices=model.choices, selected=new Set(model.selected), boxes=new Map(),labels=new Map();
+  state.reward_edits ??= {};
+  state.formats ??= {};
+  state.explicit_rewards=true;
+  function picks() {
+    const selectedRows=choices.filter(row=>selected.has(row.key));
+    const images=selectedRows.filter(row=>state.reward_edits[row.key]?.image);
+    labels.clear();
+    const panel=$('picked');
+    panel.replaceChildren(element('h3','已選 '+selected.size+'／5 · 放圖 '+images.length+'／3'));
+    const tables=new Set();
+    for (const row of selectedRows) {
+      const key=row.key;
+      const card=element('section','','pick');
+      const label=element('b',model.rows.find(r=>r.key===key)?.label||row.label);
+      labels.set(key,label);
+      const edits=state.reward_edits[key]??={};
+      if(row.condition && /^\d+$/.test(row.condition)) {
+        card.append(label);
+        if(!tables.has(row.table)){
+          tables.add(row.table);
+          const prefix=row.header?row.header+' ':'';
+          const fmt=state.formats[row.table]??=[prefix,''];
+          const pair=element('div','','grid');
+          field(pair,'前字',fmt[0],prefix,v=>fmt[0]=v);
+          field(pair,'後字',fmt[1],'',v=>fmt[1]=v);
+          card.append(element('p','同一表格共用條件寫法'),pair);
+        }
+      } else {
+        field(card,'取得條件',edits.condition??row.label,row.label,v=>edits.condition=v);
+      }
+      field(card,'獎勵名稱',edits.name??row.name,row.name,v=>edits.name=v);
+      if(edits.image) {
+        const img=element('img','','thumb');
+        img.alt='獎勵圖片'; img.src=imageUrl(edits.image);
+        img.onerror=()=>imageError('找不到獎勵圖片，請重新選擇。');
+        card.append(img,button('移除圖片',()=>{delete edits.image;picks();changed();}));
+      }
+      card.append(button(edits.image?'更換獎勵圖':'放圖',()=>{
+        if(!edits.image && images.length>=3) return message('最多 3 項獎勵可放圖，請先移除一張。');
+        choose(digest=>{edits.image=digest;picks();});
+      }),button('取消勾選',()=>{
+        const checkbox=boxes.get(key);
+        if(!checkbox) return message('這項獎勵已找不到官方來源。');
+        checkbox.click();
+      }));
+      panel.append(card);
+    }
+  }
+  for(const row of choices){
+    const box=element('input'),label=element('label');
+    box.type='checkbox';box.name='selected_rewards';box.value=row.key;
+    box.checked=selected.has(row.key);
+    boxes.set(row.key,box);
+    label.append(box,' '+row.name+(row.quantity?' ×'+row.quantity:''),element('small',[row.paid?'付費 · '+row.paid:'',row.method,row.group].filter(Boolean).join(' · ')));
+    $('catalog').append(label);
+    box.onchange=()=>{
+      if(box.checked && selected.size>=5) {box.checked=false;return message('最多選 5 項獎勵，請先取消一項。');}
+      if(box.checked) selected.add(row.key);
+      else {selected.delete(row.key);delete state.reward_edits[row.key];}
+      picks();changed();
+    };
+  }
+  for(const box of form.querySelectorAll('.infographic-stale input')) box.onchange=()=>{
+    if(box.checked) selected.add(box.value);
+    else selected.delete(box.value);
+    picks();changed();
+  };
+  if($('filter')) $('filter').oninput=e=>{
+    let found=false;
+    for(const label of $('catalog').children) {
+      label.hidden=!label.textContent.includes(e.target.value.trim());
+      found ||= !label.hidden;
+    }
+    message(found?'':'沒有符合的獎勵，請換個關鍵字。');
+  };
+  picks();
+  $('background').hidden=false;
+  let initial=formBody().toString();
+  if(feedback?.tab) {
+    history.replaceState(null,'');
+    const tab=Array.from(document.querySelectorAll('[data-tab]')).find(item=>item.dataset.tab===feedback.tab);
+    tab?.click();
+    message(feedback.message);
+  }
+})();
+{% endraw %}
+</script>

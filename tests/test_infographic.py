@@ -539,3 +539,75 @@ def test_pass_note_and_recipient_columns():
     assert label["x"] > 82
     note = table_note(["任務", "安可硬幣", "追加獎勵"], ["成功", "1", "鞋"])
     assert project_infographic(note, {})["rewards"][0]["label"] == "成功"
+
+
+def test_check3_catalog_merges_sources_and_methods_but_keeps_conditions_and_groups():
+    note = synthetic_note(methods=2, rewards=1)
+    first, second = note["rewards"]
+    note["reward_sources"] = {
+        key: {"source_id": "original-1"} for key in ("agent-1", "agent-2", "original-1")
+    }
+    first.update(source_id="agent-1", condition="簽到次數：1")
+    second.update(source_id="agent-2", condition="簽到次數：1")
+    note["rewards"] = [
+        first,
+        dict(first, source_id="original-1"),
+        second,
+        dict(first, condition="簽到次數：2"),
+        dict(first, quantity="2"),
+        dict(first, group_name="追加獎勵"),
+    ]
+    data = project_infographic(note, empty_values())
+    assert len(data["choices"]) == 4
+    assert [row["condition"] for row in data["rewards"]] == [
+        "簽到次數：1",
+        "簽到次數：2",
+        "簽到次數：1",
+    ]
+    assert data["reward_footer"] == "還有 1 項獎勵"
+
+
+def test_check3_same_official_cell_across_methods_keeps_two_real_rows():
+    note = synthetic_note(methods=2, rewards=0)
+    table = {
+        "kind": "table",
+        "source_id": "table-1",
+        "structure": {
+            "cells": [
+                [{"text": value} for value in row]
+                for row in [("次數", "獎勵"), ("1", "箱子"), ("1", "箱子")]
+            ]
+        },
+    }
+    for method in note["methods"]:
+        method["own_sources"] = [table]
+    assert [row["row"] for row in reward_choices(note)] == [2, 3]
+
+
+def test_check3_catalog_keeps_two_columns_but_counts_a_rowspan_once():
+    note = synthetic_note(rewards=1)
+    first = note["rewards"][0]
+    first.update(source_id="B1", condition="等級：20", search_context={"order": 1})
+    note["rewards"] = [
+        first,
+        dict(first, id="another-column"),
+        dict(first, id="expanded", source_id="B2"),
+        dict(first, id="continued", source_id="B2", search_context={"order": 2}),
+    ]
+    note["reward_sources"] = {
+        "B1": {"source_id": "B1"},
+        "B2": {
+            "source_id": "B2",
+            "structure": {
+                "cells": [
+                    [{"text": "等級"}, {"text": "獎勵"}],
+                    [
+                        {"text": "20", "rowspan": 2},
+                        {"text": first["name"], "rowspan": 2},
+                    ],
+                    [],
+                ]
+            },
+        },
+    }
+    assert len(reward_choices(note)) == 3

@@ -1,23 +1,40 @@
 """Editor and SVG preview using the activity note's existing presentation."""
 
+import json
+from datetime import date, datetime
 from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+)
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Connection
 
 from app.infographic import (
     FIELD_LIMITS,
+    draft_version,
     empty_values,
     project_infographic,
     save_version,
     version_history,
 )
-from app.infographic_documents import draw
-from app.infographic_images import UPLOAD_LIMIT, store_image, store_official
+from app.infographic_content import dated_states
+from app.infographic_documents import current_layout, draw
+from app.infographic_images import (
+    UPLOAD_LIMIT,
+    official_urls,
+    store_image,
+    store_official,
+)
+from app.infographic_svg import FONT_PATH, OVERFLOW, THEMES
 from app.notes import activity_note
+from app.periods import TAIPEI
 from app.writes import correction_form, require_write
 
 
@@ -54,19 +71,69 @@ def install_infographics(app, templates, clock, connection_dependency):
     def page(connection, request, note, history, values=None, error=None):
         if values is None:
             values = history[0] if history else empty_values()
-        data = project_infographic(note, values, now=clock())
+        instant = clock()
+        data = project_infographic(note, values, now=instant)
+        defaults = current_layout(connection)
+        doc = values.get("document") or {}
+        settings = dict(doc.get("settings", defaults))
+        settings.setdefault("opacity", 1)
+        if not settings.get("theme"):
+            settings["theme"] = data["theme"]
+        if error:
+            settings.update(values.get("draft", {}))
+        original = project_infographic(note, empty_values(), now=instant)
+        if not settings.get("explicit_rewards") and not values.get("selected_rewards"):
+            values = {**values, "selected_rewards": [r["key"] for r in data["rewards"]]}
+        layout = draw(connection, data, values)
+        source = {
+            k: original[k]
+            for k in ("title", "date", "level", "steps", "limits", "days", "common")
+        }
+        for day in source["days"]:
+            day["date"] = day["date"].isoformat()
+        active = {k: data[k] for k in source if k != "days"}
+        choices = original["choices"]
+
+        editor_state = dict(
+            settings=settings,
+            defaults=defaults,
+            choices=choices,
+            source=source,
+            current=active,
+            limits={k: list(v) for k, v in FIELD_LIMITS.items()},
+            rows=data["rewards"],
+            numbers={k: values.get(k, "") for k in FIELD_LIMITS},
+            images=[]
+            if request.app.state.read_only
+            else official_urls(connection, note["id"]),
+            selected=values["selected_rewards"],
+            day=instant.astimezone(TAIPEI).date().isoformat(),
+            overflow=OVERFLOW in layout.issues(),
+        )
         return templates.TemplateResponse(
             request=request,
             name="infographic.html",
             status_code=400 if error else 200,
             context={
+                "warning": OVERFLOW,
                 "note": note,
                 "values": values,
                 "data": data,
                 "history": history,
-                "svg": draw(connection, data, values).svg(),
+                "svg": layout.svg(embed=False),
+                "editor": editor_state,
+                "themes": THEMES,
+                "base": str(history[0]["id"]) if history else "",
                 "error": error,
             },
+        )
+
+    @app.get("/infographic-font.ttf")
+    def preview_font():
+        return FileResponse(
+            FONT_PATH,
+            media_type="font/ttf",
+            headers={"Cache-Control": "private, max-age=86400"},
         )
 
     @app.get("/activities/{activity_id}/infographic", response_class=HTMLResponse)
@@ -119,6 +186,65 @@ def install_infographics(app, templates, clock, connection_dependency):
         )
 
     @app.post(
+        "/activities/{activity_id}/infographic/preview",
+        dependencies=[Depends(require_write)],
+    )
+    def preview(
+        activity_id: str,
+        form: Annotated[dict, Depends(correction_form)],
+        connection: Annotated[Connection | None, Depends(connection_dependency)],
+    ):
+        require_storage(connection)
+        note = note_for(connection, activity_id)
+        history = version_history(connection, activity_id, latest_only=True)
+        instant = clock()
+        values = draft_version(
+            connection, note, {**form, "action": ["save"]}, history, now=instant
+        )
+        data = project_infographic(note, values, now=instant)
+        # The tab retains its Taipei day even if the draft spans midnight.
+        if "preview_day" in form:
+            try:
+                opened = date.fromisoformat(form["preview_day"][0])
+            except ValueError:
+                raise HTTPException(400, "請重新載入頁面以更新日期") from None
+            dated_states(
+                data["days"], datetime.combine(opened, datetime.min.time(), TAIPEI)
+            )
+        layout = draw(connection, data, values)
+        return {
+            "svg": layout.svg(embed=False),
+            "overflow": OVERFLOW in layout.issues(),
+            "labels": {row["key"]: row["label"] for row in data["rewards"]},
+        }
+
+    @app.get("/activities/{activity_id}/infographic/image/{digest}")
+    def artwork(
+        activity_id: str,
+        digest: str,
+        request: Request,
+        connection: Annotated[Connection | None, Depends(connection_dependency)],
+    ):
+        require_storage(connection)
+        if request.app.state.read_only:
+            raise HTTPException(403, "唯讀模式")
+        from sqlalchemy import select
+
+        from app import models as m
+
+        images = m.infographic_images
+        row = connection.execute(
+            select(images.c.content, images.c.mime).where(images.c.digest == digest)
+        ).first()
+        if not row:
+            raise HTTPException(404, "找不到這張圖片，請重新選擇")
+        return Response(
+            bytes(row.content),
+            media_type=row.mime,
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
+
+    @app.post(
         "/activities/{activity_id}/infographic", dependencies=[Depends(require_write)]
     )
     def write(
@@ -133,16 +259,33 @@ def install_infographics(app, templates, clock, connection_dependency):
         connection.execute(text("SELECT pg_advisory_xact_lock(160012)"))
         note = note_for(connection, activity_id)
         history = version_history(connection, activity_id)
+        wants_json = request.headers.get("accept") == "application/json"
         try:
-            save_version(connection, note, form, history, now=clock())
+            version = save_version(connection, note, form, history, now=clock())
         except HTTPException as error:
-            if error.status_code != 400:
+            if error.status_code != 400 or wants_json:
                 raise
             values = {k: form.get(k, [""])[0] for k in FIELD_LIMITS}
             values["selected_rewards"] = form.get("selected_rewards", [])
             values["selected_methods"] = form.get("selected_methods", [])
+            try:
+                draft = json.loads(form.get("settings", ["{}"])[0])
+                if isinstance(draft, dict):
+                    values["draft"] = draft
+            except ValueError:
+                pass
             return page(connection, request, note, history, values, error.detail)
         connection.commit()
+        if wants_json:
+            if version is None:
+                version = history[0]["id"]
+                message = f"內容沒有變更，仍是第 {version} 版。"
+            elif form["action"] == ["restore"]:
+                restored = form["version_id"][0]
+                message = f"已還原第 {restored} 版，儲存為第 {version} 版。"
+            else:
+                message = f"已儲存第 {version} 版。"
+            return JSONResponse({"version": str(version), "message": message})
         return RedirectResponse(
             f"/activities/{activity_id}/infographic", status_code=303
         )
