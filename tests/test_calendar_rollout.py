@@ -4,28 +4,22 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
+import sqlalchemy as sa
 from alembic import command
 from test_summary_apply import summary_db as summary_db
 
-from app import models as m
 from maintenance import calendar_rollout as rollout
 
 
 def test_calendar_migration_preserves_every_existing_table(summary_db):
-    conn, _, config, _ = summary_db
-    protected = [
-        t
-        for t in m.metadata.sorted_tables
-        if t.name
-        not in {
-            "calendar_exports",
-            "summary_jobs",
-            "summary_drafts",
-            "recurrence_anchors",
-        }
-    ]
+    conn, _, config, schema = summary_db
     # Inspect the 0027 tables only; later migrations are outside this rollout.
     command.downgrade(config, rollout.HEAD)
+    existing = sa.MetaData(schema=schema)
+    existing.reflect(
+        conn, only=lambda name, _: name not in {"alembic_version", "calendar_exports"}
+    )
+    protected = existing.sorted_tables
     before = rollout.inventory(conn, protected)
     command.downgrade(config, rollout.OLD)
     assert rollout.inventory(conn, protected) == before

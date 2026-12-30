@@ -67,6 +67,9 @@ def test_all_prepared_rows_and_report_match_pre_refactor_hash(frozen_backup):
     assert "calendar_exports" not in prepared[0]
     assert prepared[0].pop("recurrence_anchors") == {}
     assert prepared[1]["counts"].pop("recurrence_anchors") == 0
+    for table in ("infographic_images", "infographic_defaults", "infographic_palettes"):
+        assert prepared[0].pop(table) == {}
+        assert prepared[1]["counts"].pop(table) == 0
     assert digest(prepared) == (
         "41a9e8cdfb1dd183e28d4e9bef7e073d0ca9a9ae07911004fa858fdc593ac01b"
     )
