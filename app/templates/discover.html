@@ -62,7 +62,7 @@
 {% if progress.active %}<p>可以離開這頁，完成後清單會自動更新。</p>{% endif %}
 <ul id="discovery-results">{% for item in progress.recent %}<li>{{ item.title }}：{{ item.result }}</li>{% endfor %}</ul></section>{% endif %}
 {% if failures %}<section id="failures" class="notice-failures"><h2>失敗（{{ failures|length }}）</h2>
-{% for job in failures %}<article class="notice-failure"><h3>{{ job.title }}</h3><p>{{ notice_issue(job.error_type,job.error_message) }} · 嘗試 {{ job.attempts }} 次</p><p><a href="/discover/{{ job.notice_id }}">詳情頁</a></p>
+{% for job in failures %}<article class="notice-failure"><h3>{{ job.title }}</h3><p>{{ notice_issue(job.error_type,job.error_message).removesuffix("。") }} · 嘗試 {{ job.attempts }} 次</p><p><a href="/discover/{{ job.notice_id }}">詳情頁</a></p>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/retry"><input type="hidden" name="action" value="retry"><button>重試</button></form>
 <form method="post" action="/discover/jobs/{{ job.notice_id }}/removed"><input type="hidden" name="action" value="removed"><button>標記已下架</button></form>
 {{ copy_report('處理公告',job.updated_at,job.notice_id) }}</article>{% endfor %}</section>{% endif %}

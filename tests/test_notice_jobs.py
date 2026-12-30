@@ -317,7 +317,10 @@ def test_retry_once_only_for_gateway_statuses(queue_web, statuses, state, attemp
             client.get(f"/discover/{job['notice_id']}").text, "html.parser"
         )
         explanation = detail.select_one(".notice-result [role=alert]").get_text()
-        assert explanation in listing.select_one(".notice-failure").get_text()
+        assert explanation.endswith("。")
+        assert listing.select_one(".notice-failure p").get_text() == (
+            f"{explanation.removesuffix('。')} · 嘗試 {attempts} 次"
+        )
         assert "原因不明" not in explanation and "HTTP" not in explanation
         assert str(statuses[-1]) not in explanation
         if statuses[-1] == 404:
@@ -354,6 +357,10 @@ def test_retry_remove_preserves_sources_and_suppresses_later_checks(queue_web):
     action(client)
     rows = jobs(connection)
     assert all(j["state"] == "failed" for j in rows)
+    assert (
+        "找不到指定頁面，公告可能已下架，請先開啟官方網址確認 · 嘗試 1 次"
+        in client.get("/discover").text
+    )
     first = fingerprint(one["urlLink"])[:24]
     second = fingerprint(two["urlLink"])[:24]
     assert action(client, "jobs/" + first + "/retry").status_code == 303
