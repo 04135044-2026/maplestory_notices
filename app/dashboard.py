@@ -16,6 +16,7 @@ from app import models as m
 from app.hidden_notice_actions import hidden_notice_view
 from app.images import official_image_url
 from app.notice_schedule import TAIPEI
+from app.routine_ui import pending
 from app.search import dashboard_activities
 from app.unmatched_notices import unmatched_view
 from app.writes import require_private_page
@@ -409,6 +410,17 @@ def overview(c, state, now):
             ),
         ]
     )
+    conflicts, reviews = read("活動日期", lambda: pending(c, now), ([], []))
+    for title, links, effect in (
+        ("官方日期不一致", conflicts, "目前先用活動頁的時間，請選一個。"),
+        ("官方改了日期", reviews, "目前仍用你確認的時間，請重新核對。"),
+    ):
+        if links:
+            tasks.append(
+                task(
+                    "活動日期", title, links, "個", effect, links[0]["href"], "核對時間"
+                )
+            )
     tasks.extend(read("摘要", lambda: summary_tasks(c), []))
     pictures, classification = read(
         "圖片",

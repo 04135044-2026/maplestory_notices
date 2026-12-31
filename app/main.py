@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import models as m
+from app import routine_ui
 from app.activity_titles import activity_title
 from app.admin_failures import draft_issue, notice_issue, service_reason, summary_issue
 from app.calendar import calendar_month
@@ -608,14 +609,43 @@ def create_app(
             media_type="text/javascript",
         )
 
+    @app.get("/routine.js")
+    def routine_script():
+        return Response(
+            (Path(__file__).parent / "static/routine.js").read_text(encoding="utf-8"),
+            media_type="text/javascript",
+        )
+
+    @app.post("/activities/{activity_id}/time", dependencies=[Depends(require_write)])
+    def change_time(
+        request: Request,
+        activity_id: str,
+        form: Annotated[dict, Depends(correction_form)],
+        connection: Annotated[Connection | None, Depends(search_connection)],
+    ):
+        if connection is None:
+            raise HTTPException(503, "尚未設定活動資料庫")
+        try:
+            saved = routine_ui.submit(connection, activity_id, form)
+        except routine_ui.FieldError as error:
+            return JSONResponse(
+                {"field": error.field, "message": str(error)}, status_code=422
+            )
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        return render_note(request, activity_id, connection, stale=not saved)
+
     @app.get("/activities/{activity_id}", response_class=HTMLResponse)
     def note_page(
         request: Request,
         activity_id: str,
         connection: Annotated[Connection | None, Depends(search_connection)],
     ):
+        return render_note(request, activity_id, connection)
+
+    def render_note(request, activity_id, connection, *, stale=False):
         note = note_result(connection, activity_id, for_display=True)
-        context = {"note": note}
+        context = {"note": note, "stale": stale}
         if not app.state.read_only and note["methods"]:
             from app.qa_keys import site_key_source
             from app.qa_store import available as qa_available
@@ -629,6 +659,7 @@ def create_app(
             request=request,
             name="activity.html",
             context=context,
+            status_code=409 if stale else 200,
         )
 
     def results(

@@ -1,0 +1,39 @@
+<style>
+#routine-time { font-size:.93rem; margin:.7rem 0; overflow-wrap:anywhere; scroll-margin-top:5rem; }
+#routine-time form { display:block; margin:0; }
+#routine-time :is(button,input) { padding:.28rem .55rem; }
+#routine-time :is(button,input[type=checkbox]) { width:auto; }
+#routine-time :is(button,input,[tabindex]) { scroll-margin-block:6rem; }
+#routine-time button:not([value=page],[value=routine],[value=manual]) { color:var(--deep); background:transparent; text-decoration:underline; border:0; }
+#routine-time summary { padding:0; color:var(--deep); cursor:pointer; }
+#routine-time details { margin:.45rem 0; border:none; padding:0; }
+.time-status, #time-editor { width:fit-content; max-width:100%; }
+#time-editor { padding-bottom:1rem; }
+.time-status:not(.time-warning) strong { color:var(--deep); background:var(--soft); padding:.1rem .5rem; border-radius:.35rem; }
+.time-warning { padding:.8rem; border:1px solid var(--pending-border); border-radius:.55rem; background:var(--pending-wash); }
+.time-cards { display:flex; flex-wrap:wrap; gap:.75rem; margin:.65rem 0; }
+.time-card, #time-editor fieldset { background:var(--surface); border:1px solid var(--line); border-radius:.5rem; min-width:0; width:fit-content; max-width:100%; padding:.65rem; }
+.time-card { display:grid; gap:.35rem; justify-items:start; }
+.time-point { display:inline-block; }
+.time-card mark { background:var(--pending-yellow); color:var(--ink); }
+#time-editor fieldset { margin:.65rem 0; }
+.time-row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:end; }
+.time-row label { display:block; width:fit-content; }
+.time-date { position:relative; display:flex; align-items:end; }
+.time-date input[type=date] { position:absolute; bottom:0; right:0; opacity:0; pointer-events:none; }
+.time-row input:not([type=checkbox]) { display:block; width:9em; }
+.time-row input[name$="-time"] { width:7em; }
+@media (min-width:701px) {
+  #time-editor fieldset { display:flex; flex-wrap:wrap; gap:.65rem; align-items:end; }
+  #time-error:not(:empty) { flex-basis:100%; }
+}
+#time-error, #time-update { color:var(--danger); font-weight:bold; }
+#routine-time [aria-invalid] { border-color:var(--danger); }
+@media(max-width:700px) {
+  .time-cards { flex-direction:column; }
+  .time-card { font-size:.88rem; }
+  .time-card .time-point:last-child { display:block; padding-left:2.6rem; }
+  .time-row { gap:.25rem; }
+  #routine-time .time-row input { padding:.3rem; }
+}
+</style>

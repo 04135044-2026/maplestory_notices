@@ -11,7 +11,9 @@
 {%- endmacro %}
 {% macro appearances(images) %}{% if images %}<section class="appearance-section"><h4>圖片預覽</h4><div class="appearance-previews">{% for image in images %}<figure><a href="{{ image.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ image.url }}" loading="lazy" alt="{{ image.title }}"></a><figcaption>{{ image.title }}</figcaption>{% if image.reviewed_content %}<details><summary>圖片裡的文字（已核對）</summary>{% with content=image.reviewed_content %}{% include "image_content.html" %}{% endwith %}</details>{% endif %}</figure>{% endfor %}</div></section>{% endif %}{% endmacro %}
 {% block title %}{{ (note.title)|activity_title }} · 活動筆記{% endblock %}
-{% block extra_head %}{% include "partial_assets.html" %}{% include "activity_style.html" %}{% endblock %}
+{% block extra_head %}{% include "partial_assets.html" %}{% include "activity_style.html" %}
+{% if note.routine or stale %}{% include "routine_style.html" %}{% if not read_only %}<script src="/routine.js" defer></script>{% endif %}{% endif %}
+{% endblock %}
 {% block content %}
 {% if not note.methods %}
 <nav class="activity-nav"><a href="/">← 返回</a><a class="official-button" href="{{ note.official_url }}" target="_blank" rel="noopener noreferrer">官方公告 ↗</a><a href="/activities/{{ note.id }}/infographic">一圖懶人包</a></nav>
@@ -29,6 +31,7 @@
 </nav></div>
 <div class="activity-state">{{ state_badge(note) }}</div>
 <dl class="activity-meta">{% for row in note.display|activity_header_rows %}<div class="summary-row" data-label="{{ row.label }}"><dt>{{ row.label }}：</dt><dd>{% if row.eligibility %}{{ row.text|key_terms('參加資格') }}{% else %}{{ row.text }}{% endif %}</dd></div>{% endfor %}</dl>
+{% if note.routine or stale %}{% include "routine.html" %}{% endif %}
 </header>
 {% if not read_only and qa_available %}<details class="qa-activity" id="activity-question" open><summary>問這個活動（含同一篇公告的其他活動）</summary><form method="post" action="/qa" class="qa-form" data-loading="chat-search"><input type="hidden" name="activity_id" value="{{ note.id }}"><label>問題<textarea name="question" maxlength="300" rows="2" required placeholder="這個活動有哪些獎勵？"></textarea></label><label><input type="checkbox" name="include_all" value="1"> 也找已結束與尚未開始的活動</label><button{% if not qa_key_ready %} disabled{% endif %}>發問</button></form><p>目前活動優先，包含同一篇公告的其他活動。</p>{% if not qa_key_ready %}<p>尚未設定 Gemini 金鑰</p>{% endif %}</details>{% endif %}
 {% if note.needs_reanalysis %}<p role="status">這個活動缺少可引用的官方原文，內容僅供瀏覽，不能作為回答依據</p>{% endif %}

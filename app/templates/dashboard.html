@@ -10,7 +10,7 @@
 .dashboard h3,.dashboard p{margin:0;grid-column:1;font-size:1rem}
 .dashboard h3 span{background:var(--soft);padding:.15em .45em;border-radius:.3em;font-size:.86em;margin-right:.55em}
 .dashboard article p,.dashboard details,.automatic small{font-size:.92rem;color:var(--muted)}
-.dashboard article a{grid-column:2;grid-row:1/span 2;padding:.42rem .72rem;background:var(--deep);color:var(--surface);border-radius:.4rem;text-decoration:none}
+.dashboard article>a{grid-column:2;grid-row:1/span 2;padding:.42rem .72rem;background:var(--deep);color:var(--surface);border-radius:.4rem;text-decoration:none}
 .dashboard details{grid-column:1/-1;padding:0;border:none;margin:0}
 .dashboard summary{color:var(--deep);width:fit-content;padding:0}
 .dashboard ul{margin:.4rem 0;max-height:14rem;overflow:auto}
@@ -33,7 +33,7 @@
     <h3><span>{{ t.area }}</span>{{ t.title }} · {{ t.names|length }} {{ t.unit }}</h3>
     <p>{{ t.effect }}</p>
     <a href="{{ t.href }}">{{ t.action }}</a>
-    <details><summary>看是哪些</summary><ul>{% for name in t.names %}<li>{{ name }}</li>{% endfor %}</ul></details>
+    <details><summary>看是哪些</summary><ul>{% for name in t.names %}<li>{% if name.href is defined %}<a href="{{ name.href }}">{{ name.title }}</a>{% else %}{{ name }}{% endif %}</li>{% endfor %}</ul></details>
   </article>
   {% else %}{% if not errors %}<p>目前沒有需要你處理的事</p>{% endif %}{% endfor %}
 </section>

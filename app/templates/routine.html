@@ -1,0 +1,103 @@
+{% set r = note.routine %}
+{% set edit = not read_only %}
+{% macro original(url) %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">看原文 ↗</a>{% endmacro %}
+{% macro published(n) %}（{{ n.published[5:]|replace('-', '/') }}）{% endmacro %}
+{% macro cards(adopt) %}
+<div class="time-cards">
+{% for key, title, url, other in [('page','活動頁',e.page_url,e.routine),('routine','開機公告',e.notice.url,e.page)] %}
+  <div class="time-card">
+    <strong>{{ title }}{% if key == 'routine' %}{{ published(e.notice) }}{% endif %}　{{ original(url) }}</strong>
+    {% for part in e[key] %}
+      {% set i = loop.index0 %}
+      <div>{% if e[key]|length > 1 %}第{{ loop.index }}波 {% endif %}
+      {% for side in ['start','end'] %}
+        {% set point = part[side] %}
+        <span class="time-point">{% if point.date != other[i][side].date %}<mark>{{ r.day(point.date) }}</mark>{% else %}{{ r.day(point.date) }}{% endif %}
+        {{ r.clock(point) or ('維護後' if side == 'start' and part.after_maintenance else '時刻未載明') }}</span>
+        {% if loop.first %} ～ {% endif %}
+      {% endfor %}</div>
+    {% endfor %}
+    {% if edit and adopt %}<button name="source" value="{{ key }}">採用這個時間</button>{% endif %}
+  </div>
+{% endfor %}
+</div>
+{% endmacro %}
+<section id="routine-time" aria-label="活動日期">
+{% if stale %}<p role="alert" tabindex="-1" id="time-update">官方資料剛更新，請重新核對</p>{% endif %}
+{% if r %}
+{% set e = r.evidence %}
+{% set manual = edit and e.routine and r.parts|length == e.page|length %}
+{% set warning = r.review or r.different and not r.choice %}
+{% if edit %}<form action="/activities/{{ note.id }}/time" method="post" novalidate>
+  <input type="hidden" name="revision" value="{{ r.revision }}">
+{% endif %}
+<div class="time-status{% if warning %} time-warning{% endif %}">
+  <div id="time-status" tabindex="-1" role="status">
+  {% if r.review %}<strong>官方改了日期，請重新確認</strong>
+  {% elif r.choice %}<strong>你已確認</strong> ·
+    {% if r.choice.source == 'routine' %}採用開機公告{{ published(r.notice) }} {{ original(r.notice.url) }}
+    {% elif r.choice.source == 'page' %}採用活動頁 {{ original(r.choice.origin.page_url) }}
+    {% else %}自行輸入{% endif %}
+    {% if manual %}<button type="button" data-edit-time>修改</button>{% endif %}
+    {% if edit %}<button name="source" value="auto">還原</button>{% endif %}
+  {% elif r.different %}<strong>官方日期不一致，目前先用活動頁的時間</strong>
+  {% elif r.filled %}日期和活動頁相同，時刻來自開機公告{{ published(r.notice) }} {{ original(r.notice.url) }}
+    {% if edit %}<button type="button" data-edit-time>修改時間</button>{% endif %}
+  {% else %}開機公告{{ published(r.notice) }}的日期和活動頁相同 {{ original(r.notice.url) }}
+    {% if edit %}<button type="button" data-edit-time>修改時間</button>{% endif %}
+  {% endif %}
+  </div>
+  {% if r.review %}
+    {% for line in r.changes %}<div>{{ line }}</div>{% endfor %}
+    <strong>目前仍用你確認的時間</strong>
+  {% endif %}
+  {% if warning %}
+    {% if e.routine %}{{ cards(true) }}{% endif %}
+    {% if edit %}
+      {% if r.review %}<button name="source" value="keep">維持我確認的時間</button>
+      {% else %}兩個都不對？{% endif %}
+      {% if manual %}<button type="button" data-edit-time>自行輸入時間</button>{% endif %}
+      {% if not e.routine %}<button name="source" value="auto">還原</button>{% endif %}
+    {% endif %}
+  {% elif r.choice and e.routine and (r.different or r.choice.origin.status == 'different') %}
+    <details><summary>看兩個官方日期</summary>{{ cards(false) }}</details>
+  {% endif %}
+</div>
+{% if edit %}
+{% if manual %}
+  <div id="time-editor" hidden>
+  {% for part in r.parts %}
+    {% set i = loop.index %}
+    <fieldset><legend>{{ '期間' if loop.length == 1 else '第' ~ i ~ '波' }}</legend>
+    {% for side, label in [('start','開始'),('end','截止')] %}
+      <div class="time-row">
+        <div class="time-date">
+          <label>{{ label }}日期<input name="{{ i }}-{{ side }}" value="{{ part[side].date }}" placeholder="YYYY-MM-DD" required></label>
+          <button type="button" data-calendar aria-label="選擇{{ label }}日期">日曆</button>
+          <input type="date" value="{{ part[side].date }}" aria-label="選擇{{ label }}日期" tabindex="-1">
+        </div>
+        <label>{{ label }}時刻<input name="{{ i }}-{{ side }}-time" value="{{ r.clock(part[side]) }}" placeholder="時刻未載明" title="HH:MM"></label>
+        {% if side == 'start' %}<label><input type="checkbox" name="{{ i }}-maintenance"{% if part.after_maintenance %} checked{% endif %}> 維護後</label>{% endif %}
+      </div>
+    {% endfor %}
+    </fieldset>
+  {% endfor %}
+  <button name="source" value="manual">儲存時間</button> <button type="button" data-cancel-time>取消</button>
+  </div>
+{% endif %}
+  <div role="alert" id="time-error"></div>
+</form>
+{% endif %}
+{% if e.routine %}
+  {% if e.supplements %}
+    <strong>開機公告補充{% if e.scope == 'parent' %}（{{ e.name }}）{% endif %}</strong>
+    {% for line in e.supplements %}<div>{{ line }}</div>{% endfor %}
+  {% endif %}
+  <details><summary>看開機公告這一段{% if e.scope == 'parent' and not e.supplements %}（{{ e.name }}）{% endif %}</summary>
+    <b>{{ e.heading }}</b>
+    {% for line in e.lines %}<div>{{ line }}</div>{% endfor %}
+    {{ original(e.notice.url) }}
+  </details>
+{% endif %}
+{% endif %}
+</section>

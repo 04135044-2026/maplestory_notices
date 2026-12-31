@@ -428,6 +428,13 @@ def activity_note(
         is_v2=is_v2,
     )
     if for_display:
+        from app.routine_ui import panel
+
+        note["routine"] = panel(
+            connection,
+            activity_id,
+            periods[(activity_id, None)].get("participation", {}),
+        )
         attach_appearances(
             note, current["image_context"], evidence, image_records, links
         )
