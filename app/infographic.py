@@ -10,11 +10,19 @@ from app.activity_titles import activity_title
 from app.infographic_content import (
     condition_text,
     daily_offers,
-    level_text,
     period_label,
     reward_rows,
 )
 from app.infographic_documents import resolve_settings, saved_content, snapshot
+from app.infographic_prefill import (
+    EMPTY,
+    candidate_limits,
+    default_rewards,
+    page_rewards,
+    qualifications,
+)
+from app.infographic_prefill import facts as method_facts
+from app.infographic_svg import OVERFLOW, automatic_marks, render_infographic
 from app.periods import TAIPEI
 
 FIELD_LIMITS = {
@@ -22,11 +30,16 @@ FIELD_LIMITS = {
     "number_label": ("數字說明", 12),
     "advice": ("一句話建議", 40),
 }
-EMPTY = {"", "未載明／待確認", "公告未載明"}
 
 
 def reward_choices(note):
-    return reward_rows(note)
+    rows = reward_rows(note)
+    if rows or any(
+        (view.get("dated") or {}).get("groups")
+        for view in note["display"]["methods"].values()
+    ):
+        return rows
+    return page_rewards(note)
 
 
 def method_choices(note):
@@ -52,12 +65,9 @@ def project_infographic(note, values, *, now=None):
 
     def facts(label):
         return [
-            f["text"]
+            text
             for method in note["methods"]
-            for group in note["display"]["methods"][method["id"]]["groups"]
-            if group["label"] == label
-            for f in group["facts"]
-            if f["text"].strip() not in EMPTY
+            for text in method_facts(note["display"]["methods"][method["id"]], label)
         ]
 
     method_names = method_choices(note)
@@ -83,10 +93,15 @@ def project_infographic(note, values, *, now=None):
     rewards = (
         [c for c in choices if c["key"] in selected]
         if selected or values.get("explicit_rewards")
-        else free[:3]
+        else default_rewards(choices)
     )
     # An unqualified catalog echo of the title carries no reward information.
-    if not selected and not values.get("explicit_rewards") and len(choices) == 1:
+    if (
+        not selected
+        and not values.get("explicit_rewards")
+        and len(choices) == 1
+        and "original" not in choices[0]
+    ):
         only = choices[0]
         if (
             not only["source"]
@@ -98,32 +113,22 @@ def project_infographic(note, values, *, now=None):
     rewards = [dict(row) for row in rewards]
     for row in rewards:
         edit = values.get("reward_edits", {}).get(row["key"], {})
-        if not row["condition"].isdecimal():
+        if "original" in row or not row["condition"].isdecimal():
             row["label"] = edit.get("condition", row["label"]).strip()
         row["name"] = edit.get("name", row["name"]).strip()
         if edit.get("image"):
             row["image"] = edit["image"]
     rewards = [r for r in rewards if r["name"]][:5]
-    title = "可以拿什麼"
-    remaining = len(choices) - len(rewards)
-    footer = f"還有 {remaining} 項獎勵" if remaining else ""
-    if len(free) < len(choices):
-        mixed = any(r["paid"] for r in rewards)
-        if not mixed:
-            title += "（免費）"
-        left = len(free) - sum(not r["paid"] for r in rewards)
-        counts = [(left, "免費"), (remaining - left, "付費通行證")]
-        footer = (
-            "還有 "
-            + "、".join(f"{count} 項{kind}獎勵" for count, kind in counts if count)
-            if remaining
-            else ""
-        )
-        for row in rewards:
-            row["recipient"] = (row["paid"] or "免費") if mixed else ""
-    for row in rewards:
-        if row["recipient"]:
-            row["label"] += f"（{row['recipient']}）"
+    auto_rewards = not selected and not values.get("explicit_rewards") and not document
+    eligibility = facts("參加資格")
+    eligibility.extend(
+        r["text"]
+        for r in note["display"]["summary_rows"]
+        if r["label"] in {"參加資格", "版本共用資格"}
+    )
+    requirements = qualifications(eligibility)
+    limit_choices = candidate_limits(facts("限制"), requirements)
+    limits = values.get("limits", limit_choices[:3])
     periods = []
     for kind in ("participation", "claim"):
         candidates = [
@@ -145,30 +150,18 @@ def project_infographic(note, values, *, now=None):
                     "text": "／".join(dict.fromkeys(candidates)),
                 }
             )
-    eligibility = facts("參加資格")
-    eligibility.extend(
-        [
-            r["text"]
-            for r in note["display"]["summary_rows"]
-            if r["label"] in {"參加資格", "版本共用資格"}
-        ]
-    )
     data = {
         "title": activity_title(note["title"]),
-        "eligibility": "；".join(dict.fromkeys(eligibility)),
+        "requirements": values.get("requirements", requirements),
         "periods": periods,
         "date": period_label(periods),
-        "level": level_text(eligibility),
+        "level": "",  # Previous readers still access this snapshot key.
         "days": days,
         "common": common,
         "theme": values.get("theme", "over"),
         "extra": values.get("extra", []),
         "steps": [s for s in steps if s.strip()][:3],
-        "rewards": rewards,
-        "remaining": remaining,
-        "reward_title": title,
-        "reward_footer": footer,
-        "limits": facts("限制")[:1],
+        "limits": limits,
         "choices": choices,
         "method_choices": method_names,
         "checked_methods": default_methods(note) if selection is None else selection,
@@ -178,7 +171,7 @@ def project_infographic(note, values, *, now=None):
         "stale": [k for k in selected if k not in known],
         **{key: values.get(key, "") for key in FIELD_LIMITS},
     }
-    for key in ("title", "date", "level", "steps", "limits"):
+    for key in ("title", "date", "level", "steps"):
         if key in values:
             data[key] = values[key]
     data["steps"] = [step for step in data["steps"] if step.strip()]
@@ -190,7 +183,65 @@ def project_infographic(note, values, *, now=None):
     if "common" in values:
         data["common"] = values["common"]
     data["common"] = [s for s in data["common"] if s.strip()]
-    return saved_content(data, document, now)
+    for key in ("requirements", "limits"):
+        data[key] = [s for s in data[key] if s.strip()]
+    limits = data["limits"]
+    if "palette" in values:
+        data["palette"] = values["palette"]
+    data["limit_choices"] = limit_choices
+    data.update(reward_summary(choices, free, rewards))
+    if document:
+        frozen = saved_content(data, document, now)
+        if "marks" not in document["snapshot"]:
+            old = document["snapshot"].get("eligibility", "")
+            frozen["requirements"] = old.split("；") if old else []
+            frozen["marks"] = automatic_marks(frozen)
+        return frozen
+
+    auto_limits = "limits" not in values
+    while True:
+        data["marks"] = automatic_marks(data)
+        if not ((auto_limits and limits) or (auto_rewards and rewards)):
+            break
+        if OVERFLOW not in render_infographic(data).issues():
+            break
+        if auto_limits and len(limits) > 1:
+            limits.pop()
+        elif auto_rewards and len(rewards) > 3:
+            rewards.pop()
+        elif auto_limits and limits:
+            limits.pop()
+        else:
+            rewards.pop()
+        data.update(reward_summary(choices, free, rewards))
+    return data
+
+
+def reward_summary(choices, free, rewards):
+    rewards = [dict(row) for row in rewards]
+    title = "可以拿什麼"
+    remaining = len(choices) - len(rewards)
+    footer = f"還有 {remaining} 項獎勵" if remaining else ""
+    if len(free) < len(choices):
+        mixed = any(r["paid"] for r in rewards)
+        if not mixed:
+            title += "（免費）"
+        left = len(free) - sum(not r["paid"] for r in rewards)
+        counts = [(left, "免費"), (remaining - left, "付費通行證")]
+        footer = (
+            "還有 "
+            + "、".join(f"{count} 項{kind}獎勵" for count, kind in counts if count)
+            if remaining
+            else ""
+        )
+        for row in rewards:
+            row["recipient"] = (row["paid"] or "免費") if mixed else ""
+    for row in rewards:
+        if row["recipient"]:
+            row["label"] += f"（{row['recipient']}）"
+    return dict(
+        rewards=rewards, remaining=remaining, reward_title=title, reward_footer=footer
+    )
 
 
 def version_history(connection, activity_id, *, latest_only=False):
@@ -266,7 +317,9 @@ def draft_version(connection, note, form, history, *, now=None):
             for k, edit in settings["reward_edits"].items()
         ) and settings.get("explicit_rewards"):
             raise HTTPException(400, "請先勾選要放圖的獎勵")
-        data = project_infographic(note, {**values, **settings}, now=now)
+        data = project_infographic(
+            note, {**values, **settings, "palette": palette}, now=now
+        )
 
         values["document"] = {"settings": settings, "snapshot": snapshot(data, palette)}
     else:

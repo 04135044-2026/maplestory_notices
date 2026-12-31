@@ -52,6 +52,8 @@ def test_save_restore_only_append_and_leave_other_outputs_and_tables_unchanged(c
     before_html = web.get("/activities/" + aid).text
     home = web.get("/").text
     api = web.get("/api/search").json()
+    calendar = web.get("/calendar")
+    assert calendar.status_code == 200
     before = {
         t.name: connection.scalar(sa.select(sa.func.count()).select_from(t))
         for t in (
@@ -90,9 +92,11 @@ def test_save_restore_only_append_and_leave_other_outputs_and_tables_unchanged(c
     assert len(history) == 3 and history[0]["big_number"] == "26"
     assert history[-1] == first
     soup = BeautifulSoup(web.get(route).text, "html.parser")
-    assert soup.select_one('input[name="big_number"]')["value"] == "26"
+    assert not soup.select('[name="big_number"],[name="number_label"]')
+    assert "level:" not in soup.find("script", id="editor-data").text
     assert soup.select_one(".infographic-preview svg")["viewbox"] == "0 0 1080 1920"
     assert activity_note(connection, aid, now=FIXED_NOW) == before_note
+    assert web.get("/calendar").text == calendar.text
     assert search_catalog(connection, now=FIXED_NOW) == before_search
     assert evidence(connection, activity_id=aid) == before_qa
     assert web.get("/").text == home and web.get("/api/search").json() == api
@@ -548,7 +552,8 @@ def test_refresh_keeps_edits_formats_and_unmatched_selection(client, frozen_back
 
 
 @pytest.mark.database
-def test_legacy_62dbdff_reads_0033_version(test_database, frozen_backup, tmp_path):
+@pytest.mark.parametrize("revision", ["62dbdff", "45c194a"])
+def test_legacy_reads_new_version(revision, test_database, frozen_backup, tmp_path):
     import subprocess
     import sys
     from io import BytesIO
@@ -560,7 +565,7 @@ def test_legacy_62dbdff_reads_0033_version(test_database, frozen_backup, tmp_pat
     from app.infographic import save_version
 
     archive = subprocess.check_output(
-        ["git", "archive", "--format=zip", "62dbdff", "app", "eval/*.md", "eval/*.py"],
+        ["git", "archive", "--format=zip", revision, "app", "eval/*.md", "eval/*.py"],
         cwd=ROOT,
     )
     with ZipFile(BytesIO(archive)) as source:
@@ -569,7 +574,18 @@ def test_legacy_62dbdff_reads_0033_version(test_database, frozen_backup, tmp_pat
     def seed(connection):
         import_backup(connection, frozen_backup)
         aid, note, _ = chosen(connection)
-        save_version(connection, note, {"action": ["save"], "advice": ["新版"]}, [])
+        save_version(
+            connection,
+            note,
+            {
+                "action": ["save"],
+                "advice": ["新版"],
+                "settings": [
+                    '{"requirements":["Lv120"],"limits":["每日一次","每週兩次","每月一次"]}'
+                ],
+            },
+            [],
+        )
         return aid
 
     script = """
@@ -589,7 +605,7 @@ with engine.connect() as conn:
     assert version_history(conn,aid)[0]["advice"]=="新版"
     app.dependency_overrides[search_connection]=lambda:conn
     with TestClient(app) as web:
-        for suffix in ["/infographic",""]:
+        for suffix in ["/infographic","","/infographic/download/svg"]:
             result=web.get("/activities/"+aid+suffix)
             assert result.status_code==200
 """
@@ -706,6 +722,80 @@ def test_0032_legacy_version_survives_upgrade(client):
     )
     assert version_history(connection, aid)[0]["advice"] == "舊版"
     assert web.get(route + "/download/svg").status_code == 200
+
+
+@pytest.mark.database
+def test_preserve_manual_picks_and_frozen_marks_on_download_and_restore(
+    client, monkeypatch
+):
+    import json
+    from copy import deepcopy
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    from app import infographic
+
+    web, connection, _ = client
+    aid, note, route = chosen(connection)
+    rows = reward_choices(note)[-5:]
+    body = dict(
+        settings=json.dumps(
+            dict(
+                requirements=["等級120以上"],
+                steps=["每日任務"],
+                limits=["每月一次", "不交換", "每日領取"] * 2,
+                explicit_rewards=True,
+            )
+        ),
+        selected_rewards=[r["key"] for r in rows],
+    )
+    assert web.post(route + "/preview", data=body).status_code == 200
+    assert not version_history(connection, aid)
+    assert submit(web, route, **body).status_code == 303
+    first = version_history(connection, aid)[0]
+    saved = first["document"]["snapshot"]
+    assert saved["limits"] == ["每月一次", "不交換", "每日領取"] * 2
+    assert [r["key"] for r in saved["rewards"]] == body["selected_rewards"]
+    assert saved["marks"]["ranges"]["requirements"] == [[[0, 7]]]
+    svg = web.get(route + "/download/svg").content
+    assert b"#FFE066" in svg
+
+    png = web.get(route + "/download/png").content
+    with ZipFile(BytesIO(web.get(route + "/download/zip").content)) as z:
+        assert z.read("0-full.png") == png
+        assert any(f.endswith("-requirements.png") for f in z.namelist())
+    assert len(version_history(connection, aid)) == 1
+    before = deepcopy(first["document"])
+    legacy = deepcopy(before)
+    for field in ("marks", "requirements"):
+        del legacy["snapshot"][field]
+    legacy["settings"].pop("requirements")
+    legacy["snapshot"]["level"] = "Lv120"
+    legacy["settings"]["limits"] = ["舊版"]
+    legacy["snapshot"]["limits"] = ["舊版"]
+    old_id = connection.scalar(
+        m.infographic_versions.insert()
+        .values(activity_id=aid, **{**empty_values(), "document": legacy})
+        .returning(m.infographic_versions.c.id)
+    )
+    assert web.get(route).status_code == 200
+    assert web.get(route + "/download/png").status_code == 200
+    assert (
+        submit(web, route, action="restore", version_id=str(old_id)).status_code == 303
+    )
+    assert "舊版" in web.get(route + "/download/svg").text
+
+    def changed_rules(data):
+        return {**saved["marks"], "color": "000000"}
+
+    monkeypatch.setattr(infographic, "automatic_marks", changed_rules)
+    assert (
+        submit(web, route, action="restore", version_id=str(first["id"])).status_code
+        == 303
+    )
+    assert web.get(route + "/download/svg").content == svg
+    assert version_history(connection, aid)[0]["document"] == before
+    assert len(version_history(connection, aid)) == 4
 
 
 @pytest.mark.database

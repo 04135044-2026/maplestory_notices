@@ -75,13 +75,178 @@ def synthetic_note(methods=1, rewards=7):
     return note
 
 
+def page_note(**groups):
+    note = synthetic_note(rewards=0)
+    note["display"]["methods"]["m0"]["groups"] = [
+        {"label": label, "facts": [{"text": text} for text in texts]}
+        for label, texts in groups.items()
+    ]
+    return note
+
+
+def test_page_rewards_keep_unmatched_source_and_scope():
+    note = page_note(獎勵=["彩券", "禮物"], 取得條件=["彩券：" + "條" * 25])
+    second = synthetic_note(methods=2, rewards=0)
+    note["methods"].append(second["methods"][1])
+    note["display"]["methods"]["m1"] = {
+        "groups": [{"label": "取得條件", "facts": [{"text": "禮物：通關"}]}]
+    }
+    rows = reward_choices(note)
+    assert not any(row["condition"] for row in rows)
+    assert rows[0]["original"] == "彩券：" + "條" * 25
+    assert not rows[1]["original"]
+
+
+def test_other_sources_and_long_page_condition_remain_verbatim():
+    original = "星塵：" + "完成" * 13
+    note = page_note(獎勵=["星塵"], 取得條件=[original])
+    choices = reward_choices(note)
+    assert choices[0]["original"] == original and choices[0]["condition"] == ""
+    note["rewards"] = [dict(method_id="m0", name="表格券")]
+    assert [r["name"] for r in reward_choices(note)] == ["表格券"]
+
+
+def test_prefill_unique_before_repeat_and_official_order():
+    note = page_note()
+    note["rewards"] = [
+        dict(method_id="m0", name=name, condition=label)
+        for name, label in zip(
+            "甲甲乙丙丁戊", ["", "", "", "完成", "完成", "完成"], strict=True
+        )
+    ]
+    assert [r["name"] for r in project_infographic(note, {})["rewards"]] == list(
+        "甲乙丙丁戊"
+    )
+    assert not project_infographic(note, dict(explicit_rewards=True))["rewards"]
+
+
+def test_only_dates_and_boilerplate_are_not_restrictions():
+    note = page_note(
+        參加資格=["活動資格：初學者；參加條件：初學者專用", "原文資格：「初學者專用」"],
+        限制=[
+            "02/04 10:20～03/05 23:59",
+            "2月4日（星期一）",
+            "3/5維護後",
+            "營運政策另計",
+            "不可抗力",
+            "官方保留變更權利",
+            "初學者專用。",
+            "不可轉移",
+            "領取後綁定",
+            "限制交換",
+            "每日最多完成2次",
+        ],
+    )
+    data = project_infographic(note, empty_values())
+    assert data["requirements"] == ["初學者專用"]
+    assert data["limit_choices"] == [
+        "每日最多完成2次",
+        "不可轉移",
+        "領取後綁定",
+        "限制交換",
+    ]
+    assert data["limits"] == data["limit_choices"][:3]
+
+
+def test_selection_does_not_mutate_notes_and_does_not_mix_method_conditions():
+    note = page_note(獎勵=["紀念幣"], 取得條件=["紀念幣：通關"])
+    note["methods"].append(synthetic_note(methods=2, rewards=0)["methods"][1])
+    note["display"]["methods"]["m1"] = page_note(獎勵=["紀念幣"])["display"]["methods"][
+        "m0"
+    ]
+    before = deepcopy(note)
+    data = project_infographic(note, {})
+    assert [row["label"] for row in data["choices"]] == ["通關", ""]
+    assert note == before
+
+
+def test_only_automatic_content_can_be_trimmed():
+    note = synthetic_note()
+    values = {
+        "steps": ["字" * 700],
+        "limits": ["完整內容"] * 4,
+        "explicit_rewards": True,
+        "selected_rewards": [r["key"] for r in reward_choices(note)[:5]],
+    }
+    data = project_infographic(note, values)
+    assert OVERFLOW in render_infographic(data).issues()
+    assert len(data["rewards"]) == 5 and data["limits"] == values["limits"]
+    auto = project_infographic(note, {"steps": values["steps"]})
+    assert auto["limits"] == [] and auto["rewards"] == []
+    assert OVERFLOW in render_infographic(auto).issues()
+
+
+def test_marks_across_lines_and_tight_layout():
+    values = dict(
+        requirements=["字" * 18 + "等級150以上"],
+        steps=["每日簽到"],
+        limits=["每月一次"],
+        extra=["補充", "每週簽到"],
+        advice="每日完成",
+    )
+    data = project_infographic(page_note(), values)
+    doc = render_infographic(data)
+    assert not doc.issues()
+    assert [c.key for c in doc.cards] == [
+        "title",
+        "requirements",
+        "steps",
+        "limits",
+        "extra",
+        "advice",
+    ]
+    for card in doc.cards[1:]:
+        assert "#FFE066" in doc.svg(card.key)
+    assert doc.svg("requirements").count("#FFE066") == 2
+    assert doc.cards[1].lines[1]["y"] > doc.cards[1].lines[0]["y"]
+    for count in range(4, 25):
+        dense = project_infographic(
+            page_note(), dict(values, limits=["每日簽到"] * count)
+        )
+        layout = render_infographic(dense)
+        if layout.cards[1].lines[1]["y"] == layout.cards[1].lines[0]["y"]:
+            assert not layout.issues()
+            break
+    else:
+        pytest.fail("no left heading")
+
+
+def test_prefill_from_method_facts_without_tables():
+    note = page_note(
+        獎勵=["雪花", "雪人帽", "銀章"],
+        取得條件=["完成任務：雪花", "集滿印章（對應雪人帽）", "銀章：通關"],
+        獎勵數量=["雪花：12個", "銀章：2枚"],
+    )
+    data = project_infographic(note, empty_values())
+    assert [(r["name"], r["label"], r["quantity"]) for r in data["rewards"]] == [
+        ("雪花", "完成任務", "12"),
+        ("雪人帽", "集滿印章", None),
+        ("銀章", "通關", None),
+    ]
+
+
+def test_prefill_later_conditions_and_frequency():
+    note = page_note(限制=["道具無法交換", "每日最多完成2次"])
+    note["rewards"] = [
+        {"method_id": "m0", "name": name, "condition": condition}
+        for name, condition in zip(
+            "甲乙丙丁戊己庚",
+            ["", "", "初級", "中級", "高級", "專家", "大師"],
+            strict=True,
+        )
+    ]
+    data = project_infographic(note, empty_values())
+    assert [r["name"] for r in data["rewards"]] == list("丙丁戊己庚")
+    assert data["limits"] == ["每日最多完成2次", "道具無法交換"]
+
+
 def test_method_route_and_fallback_fact_order_without_mutation():
     note = synthetic_note(methods=7)
     before = deepcopy(note)
     data = project_infographic(note, empty_values())
     assert data["steps"] == ["進入場地", "收集任務道具", "兌換獎勵"]
-    assert [r["name"] for r in data["rewards"]] == ["獎勵 0", "獎勵 1", "獎勵 2"]
-    assert data["remaining"] == 46 and len(data["limits"]) == 1
+    assert [r["name"] for r in data["rewards"]] == [f"獎勵 {i}" for i in range(5)]
+    assert data["remaining"] == 44 and len(data["limits"]) == 3
     assert note == before
     for count in (1, 2):
         note = synthetic_note(methods=count)
@@ -167,7 +332,7 @@ def test_empty_blocks_collapse_and_png_dimensions_and_embedded_font(monkeypatch)
     assert struct.unpack(">II", png[16:24]) == (1080, 1920)
     values.update(big_number="123", advice="建議文字")
     cards = render_infographic(project_infographic(note, values)).cards
-    assert [c.key for c in cards] == ["title", "number", "advice"]
+    assert [c.key for c in cards] == ["title", "advice"]
     assert cards[1].y > cards[0].y + cards[0].height
 
 
@@ -197,8 +362,14 @@ def test_method_defaults_explicit_selection_stale_and_repeat_rows():
     note["methods"][1]["title"] = "共同資格"
     data = project_infographic(note, empty_values())
     assert "共同資格" not in data["checked_methods"]
-    assert [r["name"] for r in data["rewards"]] == ["獎勵 0", "獎勵 1", "獎勵 0"]
-    assert data["remaining"] == 11
+    assert [r["name"] for r in data["rewards"]] == [
+        "獎勵 0",
+        "獎勵 1",
+        "獎勵 0",
+        "獎勵 1",
+        "獎勵 0",
+    ]
+    assert data["remaining"] == 9
     values = {**empty_values(), "selected_methods": ["路線 3", "共同資格", "舊方法"]}
     data = project_infographic(note, values)
     assert data["steps"] == ["共同資格", "路線 3"]
@@ -217,8 +388,8 @@ def test_safe_area_level_steps_and_independent_crop():
     assert doc.cards[0].y >= 78
     assert doc.cards[-1].y + doc.cards[-1].height <= SAFE_BOTTOM
     assert not doc.issues()
-    number = next(c for c in doc.cards if c.key == "number")
-    assert [line["text"] for line in number.lines] == ["等級", "Lv101", "項獎勵", "123"]
+    assert all(card.key != "number" for card in doc.cards)
+    assert data["requirements"] == ["等級 101 以上角色"]
     steps = next(c for c in doc.cards if c.key == "steps")
     assert [line["text"] for line in steps.lines if line["text"].isdecimal()] == [
         "1",
@@ -299,7 +470,7 @@ def test_official_rows_spans_conditions_and_independent_selections():
         "簽到次數 2(左側)",
         "羊毛球7",
     ]
-    assert [r["column"] for r in data["rewards"]] == [2, 4, 6]
+    assert [r["column"] for r in data["rewards"]] == [2, 4, 6, 2, 2]
     assert choices[2]["quantity"] == "1"
     values = {
         **empty_values(),
@@ -324,7 +495,7 @@ def test_daily_year_boundary_in_taipei(moment, states):
     note = synthetic_note(rewards=0)
     note["periods"][0]["text"] = "2026/12/06 00:00 ～ 2027/01/10 23:59"
     method = note["display"]["methods"]["m0"]
-    method["groups"] = []
+    method["groups"] = [{"label": "獎勵", "facts": [{"text": "每日贈品"}]}]
     method["dated"] = {
         "groups": [
             {
@@ -336,6 +507,7 @@ def test_daily_year_boundary_in_taipei(moment, states):
         ]
     }
     data = project_infographic(note, empty_values(), now=datetime.fromisoformat(moment))
+    assert not data["choices"]
     assert "36 天" in data["date"]
     assert [day["state"] for day in data["days"]] == states
     assert data["common"] == ["共同好禮"]
@@ -424,7 +596,9 @@ def test_levels_dates_extra_and_reminder():
     assert level_text(["參加資格：Lv.101以上，技能未達Lv3"]) == "Lv101"
     assert level_text(["入場等級：250"]) == "Lv250"
     data = project_infographic(synthetic_note(), empty_values())
-    data["extra"] = ["補充說明", "", "原文內容"]
+    data = project_infographic(
+        synthetic_note(), {"extra": ["補充說明", "", "原文內容"], "advice": "提醒"}
+    )
     doc = render_infographic(data)
     assert not doc.issues()
     assert [c.key for c in doc.cards][-2:] == ["extra", "advice"]
@@ -508,9 +682,9 @@ def test_pass_free_defaults_and_mixed_labels():
         {"kind": "text", "text": "購買【巔峰通行證】，可以獲得追加獎勵。"}
     )
     data = project_infographic(note, {})
-    assert [r["name"] for r in data["rewards"]] == ["券"] * 3
+    assert [r["name"] for r in data["rewards"]] == ["券"] * 4
     assert data["reward_title"] == "可以拿什麼（免費）"
-    assert data["reward_footer"] == "還有 1 項免費獎勵、4 項付費通行證獎勵"
+    assert data["reward_footer"] == "還有 4 項付費通行證獎勵"
     mixed = project_infographic(
         note, {"selected_rewards": [r["key"] for r in data["choices"][:2]]}
     )
@@ -563,8 +737,9 @@ def test_check3_catalog_merges_sources_and_methods_but_keeps_conditions_and_grou
         "簽到次數：1",
         "簽到次數：2",
         "簽到次數：1",
+        "簽到次數：1",
     ]
-    assert data["reward_footer"] == "還有 1 項獎勵"
+    assert data["reward_footer"] == ""
 
 
 def test_check3_same_official_cell_across_methods_keeps_two_real_rows():

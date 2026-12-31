@@ -48,9 +48,10 @@ class Settings(Options):
     title: str | None = None
     date: str | None = None
     level: str | None = None
+    requirements: list[str] | None = None
     steps: list[str] | None = Field(default=None, max_length=3)
     extra: list[str] = Field(default_factory=list)
-    limits: list[str] | None = Field(default=None, max_length=1)
+    limits: list[str] | None = None
     # Prefixes and suffixes may intentionally include spaces.
     formats: dict[
         str,
@@ -144,7 +145,14 @@ def resolve_settings(connection, raw, previous):
 
 
 def snapshot(data, palette):
-    live = {"choices", "method_choices", "checked_methods", "stale_methods", "stale"}
+    live = {
+        "limit_choices",
+        "choices",
+        "method_choices",
+        "checked_methods",
+        "stale_methods",
+        "stale",
+    }
     frozen = {k: v for k, v in data.items() if k not in live}
     frozen["palette"] = palette
     frozen["days"] = [dict(day, date=day["date"].isoformat()) for day in data["days"]]

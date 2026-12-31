@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from html import escape
 from io import BytesIO
+from itertools import product
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -13,6 +14,8 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageChops, ImageFilter, ImageFont, ImageOps
 from resvg_py import svg_to_bytes
+
+from app.key_terms import key_term_spans
 
 FONT_PATH = Path(__file__).parent / "assets/fonts/NotoSansTC.ttf"
 HEIGHT = 1920
@@ -317,9 +320,12 @@ class Card:
         *,
         center=False,
         outline=False,
+        marks=None,
     ):
         start = y
         lines = []
+        normalized = clean(value)
+        offset = 0
         for line in wrap(value, size, width, weight):
             length = text_width(line, size, weight)
             left = x + (width - length) / 2 if center else x
@@ -331,11 +337,30 @@ class Card:
                 if outline
                 else ""
             )
-            self.elements.append(
-                f'<text x="{left:g}" y="{y + size}" font-size="{size}"'
-                f' font-weight="{weight}" '
-                f'fill="#{color}" xml:space="preserve"{stroke}>{escape(line)}</text>'
-            )
+            offset = normalized.index(line, offset)
+            end = offset + len(line)
+            for left_index, right_index, marked in line_runs(offset, end, marks):
+                pos = left + text_width(normalized[offset:left_index], size, weight)
+                content = normalized[left_index:right_index]
+                ink = color
+                if marked:
+                    self.rect(
+                        pos - 3,
+                        y + round(size * 0.09),
+                        text_width(content, size, weight) + 6,
+                        round(size * 1.12),
+                        marks["color"],
+                        radius=6,
+                    )
+                    ink = marks["ink"]
+                border = "" if marked else stroke
+                self.elements.append(
+                    f'<text x="{pos:g}" y="{y + size}" font-size="{size}"'
+                    f' font-weight="{900 if marked else weight}" '
+                    f'fill="#{ink}" xml:space="preserve"{border}>'
+                    f"{escape(content)}</text>"
+                )
+            offset = end
             lines.append(
                 dict(
                     text=line,
@@ -541,23 +566,75 @@ def header(data, theme):
     return card
 
 
-def highlights(data, theme):
-    items = []
-    if data["level"].strip():
-        items.append(("等級", data["level"]))
-    if data["big_number"].strip() or data["number_label"].strip():
-        items.append((data["number_label"], data["big_number"]))
-    if not items:
-        return None
-    card = Card("number", theme)
-    w = WIDTH // len(items)
-    for i, (label, value) in enumerate(items):
-        x = 60 + i * w
-        y = card.text(label, x + 24, 16, w - 48, 40, theme.ink, 500)
-        card.text(value, x + 24, y, w - 48, 48, theme.ink, 900)
-        if i:
-            card.rect(x, 6, 4, card.height, theme.border)
-    card.panel()
+def line_runs(start, end, marks):
+    """Intersect this wrapped line with the saved spans in normalized text."""
+    cursor = start
+    for first, last in marks["ranges"] if marks else ():
+        if first >= end:
+            break
+        if last <= start:
+            continue
+        if first > cursor:
+            yield cursor, first, False
+        cursor = min(last, end)
+        yield max(start, first), cursor, True
+    if cursor < end:
+        yield cursor, end, False
+
+
+def automatic_marks(data):
+    color = "FFE066"
+    labels = {
+        "requirements": "參加資格",
+        "steps": "步驟",
+        "limits": "限制",
+        "extra": "限制",
+        "advice": "限制",
+    }
+    ranges = {}
+    for key, label in labels.items():
+        rows = [data[key]] if key == "advice" else data[key]
+        ranges[key] = [
+            [list(pair) for pair in key_term_spans(clean(value), label)]
+            if key != "extra" or i
+            else []
+            for i, value in enumerate(rows)
+        ]
+    return {"color": color, "ink": "000000", "ranges": ranges}
+
+
+def mark_style(data, key, index):
+    marks = data["marks"]
+    return {
+        "color": marks["color"],
+        "ink": marks.get("ink", "000000"),
+        "ranges": marks["ranges"][key][index],
+    }
+
+
+def section(data, key, heading, rows, theme, size, side):
+    card = Card(key, theme)
+    if side:
+        card.text(heading, 84, 16, 170, 40, theme.condition, 900)
+        start = 16
+        left = 264
+        top = 5
+    else:
+        card.heading(heading)
+        top = card.height + 4
+        start = top + 8
+        left = 84
+    for index, value in rows:
+        start = card.text(
+            value,
+            left,
+            start,
+            996 - left,
+            size,
+            theme.ink,
+            marks=mark_style(data, key, index),
+        )
+    card.panel(top, 12 if side else 14)
     return card
 
 
@@ -609,14 +686,23 @@ def schedule(data, theme, size):
     return result
 
 
-def steps_card(steps, t, size):
+def steps_card(data, t, size):
     card = Card("steps", t)
     card.heading("怎麼玩")
-    for i, step in enumerate(steps, 1):
+    for i, step in enumerate(data["steps"], 1):
         y = card.height + 10
         card.rect(60, y, 60, 60, t.accent, radius=min(30, t.radius))
         card.text(str(i), 60, y + 4, 60, 40, t.accent_text, 900, center=True)
-        card.text(step, 140, y, 880, size, t.title, outline=True)
+        card.text(
+            step,
+            140,
+            y,
+            880,
+            size,
+            t.title,
+            outline=True,
+            marks=mark_style(data, "steps", i - 1),
+        )
         card.height = max(card.height, y + 60)
     return card
 
@@ -647,7 +733,12 @@ def rewards_card(data, t, size):
         y = card.height + 12
         for i, row in enumerate(pictures):
             x = 60 + i * w
-            image = base64.b64encode(row["image"]).decode("ascii")
+            # Draft sizing precedes image loading. Digests occupy the same fixed frame.
+            image = (
+                base64.b64encode(row["image"]).decode("ascii")
+                if isinstance(row["image"], bytes)
+                else ""
+            )
             card.elements.append(
                 f'<image x="{x + 8}" y="{y}" width="{w - 28}" height="200"'
                 f' xlink:href="data:image/png;base64,{image}"/>'
@@ -705,42 +796,62 @@ def rewards_card(data, t, size):
 
 def render_infographic(data, *, background=""):
     theme = Theme(**data["palette"]) if "palette" in data else THEMES[data["theme"]]
-    for size in [42, 40, 38, 36, 34] if data["days"] else [46, 44, 42, 40]:
+    sizes = [42, 40, 38, 36, 34] if data["days"] else [46, 44, 42, 40]
+    for side, size in product((False, True), sizes):
+        body = max(40, size)
         cards = (
             [header(data, theme)]
             if data["title"].strip() or data["date"].strip()
             else []
         )
-        number = highlights(data, theme)
-        if number:
-            cards.append(number)
+        if data["requirements"]:
+            cards.append(
+                section(
+                    data,
+                    "requirements",
+                    "參加條件",
+                    enumerate(data["requirements"]),
+                    theme,
+                    body,
+                    side,
+                )
+            )
         cards.extend(schedule(data, theme, size))
         if data["steps"]:
-            cards.append(steps_card(data["steps"], theme, max(40, size)))
+            cards.append(steps_card(data, theme, body))
         if data["rewards"]:
             cards.append(rewards_card(data, theme, max(40, min(42, size))))
-        extra = [v for v in data["extra"] if v.strip()]
-        if extra:
-            card = Card("extra", theme)
-            for i, value in enumerate(extra):
-                card.text(
-                    value,
-                    84,
-                    card.height + 12,
-                    912,
-                    44 if i == 0 else 40,
-                    theme.condition if i == 0 else theme.ink,
+        if data["limits"]:
+            cards.append(
+                section(
+                    data, "limits", "限制", enumerate(data["limits"]), theme, body, side
                 )
-            card.panel()
-            cards.append(card)
-        tip = data["advice"].strip() or next(iter(data["limits"]), "")
-        if tip.strip():
+            )
+        extra = [(i, v) for i, v in enumerate(data["extra"]) if v.strip()]
+        if extra:
+            _, heading = extra.pop(0)
+            cards.append(
+                section(
+                    data, "extra", heading, extra, theme, body, side and bool(extra)
+                )
+            )
+        tip = data["advice"].strip()
+        if tip:
             card = Card("advice", theme)
-            card.text(tip, 86, 16, 908, max(40, size), theme.tip_text, 900)
+            card.text(
+                tip,
+                86,
+                16,
+                908,
+                body,
+                theme.tip_text,
+                900,
+                marks=mark_style(data, "advice", 0),
+            )
             card.panel(pad=20, fill=theme.tip)
             cards.append(card)
         top = 84
-        gap = 6 if data["days"] else 10
+        gap = 6 if data["days"] or side else 10
         free = SAFE_BOTTOM - top - sum(c.height for c in cards)
         if free >= gap * (len(cards) - 1):
             break

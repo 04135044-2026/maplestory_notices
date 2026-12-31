@@ -86,14 +86,27 @@ def install_infographics(app, templates, clock, connection_dependency):
             settings["theme"] = data["theme"]
         if error:
             settings.update(values.get("draft", {}))
-        original = project_infographic(note, empty_values(), now=instant)
+        original = (
+            project_infographic(note, empty_values(), now=instant)
+            if history or error or values.get("document")
+            else data
+        )
         if not settings.get("explicit_rewards") and not values.get("selected_rewards"):
             values = {**values, "selected_rewards": [r["key"] for r in data["rewards"]]}
         layout = draw(connection, data, values)
         source = {
             k: original[k]
-            for k in ("title", "date", "level", "steps", "limits", "days", "common")
+            for k in (
+                "title",
+                "date",
+                "requirements",
+                "steps",
+                "limits",
+                "days",
+                "common",
+            )
         }
+        source["days"] = [dict(day) for day in original["days"]]
         for day in source["days"]:
             day["date"] = day["date"].isoformat()
         active = {k: data[k] for k in source if k != "days"}
@@ -116,9 +129,10 @@ def install_infographics(app, templates, clock, connection_dependency):
             settings=settings,
             defaults=defaults,
             choices=choices,
+            limit_choices=original["limit_choices"],
             source=source,
             current=active,
-            limits={k: list(v) for k, v in FIELD_LIMITS.items()},
+            limits={"advice": ["提醒", FIELD_LIMITS["advice"][1]]},
             rows=data["rewards"],
             numbers={k: values.get(k, "") for k in FIELD_LIMITS},
             images=[]

@@ -169,7 +169,7 @@
   }
   const fields=$('fields');
   state.opacity ??= 1;
-  for(const [key,label] of Object.entries({title:'標題',date:'活動期間',level:'等級'})) {
+  for(const [key,label] of Object.entries({title:'標題',date:'活動期間'})) {
     state[key] ??= model.current[key];
     field(fields,label,state[key],source[key],v=>state[key]=v);
   }
@@ -180,6 +180,44 @@
       changed();
     };
   }
+  function lines(key, label) {
+    const caption=element('label', label+'（每行一項）');
+    const area=element('textarea');
+    area.setAttribute('aria-label', label);
+    state[key] ??= model.current[key].slice();
+    area.value=state[key].join('\n');
+    const candidates=element('div','','suggestions');
+    const help=element('div','','restore');
+    help.append('官方：'+(source[key].join(' ／ ')||'留白')+' ',button('還原',()=>{
+      area.value=source[key].join('\n');
+      area.dispatchEvent(new Event('input'));
+    }));
+    function sync() {
+      area.rows=Math.max(2,area.value.split('\n').length);
+      help.hidden=area.value===source[key].join('\n');
+      candidates.replaceChildren();
+      if(key!=='limits') return;
+      const more=model.limit_choices.filter(text=>!state.limits.includes(text));
+      if(more.length) candidates.append(element('p','另有 '+more.length+' 條官方限制沒有放進圖'));
+      for(const text of more) {
+        const row=element('div',text+' ');
+        row.append(button('加入',()=>{
+          area.value=[area.value.trimEnd(),text].filter(Boolean).join('\n');
+          area.dispatchEvent(new Event('input'));
+        }));
+        candidates.append(row);
+      }
+    }
+    area.oninput=()=>{
+      state[key]=area.value.split('\n').map(s=>s.trim()).filter(Boolean);
+      sync();
+      changed();
+    };
+    caption.append(area);
+    fields.append(caption,help,candidates);
+    sync();
+  }
+  lines('requirements','參加條件');
   state.steps ??= model.current.steps.slice();
   const stepFields=[];
   function listFields(key,names,official) {
@@ -202,8 +240,7 @@
     state.steps=selected.slice(0,3);
     stepFields.forEach((input,i)=>{input.value=state.steps[i]||''; input.dispatchEvent(new Event('input'));});
   };
-  state.limits ??= model.current.limits.slice();
-  listFields('limits',['提醒（已填一句話建議時優先顯示建議）'],source.limits);
+  lines('limits','限制');
   listFields('extra',['補充標題','補充第 1 行','補充第 2 行'],[]);
   state.offers ??= {};
   source.days.forEach(day=>{
@@ -542,7 +579,7 @@
       const label=element('b',model.rows.find(r=>r.key===key)?.label||row.label);
       labels.set(key,label);
       const edits=state.reward_edits[key]??={};
-      if(row.condition && /^\d+$/.test(row.condition)) {
+      if(row.original===undefined && row.condition && /^\d+$/.test(row.condition)) {
         card.append(label);
         if(!tables.has(row.table)){
           tables.add(row.table);
@@ -554,6 +591,7 @@
           card.append(element('p','同一表格共用條件寫法'),pair);
         }
       } else {
+        if(row.original) card.append(element('p','官方取得條件：'+row.original));
         field(card,'取得條件',edits.condition??row.label,row.label,v=>edits.condition=v);
       }
       field(card,'獎勵名稱',edits.name??row.name,row.name,v=>edits.name=v);
@@ -580,6 +618,7 @@
     box.checked=selected.has(row.key);
     boxes.set(row.key,box);
     label.append(box,' '+row.name+(row.quantity?' ×'+row.quantity:''),element('small',[row.paid?'付費 · '+row.paid:'',row.method,row.group].filter(Boolean).join(' · ')));
+    if(row.original) label.append(element('small','官方取得條件：'+row.original));
     $('catalog').append(label);
     box.onchange=()=>{
       if(box.checked && selected.size>=5) {box.checked=false;return message('最多選 5 項獎勵，請先取消一項。');}

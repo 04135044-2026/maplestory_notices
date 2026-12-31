@@ -33,10 +33,9 @@ KEY_TERM_RULES = (
 )
 
 
-def highlight_key_terms(text, label):
-    """Return safe HTML, preserving every character and allowing only three labels."""
+def key_term_spans(text, label):
     if label not in {"參加資格", "步驟", "限制"}:
-        return escape(text)
+        return []
     # Button names are literal source text, not constraints. Mask to keep offsets.
     buttons = [match.span() for match in re.finditer(r"【[^】]*】", text)]
     searchable = re.sub(r"【[^】]*】", lambda m: " " * len(m[0]), text)
@@ -68,6 +67,12 @@ def highlight_key_terms(text, label):
             merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
         else:
             merged.append((start, end))
+    return merged
+
+
+def highlight_key_terms(text, label):
+    """Return safe HTML, preserving every character and allowing only three labels."""
+    merged = key_term_spans(text, label)
     pieces, cursor = [], 0
     for start, end in merged:
         pieces.extend(
