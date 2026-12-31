@@ -177,6 +177,8 @@ def answer_view(connection, row):
     )
 
     def citation_text(citation):
+        if "time_reference" in citation:
+            return citation["time_reference"]["text"]
         ref = citation.get("image_reference")
         if ref:
             stale = image_contents.get(ref["url"]) != ref["content"]

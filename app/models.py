@@ -10,6 +10,7 @@ from app.recurrence_schema import table as recurrence_table
 from app.reward_class_schema import job_table
 from app.reward_class_schema import tables as reward_class_tables
 from app.reward_classes import FINE_CLASSES
+from app.routine_schema import tables as routine_tables
 from app.summary_job_schema import tables as summary_job_tables
 
 metadata = sa.MetaData(
@@ -865,3 +866,4 @@ retrieval_vectors = sa.Table(
 
 
 recurrence_anchors = recurrence_table(metadata)
+routine_matches, routine_choices = routine_tables(metadata)

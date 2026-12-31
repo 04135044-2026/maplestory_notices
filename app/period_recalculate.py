@@ -175,6 +175,9 @@ def apply_activity(connection, aid, *, read_only=False):
                 m.periods.delete().where(m.periods.c.activity_version_id == vid)
             )
             connection.execute(m.periods.insert(), rows)
+        from app.routine_store import refresh
+
+        refresh(connection)
         return {**result, "applied": bool(result["changes"])}
 
 

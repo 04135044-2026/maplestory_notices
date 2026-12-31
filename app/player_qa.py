@@ -454,6 +454,11 @@ class PlayerQA:
                         "source_id": block["source_id"],
                         "block_id": block["id"],
                         **(
+                            {"time_reference": block["time_reference"]}
+                            if "time_reference" in block
+                            else {}
+                        ),
+                        **(
                             {"image_reference": block["image_reference"]}
                             if "image_reference" in block
                             else {}
@@ -480,6 +485,12 @@ class PlayerQA:
             from app.image_evidence import PROMPT as IMAGE_PROMPT
 
             prompt += IMAGE_PROMPT
+        if any("time_reference" in b for c in contexts for b in c["blocks"]):
+            prompt += (
+                "\n有目前採用的參加時間時，以該段為準並引用其 id。"
+                "活動頁原文僅供核對。維護者確認的時間須註明來源，不得稱為官方原文。"
+                "開機公告補時刻時附公告連結。"
+            )
         from app.image_evidence import public_contexts
 
         messages = [

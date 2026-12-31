@@ -355,6 +355,10 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
                     result=result,
                 )
             )
+            if kind == "routine":
+                from app.routine_store import refresh
+
+                refresh(connection)
             return nid
     connection.execute(
         insert(m.notices)
@@ -563,6 +567,10 @@ def record_import(connection, url, checked_at, detail, prepared, error, candidat
     from app.manual_splits import reapply_splits
 
     reapply_splits(connection, checked_at, nid)
+    if not error and (kind == "routine" or old and old["kind"] == "routine"):
+        from app.routine_store import refresh
+
+        refresh(connection)
     return nid
 
 

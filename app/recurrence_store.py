@@ -119,6 +119,12 @@ def evidence_query(query, connection):
         sa.func.to_regclass(anchor_table_name(connection))
         .is_not(None)
         .label("anchors_available"),
+        sa.func.to_regclass(
+            anchor_table_name(connection).removesuffix("recurrence_anchors")
+            + "routine_matches"
+        )
+        .is_not(None)
+        .label("routine_available"),
     ).select_from(
         periods.outerjoin(
             evidence,
@@ -128,7 +134,7 @@ def evidence_query(query, connection):
     )
 
 
-def load(connection, values, *, rows=None):
+def load(connection, values, *, rows=None, official_only=False):
     ids = {aid for aid, _ in values}
     if not ids:
         return values
@@ -141,19 +147,51 @@ def load(connection, values, *, rows=None):
             )
             is not None
         )
+    from app import routine_store
+
     anchors = {}
+    times = {}
     if available:
         cache = request_anchors.get()
         key = (connection, anchor_table_name(connection))
         if cache is None or key not in cache:
-            for row in connection.execute(
-                sa.select(m.recurrence_anchors).order_by(m.recurrence_anchors.c.version)
-            ).mappings():
-                anchors[row["activity_id"]] = row["anchor"]
+            table = m.recurrence_anchors
+            query = sa.select(table.c.activity_id, table.c.anchor).order_by(
+                table.c.version
+            )
+            if (
+                rows[0]["routine_available"]
+                if rows
+                else routine_store.available(connection)
+            ):
+                latest = routine_store.batch_evidence().subquery()
+                query = (
+                    sa.select(
+                        sa.func.coalesce(
+                            table.c.activity_id, latest.c.activity_id
+                        ).label("activity_id"),
+                        table.c.anchor,
+                        latest.c.evidence,
+                        latest.c.decision,
+                    )
+                    .select_from(
+                        table.join(
+                            latest,
+                            table.c.activity_id == latest.c.activity_id,
+                            full=True,
+                        )
+                    )
+                    .order_by(table.c.version)
+                )
+            for row in connection.execute(query):
+                if row.anchor is not None:
+                    anchors[row.activity_id] = row.anchor
+                if getattr(row, "evidence", None) is not None:
+                    times[row.activity_id] = row
             if cache is not None:
-                cache[key] = anchors
+                cache[key] = (anchors, times)
         else:
-            anchors = cache[key]
+            anchors, times = cache[key]
     current = (
         m.activities.join(
             m.activity_versions,
@@ -236,7 +274,9 @@ def load(connection, values, *, rows=None):
                 or not (old.get("start") or old.get("end") or old.get("phases"))
             ):
                 value["participation"] = deepcopy(parsed)
-    return result
+    if official_only or not times:
+        return result
+    return routine_store.project(result, times)
 
 
 def inference_note(anchor):

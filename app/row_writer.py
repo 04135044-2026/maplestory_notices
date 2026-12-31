@@ -11,6 +11,8 @@ def write_rows(connection, rows, *, table_rewards=True):
     if any(
         rows.get(name)
         for name in (
+            "routine_choices",
+            "routine_matches",
             "watches",
             "correction_versions",
             "infographic_versions",
@@ -135,4 +137,8 @@ def write_rows(connection, rows, *, table_rewards=True):
             .where(m.activity_versions.c.id == vid)
             .values(watch_context=version["watch_context"])
         )
+    if rows.get("activities"):
+        from app.routine_store import refresh
+
+        refresh(connection)
     return reward_report

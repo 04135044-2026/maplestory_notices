@@ -204,6 +204,12 @@ def build_month(records, month, *, now, watched=False, notice=""):
             for kind, day, source, _missing in _boundaries(timeline):
                 if mid and (kind, day) in activity_dates:
                     continue
+                if kind in ("start", "end") and timeline.get("participation", {}).get(
+                    "confirmed_time"
+                ):
+                    from app.periods import period_text
+
+                    source = {**source, "text": period_text(timeline["participation"])}
                 add(kind, day, mid, label, source)
             if mid and "星期天楓之谷" in activity_title(record["activity_title"]):
                 grouped = date_groups(sources, timeline.get("participation", {}))

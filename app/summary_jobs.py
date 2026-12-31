@@ -40,7 +40,7 @@ def inventory(connection, notice_ids=None, *, read_only=False):
         query = query.where(m.notices.c.id.in_(notice_ids))
     ids = list(connection.scalars(query))
     contexts = load_contexts(connection, ids)
-    periods = database_timelines(connection)
+    periods = database_timelines(connection, official_only=True)
     old = set(
         connection.scalars(
             sa.select(m.facts.c.method_id).union(

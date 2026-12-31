@@ -113,4 +113,40 @@ def evidence(connection, *, activity_id=None, methods=None, whole_activities=Fal
                 ],
             }
         )
+    add_times(connection, result)
     return result
+
+
+def add_times(connection, contexts):
+    from app.periods import _current_period_query, _restore_timelines, period_text
+    from app.recurrence_store import evidence_query, load
+
+    ids = {c["activity_id"] for c in contexts}
+    if not ids:
+        return
+    query = _current_period_query().where(
+        m.periods.c.activity_id.in_(ids), m.periods.c.kind == "participation"
+    )
+    rows = connection.execute(evidence_query(query, connection)).mappings().all()
+    timelines = load(connection, _restore_timelines(rows), rows=rows)
+    for context in contexts:
+        aid, mid = context["activity_id"], context["method_id"]
+        period = timelines.get((aid, mid), {}).get("participation", {})
+        if "confirmed_time" not in period:
+            continue
+        text = (
+            "目前採用的參加時間：" + period_text(period) + "\n" + period["time_source"]
+        )
+        context["blocks"].insert(
+            0,
+            {
+                "id": f"time-{aid}-{mid or 'activity'}",
+                "source_id": "participation",
+                "text": text,
+                "time_reference": {
+                    "text": text,
+                    "url": period.get("routine_url"),
+                    "source": period["confirmed_time"],
+                },
+            },
+        )

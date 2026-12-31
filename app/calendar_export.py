@@ -49,6 +49,9 @@ def _points(timeline):
                 "phase": phase,
                 "point": point,
                 "source": part.get("source") or period.get("source") or {},
+                **(
+                    {"effective_period": period} if period.get("confirmed_time") else {}
+                ),
             }
 
 
@@ -313,6 +316,14 @@ def _fold(line):
     return "\r\n".join([*parts, current])
 
 
+def event_period(entry):
+    from app.periods import period_text
+
+    if "effective_period" in entry:
+        return period_text(entry["effective_period"])
+    return entry["source"].get("text", "")
+
+
 def export_calendar(activities, now, origin, options, *, start=None, end=None):
     lines = [
         "BEGIN:VCALENDAR",
@@ -379,7 +390,7 @@ def export_calendar(activities, now, origin, options, *, start=None, end=None):
             event(
                 [aid, mid, entry["kind"], entry["phase"]],
                 title,
-                description(mid, entry["source"], entry["source"].get("text", "")),
+                description(mid, entry["source"], event_period(entry)),
                 dtstart,
             )
         for a, b in activity.get("sessions", []):

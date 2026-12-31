@@ -529,7 +529,7 @@ def _restore_timelines(rows, require_search=False):
     return results
 
 
-def database_timelines(connection, *, require_search=False):
+def database_timelines(connection, *, require_search=False, official_only=False):
     """Batch current timelines and anchors, excluding reward/history rows."""
     from app.recurrence_store import evidence_query, load
 
@@ -538,7 +538,12 @@ def database_timelines(connection, *, require_search=False):
             evidence_query(_current_period_query(), connection)
         ).mappings()
     )
-    return load(connection, _restore_timelines(rows, require_search), rows=rows)
+    return load(
+        connection,
+        _restore_timelines(rows, require_search),
+        rows=rows,
+        official_only=official_only,
+    )
 
 
 def database_timeline(
@@ -547,10 +552,11 @@ def database_timeline(
     """Load current periods. Source presence is context, not verified evidence."""
     from app import models as m
 
-    query = _current_period_query().where(
-        m.periods.c.activity_id == activity_id,
-        m.periods.c.method_id == method_id,
-    )
+    # A single method also needs its parent's current dates for frozen choices.
+    scope = m.periods.c.method_id.is_(None)
+    if method_id is not None:
+        scope = scope | (m.periods.c.method_id == method_id)
+    query = _current_period_query().where(m.periods.c.activity_id == activity_id, scope)
     if supplement_notice:
         query = (
             query.add_columns(
@@ -569,14 +575,12 @@ def database_timeline(
     from app.recurrence_store import evidence_query
 
     rows = list(connection.execute(evidence_query(query, connection)).mappings())
-    result = _restore_timelines(rows).get((activity_id, method_id))
-    if not result:
+    values = _restore_timelines(rows)
+    if (activity_id, method_id) not in values:
         raise LookupError("No current periods for this activity or method")
     from app.recurrence_store import load
 
-    result = load(connection, {(activity_id, method_id): result}, rows=rows)[
-        (activity_id, method_id)
-    ]
+    result = load(connection, values, rows=rows)[(activity_id, method_id)]
     if supplement_notice:
         from app.notice_periods import announcement_period, with_announcement
 
@@ -669,6 +673,15 @@ def period_text(period, *, now=None):
     if period.get("permanent"):
         return "常駐活動"
     if period.get("phases"):
+        if period.get("confirmed_time"):
+            lines = []
+            for i, part in enumerate(period["phases"], 1):
+                match = PHASE.search((part.get("source") or {}).get("text", ""))
+                name = (
+                    re.sub(r"^[\s└]*|[：:]\s*$", "", match[0]) if match else f"第{i}波"
+                )
+                lines.append(name + " " + period_text(part))
+            return "\n".join(lines)
         if period.get("phase_rule") == "v2":
             return "\n".join(
                 re.sub(r"^[\s└]*|[：:]\s*$", "", PHASE.search(p["source"]["text"])[0])
@@ -687,10 +700,12 @@ def period_text(period, *, now=None):
             + period_text(p)
             for p in period["phases"]
         )
-    if not period.get("source"):
+    if not period.get("source") and not (
+        period.get("confirmed_time") or period.get("after_maintenance")
+    ):
         return "公告未載明"
     points = [p for p in (period.get("start"), period.get("end")) if p]
-    source = period["source"].get("text", "")
+    source = (period.get("source") or {}).get("text", "")
     if not points:
         # Imported agent sources can already contain the generated date label.
         # Clean repeated leading labels without changing evidence or parsing.
@@ -715,8 +730,17 @@ def period_text(period, *, now=None):
             label += datetime.fromtimestamp(point["exact"] / 1000, TAIPEI).strftime(
                 " %H:%M"
             )
+        elif not i and period.get("after_maintenance"):
+            label += " 維護後"
         labels.append(label)
     result = " ～ ".join(labels)
+    if (
+        period.get("after_maintenance")
+        and period.get("end", {}).get("exact") is not None
+    ):
+        return result
+    if period.get("confirmed_time") and any(p.get("exact") is None for p in points):
+        return result + "（時刻未載明）"
     if any(p.get("exact") is None for p in points):
         result += (
             f"（{source}，時刻待確認）"

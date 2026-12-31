@@ -261,7 +261,7 @@ def test_inventory_excludes_date_groups_using_own_sources(store, monkeypatch):
     monkeypatch.setattr(
         jobs,
         "database_timelines",
-        lambda *_: {
+        lambda *_, official_only: {
             (c["activity_id"], c["method_id"]): {
                 "participation": {
                     "start": {"date": "2026-02-01"},

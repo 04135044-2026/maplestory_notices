@@ -304,6 +304,11 @@ def assemble_contexts(
                         "method_id": source["method_id"],
                         "source_id": block["source_id"],
                         "block_id": block["id"],
+                        **(
+                            {"time_reference": block["time_reference"]}
+                            if "time_reference" in block
+                            else {}
+                        ),
                     }
                 )
     return {
