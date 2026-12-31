@@ -355,7 +355,8 @@ def timeline(item, method=None, *, strict_scope=True):
     }
 
 
-def compare(point, now):
+def compare(point, now, *, date_only_today=0):
+    """Compare at source precision. Exact ties always return zero."""
     if not point:
         return None
     if now.tzinfo is None:
@@ -364,7 +365,14 @@ def compare(point, now):
         value = now.timestamp() * 1000 - point["exact"]
         return (value > 0) - (value < 0)
     today = now.astimezone(TAIPEI).date().isoformat()
-    return None if today == point["date"] else -1 if today < point["date"] else 1
+    if today == point["date"]:
+        return date_only_today
+    return -1 if today < point["date"] else 1
+
+
+def _before_end(point, now):
+    # A date-only deadline is still ahead throughout its Taipei calendar day.
+    return compare(point, now, date_only_today=-1) == -1
 
 
 def _activity_state(periods, now):
@@ -391,12 +399,15 @@ def _activity_state(periods, now):
         if compare(phases[-1].get("end"), now) != 1:
             return "尚未開始"
         participation = {**participation, "end": phases[-1]["end"]}
-    start, end = (
-        compare(participation.get("start"), now),
-        compare(participation.get("end"), now),
+    start = compare(participation.get("start"), now)
+    # A lone participation deadline cannot establish an active period today.
+    end = compare(
+        participation.get("end"),
+        now,
+        date_only_today=-1 if start is not None else None,
     )
     claim_start = compare(claim.get("start") or opening.get("start"), now)
-    claim_end = compare(claim.get("end"), now)
+    claim_end = compare(claim.get("end"), now, date_only_today=-1)
     if start == -1:
         return "尚未開始"
     if start is not None and start >= 0 and end == -1:
@@ -630,7 +641,7 @@ def reward_availability(periods, now):
         if periods.get("deferredClaim"):
             return None
         if participation.get("permanent") or any(
-            started(p.get("start")) and compare(p.get("end"), now) == -1
+            started(p.get("start")) and _before_end(p.get("end"), now)
             for p in participation.get("phases", [participation])
         ):
             return "participation"
@@ -644,7 +655,7 @@ def reward_availability(periods, now):
         "claim"
         if starts
         and all(started(p) for p in starts)
-        and compare(claim.get("end"), now) == -1
+        and _before_end(claim.get("end"), now)
         else None
     )
 

@@ -11,7 +11,13 @@ from app import models as m
 from app.notice_periods import announcement_period
 from app.period_recalculate import apply_activity, plan_activity
 from app.period_reference import inferred_range, reference_date
-from app.periods import activity_state, period_text, timeline
+from app.periods import (
+    TAIPEI,
+    activity_state,
+    period_text,
+    reward_availability,
+    timeline,
+)
 from app.summary_content import prepare_input
 from app.summary_sources import load_contexts
 
@@ -66,6 +72,23 @@ def test_modern_phase_prefixes_and_gaps(second, connected):
     }
     periods = timeline(item)
     assert bool(periods["participation"].get("start")) == connected
+    for day in [
+        (2026, 12, 2),
+        (2027, 1, 12),
+        (2027, 1, 13 if connected else 20),
+        (2027, 2, 23),
+    ]:
+        for hour, minute in [(0, 0), (23, 59)]:
+            now = datetime(*day, hour, minute, tzinfo=TAIPEI)
+            assert activity_state(periods, now) == "進行中"
+            assert reward_availability(periods, now) == "participation"
+    if not connected:
+        for now in (
+            datetime(2027, 1, 13, tzinfo=TAIPEI),
+            datetime(2027, 1, 19, 23, 59, tzinfo=TAIPEI),
+        ):
+            assert activity_state(periods, now) == "尚未開始"
+            assert reward_availability(periods, now) is None
     assert activity_state(periods, datetime(2027, 1, 15, 4, tzinfo=UTC)) == (
         "進行中" if connected else "尚未開始"
     )

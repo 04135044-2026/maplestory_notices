@@ -109,6 +109,25 @@ def test_current_and_claim_groups_share_deadline_order_and_mixed_children_collap
 
 
 @pytest.mark.database
+def test_date_only_deadline_keeps_search_date_and_matches_activity(summary_db):
+    conn, nid, *_ = summary_db
+    reimport(
+        conn, html().replace("活動日期：未定", "活動日期：2026/12/31 ~ 2027/01/26")
+    )
+    now = datetime(2027, 1, 26, 15, 59, tzinfo=UTC)
+    row = next(
+        r
+        for r in search_catalog(conn, status="進行中", now=now, for_display=True)
+        if r["notice_id"] == nid and r["activity_title"] == "Activity"
+    )
+    note = activity_note(conn, row["activity_id"], now=now, for_display=True)
+    assert row["state"] == note["state"] == "進行中"
+    assert row["expiring_soon"] and note["expiring_soon"]
+    assert row["end_date"] == "2027-01-26"
+    assert row["participation_text"] == "2026/12/31 ～ 2027/01/26（時刻未載明）"
+
+
+@pytest.mark.database
 def test_routes_share_supplemented_state_without_period_writes(summary_db):
     conn, nid, *_ = summary_db
     reimport(conn, html())
