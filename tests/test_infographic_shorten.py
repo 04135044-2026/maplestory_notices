@@ -151,6 +151,48 @@ def test_daily_offer_limits(monkeypatch):
     assert fake_copy(monkeypatch, {"limits": repeats})["limits"] == repeats
 
 
+@pytest.mark.parametrize("offers", [{}, {"2032-05-06": ["布料染色免費"]}])
+def test_s1_existing_limit(monkeypatch, offers):
+    fields = {"offers": offers, "limits": ["每個角色每週最多可獲得6枚木章獲得限制"]}
+    short = "每角色每週最多6枚木章"
+    result = fake_copy(monkeypatch, {"limits": [short]}, fields)
+    assert result["limits"] == [short]
+
+
+def test_s1_shorten_again(monkeypatch):
+    fields = {"common": ["布料染色免費"], "limits": []}
+    first = "每個帳號每日限領5份花粉"
+    fields["limits"] = fake_copy(monkeypatch, {"limits": [first]}, fields)["limits"]
+    assert fields["limits"] == [first]
+    shorter = "每帳號每日限領5份花粉"
+    result = fake_copy(monkeypatch, {"limits": [shorter, "布料染色免費"]}, fields)
+    assert result["limits"] == [shorter]
+
+
+def test_s1_handwritten_limit_like_offer(monkeypatch):
+    fields = {
+        "common": ["織布機次數增加2次", "布料染色免費"],
+        "limits": ["織布機額外增加2次", "兌換前需先卸下披風"],
+    }
+    reply = {"limits": ["織布機+2次", "布料染色免費", "兌換前卸下披風"]}
+    result = fake_copy(monkeypatch, reply, fields)
+    assert result["limits"] == ["織布機+2次", "兌換前卸下披風"]
+
+
+def test_s1_combined_rules_and_omitted_draft(monkeypatch):
+    fields = {
+        "common": ["布料染色免費"],
+        "limits": [
+            "每個角色限領6枚木章",
+            "每週每角色限領6枚木章",
+            "每個帳號限領6枚木章",
+        ],
+    }
+    reply = {"limits": ["每角色限領6枚木章，需先組隊"]}
+    result = fake_copy(monkeypatch, reply, fields)
+    assert result["limits"] == [*reply["limits"], *fields["limits"][1:]]
+
+
 def test_exclude_admin_copy(monkeypatch):
     reply = dict(
         requirements=["滿30級", "未盡事宜依公告"],

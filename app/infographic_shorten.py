@@ -146,12 +146,15 @@ def gameplay_lines(text):
             yield line
 
 
-def offer_key(text):
-    text = compact(unicodedata.normalize("NFKC", text))
-    text = re.sub(r"^(?:每週都有|每週|每周|每日優惠)[:：]?", "", text)
+def normalize_bonus(text):
     text = re.sub(r"(?:次數)?(?:額外)?(?:增加|追加|提升|\+)", "+", text)
     text = re.sub(r"可?免費(?:搭乘|使用|參加)?(?=\d+次)", "免費", text)
     return text.strip("。;，,")
+
+
+def offer_key(text):
+    text = compact(unicodedata.normalize("NFKC", text))
+    return normalize_bonus(re.sub(r"^(?:每週都有|每週|每周|每日優惠)[:：]?", "", text))
 
 
 def offer_keys(fields):
@@ -161,20 +164,39 @@ def offer_keys(fields):
     return {offer_key(row) for row in rows if row.strip()}
 
 
+def limit_key(text):
+    # Ignore filler in shortened rules, keeping the subject, scope and amounts.
+    text = normalize_bonus(compact(unicodedata.normalize("NFKC", text)))
+    text = re.sub(r"每個(?=角色|帳號|帳戶|伺服器)", "每", text)
+    text = re.sub(r"(?<!不)(?:需要|需)先", "", text)
+    text = re.sub(r"(?<=最多)可?(?:獲得|取得|領取|領)", "", text)
+    return re.sub(r"(?:獲得|取得|領取)?限制$", "", text)
+
+
 def distinct_limits(lines, originals, offers):
-    # Keep existing draft lines even when they match a displayed offer.
+    # A draft rule takes precedence over the offer filter, even after shortening.
+    draft = {limit_key(s) for s in originals if s.strip()}
+
+    def repeated_offer(text):
+        return offer_key(text) in offers and limit_key(text) not in draft
+
     kept = []
+    shortened = set()
     for line in lines:
-        if offer_key(line) in offers:
+        if repeated_offer(line):
             continue
         clauses = [s.strip() for s in re.split(r"[；;，,。]", line) if s.strip()]
-        rules = [s for s in clauses if offer_key(s) not in offers]
+        rules = [s for s in clauses if not repeated_offer(s)]
+        shortened.update(limit_key(rule) for rule in rules)
         if rules == clauses:
             kept.append(line)
         elif rules:
             kept.append("，".join(rules))
+    shortened.update(limit_key(line) for line in kept)
     for original in originals:
-        if original.strip() and not any(compact(original) in compact(s) for s in kept):
+        if not original.strip() or limit_key(original) in shortened:
+            continue
+        if not any(compact(original) in compact(s) for s in kept):
             kept.append(original)
     return kept
 
