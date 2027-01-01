@@ -1,15 +1,33 @@
 {% raw %}
-  // Show omissions in the official wording. Insertions in the draft stay in the input.
+  // Match a longest common subsequence so an early repeat cannot hide later matches.
+  function retainedLetters(before,after) {
+    const fold=c=>/[！-～]/.test(c) ? c.normalize('NFKC') : c;
+    const left=before.map(fold),right=after.map(fold);
+    const lengths=Array.from({length:left.length+1},()=>new Uint32Array(right.length+1));
+    for(let i=1;i<=left.length;i++) {
+      for(let j=1;j<=right.length;j++) {
+        lengths[i][j]=left[i-1]===right[j-1] ? lengths[i-1][j-1]+1
+          : Math.max(lengths[i-1][j],lengths[i][j-1]);
+      }
+    }
+    const kept=new Set();
+    let i=left.length,j=right.length;
+    while(i && j) {
+      if(left[i-1]===right[j-1]) {
+        kept.add(i-1);
+        i--;
+        j--;
+      } else if(lengths[i-1][j]>=lengths[i][j-1]) i--;
+      else j--;
+    }
+    return kept;
+  }
   function showOfficial(help,original,value) {
     const before=[...original],after=[...value];
     const restore=help.querySelector('button');
     help.replaceChildren('官方：');
-    let cursor=0;
-    for(const c of before) {
-      const pos=after.indexOf(c,cursor);
-      if(pos<0) help.append(element('del',c));
-      else {help.append(c);cursor=pos+1;}
-    }
+    const kept=retainedLetters(before,after);
+    before.forEach((c,i)=>help.append(kept.has(i) ? c : element('del',c)));
     if(!before.length) help.append('留白');
     if(restore) help.append(' ',restore);
   }
@@ -86,7 +104,7 @@
   function verifyCopy(official) {
     const known=new Set(official),warnings=new Set();
     function check(label,value,max) {
-      const size=[...value].length;
+      const size=[...value.replaceAll('\n','')].length;
       if(size>max) warnings.add(label+'有 '+size+' 字，超過 '+max+' 字。');
       for(const number of value.match(/\d+(?:[/:.-]\d+)+|\d+年(?:\d+月(?:\d+日)?)?|\d+月\d+日|\d+時\d+分|\d+/g)||[]) {
         if(!known.has(number)) warnings.add(label+'的「'+number+'」在官方原文找不到。');
@@ -99,7 +117,7 @@
         if(key==='limits' && lines.length>3) warnings.add('限制超過 3 行。');
         lines.forEach((line,i)=>check(labels[key]+'第 '+(i+1)+' 行',line,20));
       } else if(key.startsWith('steps.')) check(input.getAttribute('aria-label'),input.value,16);
-      else check(labels[key],input.value.replaceAll('\n',''),{extra_title:8,extra:40,advice:24}[key]);
+      else check(labels[key],input.value,{extra_title:8,extra:40,advice:24}[key]);
     }
     const cards=rewardFields();
     for(const [i,row] of choices.entries()) {

@@ -121,6 +121,87 @@ def test_one_attempt_no_fallback(category, monkeypatch):
     assert calls == ["sonnet"]
 
 
+def fake_copy(monkeypatch, reply, fields=None, rewards=None):
+    def run(img, cwd, schema, prompt, **kwargs):
+        sent = json.loads(prompt.splitlines()[-1])["fields"]
+        assert isinstance(sent["extra"], str)
+        assert isinstance(sent["extra_title"], str)
+        return {**OUTPUT, **reply}, {}, ""
+
+    monkeypatch.setattr(image_cli, "claude", run)
+    return ai.shorten("Claude", "sonnet", [], fields or {}, rewards or {})["data"]
+
+
+def test_exclude_admin_copy(monkeypatch):
+    reply = dict(
+        requirements=["滿30級", "未盡事宜依公告"],
+        steps=["找守衛入場", "請洽客服"],
+        limits=["每日限進場兩次", "主辦單位保留修改權", "入場券不可交易"],
+        extra_title="注意事項",
+        extra="不可抗力得取消\n異常取得的物品將回收",
+        advice="請聯絡客服",
+    )
+    result = fake_copy(monkeypatch, reply)
+    assert result == dict(
+        OUTPUT,
+        requirements=["滿30級"],
+        steps=["找守衛入場"],
+        limits=["每日限進場兩次", "入場券不可交易"],
+    )
+    manual = {"advice": "請聯絡客服"}
+    assert fake_copy(monkeypatch, {"advice": ""}, manual)["advice"] == manual["advice"]
+    rules = ["每次消耗一把鑰匙", "鑰匙無法丟棄"]
+    result = fake_copy(
+        monkeypatch,
+        dict(
+            limits=["滿30級", "3/17", *rules],
+            requirements=["滿30級"],
+            extra_title="規則",
+            extra="依營運政策處理\n主辦方保留調整權",
+            advice="未規定事項請看網站",
+        ),
+    )
+    assert result["limits"] == rules
+    assert result["extra_title"] == result["extra"] == result["advice"] == ""
+    mixed = fake_copy(
+        monkeypatch,
+        dict(
+            limits=["每週限領一次；主辦方有權變更內容"],
+            extra="隊長先入場。聯絡客服查詢。",
+            advice="未盡事項另行公告",
+        ),
+    )
+    assert mixed["limits"] == ["每週限領一次"]
+    assert mixed["extra"] == "隊長先入場"
+    assert mixed["advice"] == ""
+
+
+def test_unwrap_json_copy(monkeypatch):
+    reply = dict(
+        requirements=['["持有鑰匙"]'],
+        steps=['"開門"'],
+        limits=["[隊伍]最多四人"],
+        extra_title='["路線"]',
+        extra='["先往南","再往東"]',
+        advice='{"note":"帶地圖"}',
+        rewards={"1": {"name": '["[精製]指南針"]', "condition": '["抵達"]'}},
+    )
+    reward = dict(name="[精製]指南針", condition="抵達", shared=False)
+    literal = '["東"]'
+    preserved = fake_copy(monkeypatch, {"advice": literal}, {"advice": literal})
+    assert preserved["advice"] == literal
+    result = fake_copy(monkeypatch, reply, rewards={"1": reward})
+    assert result == dict(
+        requirements=["持有鑰匙"],
+        steps=["開門"],
+        limits=["[隊伍]最多四人"],
+        extra_title="路線",
+        extra="先往南\n再往東",
+        advice="帶地圖",
+        rewards={"1": {"name": "[精製]指南針", "condition": "抵達"}},
+    )
+
+
 def test_id_matching_and_official_checks(monkeypatch):
     rows = [
         dict(key=str(i), name="同名", condition=str(i), table="t", header="里程")
