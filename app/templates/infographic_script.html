@@ -84,11 +84,14 @@
       $('overflow').hidden=!result.overflow;
       for (const [key,label] of Object.entries(result.labels)) {
         const line=labels.get(key);
-        if(line) line.textContent=label;
+        if(line) updateCondition(key,label);
       }
       if(dirty && !saving && submittedRevision!==id && !$('palette-result').textContent) message('預覽已更新 · 尚未儲存');
     } catch(e) {
-      if (id===revision && submittedRevision!==id) message('預覽未更新。'+e.message);
+      if (id===revision) {
+        for(const paint of markFields) paint();
+        if(submittedRevision!==id) message('預覽未更新。'+e.message);
+      }
     } finally {
       previewing=false;
       if(id!==revision) {clearTimeout(timer); refresh();}
@@ -159,8 +162,14 @@
       help.hidden=original===undefined || original===input.value;
       warn.textContent=max && [...input.value].length>max ? ' 超過 '+max+' 字，請縮短再儲存。' : '';
     }
+    const compare=parent.classList.contains('pick');
+    if(compare) {
+      input.addEventListener('input',()=>showOfficial(help,original,input.value));
+      showOfficial(help,original,input.value);
+    }
     const restore=button('還原',()=>{input.value=original; input.dispatchEvent(new Event('input'));});
-    help.append('官方：'+(original||'留白')+' ',restore);
+    if(!compare) help.append('官方：'+(original||'留白')+' ');
+    help.append(restore);
     input.oninput=()=>{sync(); apply(input.value); changed();};
     sync();
     caption.append(warn,input);
@@ -237,7 +246,7 @@
   };
   lines('limits','限制');
   state.extra ??= [];
-  field(fields,'補充標題',state.extra[0]??'',undefined,v=>state.extra[0]=v);
+  const extraTitle=field(fields,'補充標題',state.extra[0]??'',undefined,v=>state.extra[0]=v);
   lines('extra','補充內容');
   const [tipLabel,max]=model.limits.advice;
   const tip=markedField('advice',tipLabel,model.numbers.advice,value=>{
@@ -571,6 +580,9 @@
   state.reward_edits ??= {};
   state.formats ??= {};
   state.explicit_rewards=true;
+  function sharedCondition(row) {
+    return row.original===undefined && row.condition && /^\d+$/.test(row.condition);
+  }
   function picks() {
     const selectedRows=choices.filter(row=>selected.has(row.key));
     const images=selectedRows.filter(row=>state.reward_edits[row.key]?.image);
@@ -581,11 +593,13 @@
     for (const row of selectedRows) {
       const key=row.key;
       const card=element('section','','pick');
-      const label=element('b',model.rows.find(r=>r.key===key)?.label||row.label);
-      labels.set(key,label);
+      const label=element('b',model.rows.find(r=>r.key===key)?.label??row.label);
       const edits=state.reward_edits[key]??={};
-      if(row.original===undefined && row.condition && /^\d+$/.test(row.condition)) {
-        card.append(label);
+      if(sharedCondition(row)) {
+        const comparison=element('div','','restore');
+        labels.set(key,{label,comparison,original:row.label});
+        card.append(label,comparison);
+        updateCondition(key,label.textContent);
         if(!tables.has(row.table)){
           tables.add(row.table);
           const prefix=row.header?row.header+' ':'';
@@ -596,10 +610,13 @@
           card.append(element('p','同一表格共用條件寫法'),pair);
         }
       } else {
-        if(row.original) card.append(element('p','官方取得條件：'+row.original));
-        field(card,'取得條件',edits.condition??row.label,row.label,v=>edits.condition=v);
+        if(row.original && row.original!==row.label) card.append(element('p','官方取得條件：'+row.original));
+        const condition=field(card,'取得條件',edits.condition??row.label,row.label,v=>edits.condition=v);
+        condition.dataset.part='condition';
       }
-      field(card,'獎勵名稱',edits.name??row.name,row.name,v=>edits.name=v);
+      const name=field(card,'獎勵名稱',edits.name??row.name,row.name,v=>edits.name=v);
+      name.dataset.part='name';
+      card.dataset.key=key;
       if(edits.image) {
         const img=element('img','','thumb');
         img.alt='獎勵圖片'; img.src=imageUrl(edits.image);
@@ -645,6 +662,7 @@
     }
     message(found?'':'沒有符合的獎勵，請換個關鍵字。');
   };
+  {% endraw %}{% include "infographic_shorten.html" %}{% raw %}
   picks();
   $('background').hidden=false;
   let initial=formBody().toString();

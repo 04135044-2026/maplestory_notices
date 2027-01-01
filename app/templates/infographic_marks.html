@@ -40,8 +40,9 @@
     const runs=[];
     let start=0;
     for(const row of rows) {
-      const trimmed=row.trim();
-      if(trimmed) {
+      // Settings strips padding, but the standalone advice retains full-width spaces.
+      const trimmed=key!=='advice' ? row.trim() : row.replace(/^[^\S　]+|[^\S　]+$/gu,'');
+      if(trimmed.trim()) {
         const {offsets,value}=wordsInRow(trimmed,start+row.indexOf(trimmed));
         const ranges=marks.ranges[group][index]??[];
         ranges.forEach(([a,b],i)=>{
@@ -80,7 +81,21 @@
     heading.append(caption,toggle);
     box.append(view,area);
     fields.append(heading,box);
-    let runs=[],composing=false,pending=false;
+    let runs=[],previous=area.value,composing=false,pending=false;
+    // Move untouched spans by the edit delta until the server recomputes them.
+    function keepRuns() {
+      const next=area.value,delta=next.length-previous.length;
+      let prefix=0,end=previous.length;
+      while(prefix<Math.min(previous.length,next.length) && previous[prefix]===next[prefix]) prefix++;
+      while(end>prefix && end+delta>prefix && previous[end-1]===next[end+delta-1]) end--;
+      runs=runs.filter(run=>{
+        if(run.end<=prefix) return true;
+        if(run.start<end) return false;
+        run.start+=delta;
+        run.end+=delta;
+        return true;
+      });
+    }
     function selection() {
       const a=area.selectionStart,b=area.selectionEnd;
       const hits=runs.filter(run=>a===b ? a>run.start && a<run.end : b>run.start && a<run.end);
@@ -115,8 +130,10 @@
       changed();
     }
     function paint(marks) {
-      runs=marks ? runsFor(key,area.value,marks) : [];
-      pending=!marks;
+      if(marks) runs=runsFor(key,area.value,marks);
+      else keepRuns();
+      previous=area.value;
+      pending=false;
       view.replaceChildren();
       let cursor=0;
       for(const run of runs) {

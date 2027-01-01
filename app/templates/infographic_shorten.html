@@ -1,0 +1,206 @@
+{% raw %}
+  // Show omissions in the official wording. Insertions in the draft stay in the input.
+  function showOfficial(help,original,value) {
+    const before=[...original],after=[...value];
+    const restore=help.querySelector('button');
+    help.replaceChildren('官方：');
+    let cursor=0;
+    for(const c of before) {
+      const pos=after.indexOf(c,cursor);
+      if(pos<0) help.append(element('del',c));
+      else {help.append(c);cursor=pos+1;}
+    }
+    if(!before.length) help.append('留白');
+    if(restore) help.append(' ',restore);
+  }
+  function updateCondition(key,text) {
+    const {label,comparison,original}=labels.get(key);
+    label.textContent=text;
+    comparison.hidden=text===original;
+    if(!comparison.hidden) showOfficial(comparison,original,text);
+  }
+
+  const selector=$('short-model'),shorten=$('short-run'),undo=$('short-back');
+  const status=$('short-status'),checks=$('short-checks');
+  const preference='infographic-model';
+  try {
+    const last=localStorage.getItem(preference);
+    if([...selector.options].some(o=>o.value===last)) selector.value=last;
+    else localStorage.removeItem(preference);
+  } catch {}
+  selector.onchange=()=>{
+    try {localStorage.setItem(preference,selector.value);} catch {}
+  };
+
+  const copyFields=new Map([
+    ['requirements',$('mark-requirements')],...stepFields.map((field,i)=>['steps.'+i,field]),
+    ['limits',$('mark-limits')],['extra_title',extraTitle],['extra',$('mark-extra')],['advice',tip]
+  ]);
+  function rewardFields() {
+    const result=new Map();
+    for(const card of $('picked').querySelectorAll('[data-key]')) {
+      result.set(card.dataset.key,new Map([...card.querySelectorAll('[data-part]')].map(input=>[input.dataset.part,input])));
+    }
+    return result;
+  }
+  function snapshotCopy() {
+    return {
+      values:new Map([...copyFields].map(([key,input])=>[key,input.value])),
+      marks:structuredClone(state.mark_edits),color:state.mark_color,
+      edits:structuredClone(state.reward_edits),
+      formats:structuredClone(state.formats),
+      steps:state.steps.slice(),extra:state.extra.slice(),
+      checked:[...form.querySelectorAll('[name=selected_methods],[name=selected_rewards]')].filter(box=>box.checked)
+    };
+  }
+  function fill(input,value) {
+    input.value=value;
+    input.dispatchEvent(new Event('input'));
+  }
+  let beforeShort=null;
+  undo.onclick=()=>{
+    if(!beforeShort || shorten.disabled) return;
+    const saved=beforeShort;
+    for(const [key,input] of copyFields) fill(input,saved.values.get(key));
+    state.steps=saved.steps;
+    state.extra=saved.extra;
+    state.mark_edits=saved.marks;
+    state.mark_color=saved.color;
+    showColor(saved.color??model.marks.color);
+    state.reward_edits=saved.edits;
+    state.formats=saved.formats;
+    selected.clear();
+    for(const box of form.querySelectorAll('[name=selected_methods],[name=selected_rewards]')) {
+      box.checked=saved.checked.includes(box);
+      if(box.checked && box.name==='selected_rewards') selected.add(box.value);
+    }
+    picks();
+    changed();
+    beforeShort=null;
+    undo.hidden=true;
+    checks.hidden=true;
+    checks.replaceChildren();
+    status.textContent='已回到第一次改短前的文字、獎勵與標註。';
+  };
+
+  function verifyCopy(official) {
+    const known=new Set(official),warnings=new Set();
+    function check(label,value,max) {
+      const size=[...value].length;
+      if(size>max) warnings.add(label+'有 '+size+' 字，超過 '+max+' 字。');
+      for(const number of value.match(/\d+(?:[/:.-]\d+)+|\d+年(?:\d+月(?:\d+日)?)?|\d+月\d+日|\d+時\d+分|\d+/g)||[]) {
+        if(!known.has(number)) warnings.add(label+'的「'+number+'」在官方原文找不到。');
+      }
+    }
+    const labels={requirements:'參加條件',limits:'限制',extra_title:'補充標題',extra:'補充內容',advice:'提醒'};
+    for(const [key,input] of copyFields) {
+      if(key==='requirements'||key==='limits') {
+        const lines=input.value.split('\n').filter(s=>s.trim());
+        if(key==='limits' && lines.length>3) warnings.add('限制超過 3 行。');
+        lines.forEach((line,i)=>check(labels[key]+'第 '+(i+1)+' 行',line,20));
+      } else if(key.startsWith('steps.')) check(input.getAttribute('aria-label'),input.value,16);
+      else check(labels[key],input.value.replaceAll('\n',''),{extra_title:8,extra:40,advice:24}[key]);
+    }
+    const cards=rewardFields();
+    for(const [i,row] of choices.entries()) {
+      const parts=cards.get(row.key);
+      if(!parts) continue;
+      const name=parts.get('name').value,label='獎勵 '+(i+1);
+      check(label+' 名稱',name,14);
+      check(label+' 取得條件',parts.get('condition')?.value??labelsForShared(row),8);
+      const remaining=name.match(/\d+/g)??[];
+      for(const n of row.name.match(/\d+/g)??[]) {
+        const at=remaining.indexOf(n);
+        if(at<0) warnings.add(label+' 名稱少了官方名稱的數字「'+n+'」。');
+        else remaining.splice(at,1);
+      }
+    }
+    return [...warnings];
+  }
+  function labelsForShared(row) {
+    const [prefix,suffix]=state.formats[row.table];
+    return prefix+row.condition+suffix;
+  }
+  function applyShort(result,saved,modified,requested) {
+    const data=result.data,skipped=[];
+    const values={
+      requirements:data.requirements.join('\n'),limits:data.limits.join('\n'),
+      extra_title:data.extra_title,extra:data.extra,advice:data.advice
+    };
+    stepFields.forEach((input,i)=>values['steps.'+i]=data.steps[i]||'');
+    if(data.steps.length>3) skipped.push('步驟超過 3 步，多出的步驟沒有填入：'+data.steps.slice(3).join(' ／ '));
+    const cards=rewardFields();
+    for(const id of requested.keys()) {
+      if(!Object.hasOwn(data.rewards,id)) throw Error('獎勵來源已更新，請重新載入後再試。');
+    }
+    beforeShort??=saved;
+    for(const [key,input] of copyFields) {
+      if(modified.has(key) || input.value!==saved.values.get(key) ||
+         JSON.stringify(state.mark_edits[key])!==JSON.stringify(saved.marks[key])) {
+        skipped.push(input.getAttribute('aria-label'));
+        continue;
+      }
+      if(input.value!==values[key]) {
+        delete state.mark_edits[key];
+        fill(input,values[key]);
+      }
+    }
+    for(const [id,row] of requested) {
+      const parts=cards.get(row.key);
+      if(!parts) {
+        skipped.push('第 '+id+' 項獎勵（已取消勾選）');
+        continue;
+      }
+      for(const [part,input] of parts) {
+        if(modified.has(row.key)||modified.has(row.key+part)) {
+          skipped.push('第 '+id+' 項'+input.getAttribute('aria-label'));
+          continue;
+        }
+        fill(input,data.rewards[id][part]);
+      }
+    }
+    const warnings=verifyCopy(result.numbers);
+    if(tip.value.trim() && [...copyFields.values()].some(input=>input!==tip && input.value.includes(tip.value.trim()))) {
+      warnings.push('提醒與其他欄位重複。');
+    }
+    if(form.querySelector('.infographic-stale input:checked')) warnings.push('來源待確認的獎勵保留原樣，請到獎勵分頁核對。');
+    if(skipped.length) warnings.unshift('沒有填入（等待期間有修改或超出欄位）：'+skipped.join('、'));
+    checks.replaceChildren(...warnings.map(text=>element('li',text)));
+    checks.hidden=!warnings.length;
+    undo.hidden=false;
+    status.textContent='已用 '+result.model+' 改短（'+result.seconds+' 秒），請核對後再儲存。';
+    changed();
+  }
+
+  shorten.onclick=async()=>{
+    if(shorten.disabled) return;
+    const [provider,modelName]=selector.value.split('/');
+    const saved=snapshotCopy(),modified=new Set(),requested=new Map();
+    choices.forEach((row,i)=>{if(selected.has(row.key)) requested.set(String(i+1),row);});
+    const body=formBody();
+    body.set('provider',provider);
+    body.set('model',modelName);
+    function track(event) {
+      const input=event.target;
+      for(const [key,node] of copyFields) if(input===node) modified.add(key);
+      const card=input.closest('[data-key]');
+      if(card && input.dataset.part) modified.add(card.dataset.key+input.dataset.part);
+      if(input.name==='selected_rewards') modified.add(input.value);
+      if(input.name==='selected_methods') stepFields.forEach((_,i)=>modified.add('steps.'+i));
+    }
+    form.addEventListener('input',track,true);
+    form.addEventListener('change',track,true);
+    shorten.disabled=selector.disabled=undo.disabled=true;
+    status.textContent=provider+' · '+selector.selectedOptions[0].textContent+' 處理中，最多 120 秒。可以繼續編輯。';
+    try {
+      const result=await post('/shorten',body);
+      applyShort(result,saved,modified,requested);
+    } catch(error) {
+      status.textContent=error.message+' 本次未填入任何內容。';
+    } finally {
+      form.removeEventListener('input',track,true);
+      form.removeEventListener('change',track,true);
+      shorten.disabled=selector.disabled=undo.disabled=false;
+    }
+  };
+{% endraw %}

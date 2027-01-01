@@ -29,7 +29,7 @@ from app.periods import TAIPEI
 FIELD_LIMITS = {
     "big_number": ("大數字", 8),
     "number_label": ("數字說明", 12),
-    "advice": ("一句話建議", 40),
+    "advice": ("提醒", 40),
 }
 
 

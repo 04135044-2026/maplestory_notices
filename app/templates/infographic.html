@@ -81,6 +81,20 @@
 </section>
 <section id="copy" hidden>
 <h2>文字</h2>
+<section class="pick shorten">
+<h3>AI 幫我改短</h3>
+<div class="shorten-actions">
+<label>模型 <select id="short-model">
+{% for provider,options in editor.models.items() %}<optgroup label="{{ provider }}（訂閱）">
+{% for key,name in options.items() %}<option value="{{ provider }}/{{ key }}">{{ name }}{% if provider=='Claude' %}（最新版）{% endif %}</option>{% endfor %}
+</optgroup>{% endfor %}
+</select></label>
+<button type="button" class="primary" id="short-run">改短文字與獎勵</button>
+<button type="button" id="short-back" hidden>回到改短前</button>
+</div>
+<p id="short-status" role="status">改短參加條件、步驟、限制和已選獎勵，並試寫補充與提醒。看過後再按儲存。</p>
+<ul id="short-checks" hidden></ul>
+</section>
 <p>選取文字後按「標註」。選到已標註的字，或把游標放在標註裡，就能取消標註。同一欄相同的字會一起變更。</p>
 <div id="fields"></div>
 {% if data.method_choices or data.stale_methods %}<details><summary>用活動方法帶入步驟</summary>

@@ -1,6 +1,7 @@
 """Editor and SVG preview using the activity note's existing presentation."""
 
 import json
+from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
 from typing import Annotated
@@ -18,7 +19,9 @@ from pydantic import ValidationError
 from sqlalchemy import delete, inspect, select, text
 from sqlalchemy.engine import Connection
 
+from app import infographic_shorten as ai
 from app import models as m
+from app.image_cli import CliFailure
 from app.infographic import (
     FIELD_LIMITS,
     draft_version,
@@ -28,7 +31,7 @@ from app.infographic import (
     version_history,
 )
 from app.infographic_content import dated_states
-from app.infographic_documents import Crop, current_layout, draw, save_palette
+from app.infographic_documents import Crop, Settings, current_layout, draw, save_palette
 from app.infographic_images import (
     UPLOAD_LIMIT,
     image_content,
@@ -124,6 +127,7 @@ def install_infographics(app, templates, clock, connection_dependency):
             )
         )
         editor_state = dict(
+            models={} if request.app.state.read_only else ai.models(),
             palettes=palettes,
             frozen=doc.get("snapshot", {}).get("palette"),
             settings=settings,
@@ -161,6 +165,55 @@ def install_infographics(app, templates, clock, connection_dependency):
                 "error": error,
             },
         )
+
+    @app.post(
+        "/activities/{activity_id}/infographic/shorten",
+        dependencies=[Depends(require_write)],
+    )
+    def shorten(
+        activity_id: str,
+        request: Request,
+        form: Annotated[dict, Depends(correction_form)],
+    ):
+        if not ai.busy.acquire(blocking=False):
+            raise HTTPException(409, "已有改短請求處理中，請等完成後再試。")
+        try:
+            try:
+                provider = form["provider"][0]
+                model = form["model"][0]
+                draft = Settings.model_validate_json(form["settings"][0])
+                selected = form.get("selected_rewards", [])
+                if len(set(selected)) > 5:
+                    raise ValueError
+            except (KeyError, ValueError):
+                raise HTTPException(400, "請檢查文字與勾選的獎勵。") from None
+            # Release the connection before starting either CLI.
+            with contextmanager(connection_dependency)(request) as connection:
+                require_storage(connection)
+                note = note_for(connection, activity_id)
+                official, rewards = ai.material(note, draft, selected)
+            fields = draft.model_dump(
+                include={
+                    "title",
+                    "date",
+                    "requirements",
+                    "steps",
+                    "limits",
+                    "extra",
+                    "common",
+                    "offers",
+                    "level",
+                }
+            )
+            fields["advice"] = form.get("advice", [""])[0]
+            fields["methods"] = form.get("selected_methods", [])
+            result = ai.shorten(provider, model, official, fields, rewards)
+            result["numbers"] = sorted(ai.numbers("\n".join(official)))
+            return result
+        except CliFailure as error:
+            raise HTTPException(502, ai.MESSAGES[error.category]) from None
+        finally:
+            ai.busy.release()
 
     @app.get("/infographic-font.ttf")
     def preview_font():

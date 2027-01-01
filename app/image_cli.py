@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from app.image_rules import INITIAL
@@ -138,7 +139,7 @@ def clean_environment():
     }
 
 
-def codex(img, cwd, schema, prompt):
+def codex(img, cwd, schema, prompt, *, model=None, timeout=240):
     (cwd / "s.json").write_text(json.dumps(schema), "utf8")
     o = cwd / "o.json"
     r = subprocess.run(
@@ -163,8 +164,8 @@ def codex(img, cwd, schema, prompt):
             str(cwd / "s.json"),
             "-o",
             str(o),
-            "--image",
-            str(img),
+            *(["--model", model] if model else []),
+            *(["--image", str(img)] if img else []),
             "-",
         ],
         input=prompt,
@@ -173,13 +174,25 @@ def codex(img, cwd, schema, prompt):
         encoding="utf8",
         cwd=cwd,
         env=clean_environment(),
-        timeout=240,
+        timeout=timeout,
         **launch_options(),
     )
     if r.returncode:
         return None, None, r.stderr + r.stdout
     ev = [json.loads(line) for line in r.stdout.splitlines() if line.startswith("{")]
     u = next((e.get("usage") for e in ev if e.get("type") == "turn.completed"), None)
+    if img is None:
+        # Text calls can use the provider's resolved name when it is reported.
+        u = {
+            "model": next(
+                (
+                    event["model"]
+                    for event in reversed(ev)
+                    if isinstance(event.get("model"), str)
+                ),
+                None,
+            )
+        }
     return (
         (json.loads(o.read_text("utf8")) if o.exists() else None),
         u,
@@ -196,7 +209,8 @@ def codex(img, cwd, schema, prompt):
     )
 
 
-def claude(img, cwd, schema, prompt):
+def claude(img, cwd, schema, prompt, *, model="sonnet", timeout=240):
+    started = time.monotonic()
     status = subprocess.run(
         [*executable("claude"), "auth", "status", "--json"],
         capture_output=True,
@@ -204,7 +218,7 @@ def claude(img, cwd, schema, prompt):
         encoding="utf8",
         cwd=cwd,
         env=clean_environment(),
-        timeout=240,
+        timeout=timeout,
         **launch_options(),
     )
     try:
@@ -215,41 +229,41 @@ def claude(img, cwd, schema, prompt):
         raise CliFailure("login")
     if auth.get("loggedIn") is not True or auth.get("authMethod") != "claude.ai":
         raise CliFailure("login")
-    msg = {
-        "type": "user",
-        "message": {
-            "role": "user",
-            "content": [
-                {
-                    "type": "image",
-                    "source": {
-                        "type": "base64",
-                        "media_type": {
-                            ".png": "image/png",
-                            ".jpg": "image/jpeg",
-                            ".webp": "image/webp",
-                            ".gif": "image/gif",
-                        }[img.suffix],
-                        "data": base64.b64encode(img.read_bytes()).decode(),
-                    },
+    content = []
+    if img:
+        content.append(
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": {
+                        ".png": "image/png",
+                        ".jpg": "image/jpeg",
+                        ".webp": "image/webp",
+                        ".gif": "image/gif",
+                    }[img.suffix],
+                    "data": base64.b64encode(img.read_bytes()).decode(),
                 },
-                {"type": "text", "text": prompt},
-            ],
-        },
-    }
+            }
+        )
+    content.append({"type": "text", "text": prompt})
+    msg = {"type": "user", "message": {"role": "user", "content": content}}
+    remaining = timeout if img else timeout - (time.monotonic() - started)
+    if remaining <= 0:
+        raise subprocess.TimeoutExpired("claude", timeout)
     r = subprocess.run(
         [
             *executable("claude"),
             "-p",
             "--model",
-            "sonnet",
+            model,
             "--tools",
             "",
             "--safe-mode",
             "--strict-mcp-config",
             "--no-session-persistence",
             "--system-prompt",
-            "你負責抄寫圖片文字。",
+            "你負責抄寫圖片文字。" if img else "只依資料精簡文字。",
             "--input-format",
             "stream-json",
             "--output-format",
@@ -264,7 +278,7 @@ def claude(img, cwd, schema, prompt):
         encoding="utf8",
         cwd=cwd,
         env=clean_environment(),
-        timeout=240,
+        timeout=remaining,
         **launch_options(),
     )
     if r.returncode:
@@ -288,6 +302,24 @@ class CliFailure(Exception):
             if category == "missing_cli"
             else category
         )
+
+
+def failure_category(error):
+    message = error.lower()
+    category = "service"
+    if re.search(
+        r"quota exceeded|usage limit reached|rate_limit_exceeded|"
+        r"rate_limit_error|you.ve hit your limit",
+        message,
+    ):
+        category = "quota"
+    elif re.search(
+        r"please login|not logged in|authentication_error|invalid_api_key|"
+        r"please (?:log|sign) in",
+        message,
+    ):
+        category = "login"
+    return category
 
 
 def recognize(provider, content, mime, *, classify=False, rules=None, candidates=None):
@@ -319,21 +351,7 @@ def recognize(provider, content, mime, *, classify=False, rules=None, candidates
         except (ValueError, OSError):
             raise CliFailure("invalid_output") from None
         if data is None:
-            message = error.lower()
-            category = "service"
-            if re.search(
-                r"quota exceeded|usage limit reached|rate_limit_exceeded|"
-                r"rate_limit_error|you.ve hit your limit",
-                message,
-            ):
-                category = "quota"
-            elif re.search(
-                r"please login|not logged in|authentication_error|invalid_api_key|"
-                r"please (?:log|sign) in",
-                message,
-            ):
-                category = "login"
-            raise CliFailure(category)
+            raise CliFailure(failure_category(error))
         validate(data, schema)
         return {"data": data, "usage": usage}
 
