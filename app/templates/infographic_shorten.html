@@ -101,6 +101,45 @@
     status.textContent='已回到第一次改短前的文字、獎勵與標註。';
   };
 
+  function copyNumbers(text) {
+    const numbers=new Map();
+    const normalized=text.normalize('NFKC')
+      .replace(/(\d+)\s*年\s*(?=\d+\s*月)/g,'$1/')
+      .replace(/(\d+)\s*月\s*(\d+)\s*日?/g,'$1/$2')
+      .replace(/(\d+)\s*時\s*(\d+)\s*分?/g,'$1:$2')
+      .replace(/(\d{4})[.-](\d{1,2})[.-](\d{1,2})/g,'$1/$2/$3')
+      .replace(/(\d)[ \t]*([/:])[ \t]*(?=\d)/g,'$1$2');
+    for(const match of normalized.matchAll(/\d+(?:[/:.]\d+)*/g)) {
+      const key=match[0].replace(/(^|[/:])0+(?=\d)/g,'$1');
+      numbers.set(key,match[0]);
+    }
+    return numbers;
+  }
+  function missingNumbers(saved,applied) {
+    const present=new Set(),items=[];
+    function collect(text) {
+      for(const key of copyNumbers(text).keys()) present.add(key);
+    }
+    collect(state.title);
+    collect(state.date);
+    for(const input of copyFields.values()) collect(input.value);
+    for(const parts of rewardFields().values()) {
+      for(const input of parts.values()) collect(input.value);
+    }
+    for(const offers of Object.values(state.offers)) offers.forEach(collect);
+    (state.common??[]).forEach(collect);
+    for(const key of applied) {
+      const missing=[];
+      for(const [number,label] of copyNumbers(saved.values.get(key))) {
+        if(!present.has(number)) missing.push('「'+label+'」');
+      }
+      if(missing.length) {
+        const field=copyFields.get(key).getAttribute('aria-label');
+        items.push(element('li',field+'的'+missing.join('、')+'在改短後找不到。','missing-number'));
+      }
+    }
+    return items;
+  }
   function verifyCopy(official) {
     const known=new Set(official),warnings=new Set();
     function check(label,value,max) {
@@ -140,7 +179,7 @@
     return prefix+row.condition+suffix;
   }
   function applyShort(result,saved,modified,requested) {
-    const data=result.data,skipped=[];
+    const data=result.data,skipped=[],applied=[];
     const values={
       requirements:data.requirements.join('\n'),limits:data.limits.join('\n'),
       extra_title:data.extra_title,extra:data.extra,advice:data.advice
@@ -159,6 +198,7 @@
         continue;
       }
       if(input.value!==values[key]) {
+        if(key==='requirements'||key==='limits'||key.startsWith('steps.')) applied.push(key);
         delete state.mark_edits[key];
         fill(input,values[key]);
       }
@@ -183,8 +223,8 @@
     }
     if(form.querySelector('.infographic-stale input:checked')) warnings.push('來源待確認的獎勵保留原樣，請到獎勵分頁核對。');
     if(skipped.length) warnings.unshift('沒有填入（等待期間有修改或超出欄位）：'+skipped.join('、'));
-    checks.replaceChildren(...warnings.map(text=>element('li',text)));
-    checks.hidden=!warnings.length;
+    checks.replaceChildren(...missingNumbers(saved,applied),...warnings.map(text=>element('li',text)));
+    checks.hidden=!checks.childElementCount;
     undo.hidden=false;
     status.textContent='已用 '+result.model+' 改短（'+result.seconds+' 秒），請核對後再儲存。';
     changed();

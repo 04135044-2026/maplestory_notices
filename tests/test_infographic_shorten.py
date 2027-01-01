@@ -132,6 +132,25 @@ def fake_copy(monkeypatch, reply, fields=None, rewards=None):
     return ai.shorten("Claude", "sonnet", [], fields or {}, rewards or {})["data"]
 
 
+def test_daily_offer_limits(monkeypatch):
+    fields = {
+        "offers": {"2032-03-04": ["星砂合成費減半", "燈塔挑戰次數增加 4 次"]},
+        "common": ["紙船可免費搭乘 3 次"],
+        "limits": [],
+    }
+    repeats = ["星砂合成費減半", "燈塔挑戰+4次", "每週紙船免費3次"]
+    assert fake_copy(monkeypatch, {"limits": repeats}, fields)["limits"] == []
+    rules = ["燈塔每日限進入8次", "紙船需持票", "每人限兌換4次"]
+    result = fake_copy(monkeypatch, {"limits": [*repeats, *rules]}, fields)
+    assert result["limits"] == rules
+    mixed = fake_copy(monkeypatch, {"limits": ["燈塔挑戰+4次，需持票"]}, fields)
+    assert mixed["limits"] == ["需持票"]
+    fields["limits"] = ["星砂合成費減半", "請預留空位"]
+    result = fake_copy(monkeypatch, {"limits": repeats}, fields)
+    assert result["limits"] == fields["limits"]
+    assert fake_copy(monkeypatch, {"limits": repeats})["limits"] == repeats
+
+
 def test_exclude_admin_copy(monkeypatch):
     reply = dict(
         requirements=["滿30級", "未盡事宜依公告"],

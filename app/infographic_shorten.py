@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import tempfile
+import unicodedata
 from pathlib import Path
 from threading import Lock
 from time import monotonic
@@ -145,7 +146,41 @@ def gameplay_lines(text):
             yield line
 
 
+def offer_key(text):
+    text = compact(unicodedata.normalize("NFKC", text))
+    text = re.sub(r"^(?:每週都有|每週|每周|每日優惠)[:：]?", "", text)
+    text = re.sub(r"(?:次數)?(?:額外)?(?:增加|追加|提升|\+)", "+", text)
+    text = re.sub(r"可?免費(?:搭乘|使用|參加)?(?=\d+次)", "免費", text)
+    return text.strip("。;，,")
+
+
+def offer_keys(fields):
+    rows = list(fields.get("common") or [])
+    for offers in (fields.get("offers") or {}).values():
+        rows.extend(offers)
+    return {offer_key(row) for row in rows if row.strip()}
+
+
+def distinct_limits(lines, originals, offers):
+    # Keep existing draft lines even when they match a displayed offer.
+    kept = []
+    for line in lines:
+        if offer_key(line) in offers:
+            continue
+        clauses = [s.strip() for s in re.split(r"[；;，,。]", line) if s.strip()]
+        rules = [s for s in clauses if offer_key(s) not in offers]
+        if rules == clauses:
+            kept.append(line)
+        elif rules:
+            kept.append("，".join(rules))
+    for original in originals:
+        if original.strip() and not any(compact(original) in compact(s) for s in kept):
+            kept.append(original)
+    return kept
+
+
 def clean_copy(data, fields, rewards, official):
+    offers = offer_keys(fields)
     for key in ("requirements", "steps", "limits", "extra", "extra_title", "advice"):
         previous = fields.get(key) or []
         originals = previous if isinstance(previous, list) else previous.splitlines()
@@ -163,6 +198,8 @@ def clean_copy(data, fields, rewards, official):
         for original in originals:
             if ADMIN_COPY.search(compact(original)) and original not in lines:
                 lines.append(original)
+        if key == "limits" and offers:
+            lines = distinct_limits(lines, originals, offers)
         if isinstance(data[key], list):
             data[key] = lines
         else:
@@ -206,7 +243,15 @@ def shorten(provider, model, official, fields, rewards):
         "extra_title": extra[0] if extra else "",
         "extra": "\n".join(extra[1:]),
     }
-    prompt = INSTRUCTIONS + json.dumps(
+    instructions = INSTRUCTIONS
+    if offer_keys(fields):
+        instructions += (
+            "offers 各日優惠和 common 每週都有已分列顯示。"
+            "limits 不重述優惠、次數或其摘要，"
+            "也不把它們移去補充。保留目前 limits 手寫內容及優惠列未寫的實際限制，"
+            "同句混有優惠時只取限制。沒有其他限制且原欄空白時回傳空陣列。\n"
+        )
+    prompt = instructions + json.dumps(
         {"official": official, "fields": fields, "rewards": rewards}, ensure_ascii=False
     )
     start = monotonic()
