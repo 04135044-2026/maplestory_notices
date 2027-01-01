@@ -176,6 +176,70 @@ def test_only_automatic_content_can_be_trimmed():
     assert OVERFLOW in render_infographic(auto).issues()
 
 
+def test_manual_marks_merge_overlap_cancel_and_follow_literal_words():
+    values = dict(
+        limits=["最多領取3次，最多領取", "最多領取"],
+        steps=["最多領取", "最多領取"],
+        mark_edits={
+            "limits": {"add": ["最多領取"]},
+            "steps.1": {"add": ["最多領取"]},
+        },
+    )
+    note = page_note()
+    marks = project_infographic(note, values)["marks"]
+    ranges = marks["ranges"]
+    assert marks["sources"]["limits"][0][0] == {
+        "add": ["最多領取"],
+        "cancel": ["最多領取3次"],
+    }
+    assert ranges["limits"] == [[[0, 6], [7, 11]], [[0, 4]]]
+    assert ranges["steps"] == [[], [[0, 4]]]
+    values["mark_edits"]["limits"] = {"cancel": ["最多領取3次"]}
+    assert project_infographic(note, values)["marks"]["ranges"]["limits"] == [[], []]
+    values["limits"] = ["請先報名，再報名", "已截止"]
+    values["mark_edits"]["limits"] = {"add": ["報名"]}
+    assert project_infographic(note, values)["marks"]["ranges"]["limits"] == [
+        [[2, 4], [6, 8]],
+        [],
+    ]
+
+
+def test_manual_marks_keep_step_identity_and_overlapping_literal_offsets():
+    values = dict(
+        steps=["", "前   後", "前 後"],
+        limits=["票票票，票票"],
+        mark_edits={
+            "steps.1": {"add": ["前 後"]},
+            "limits": {"add": ["票票"]},
+        },
+    )
+    marks = project_infographic(page_note(), values)["marks"]
+    assert marks["ranges"]["steps"] == [[[0, 3]], []]
+    assert marks["ranges"]["limits"] == [[[0, 3], [4, 6]]]
+    assert marks["sources"]["limits"][0][0]["add"] == ["票票"]
+
+
+def test_manual_marks_color_and_wrapping():
+    values = dict(
+        requirements=["字" * 18 + "領取星光兌換券"],
+        extra=["", "星光", "星光"],
+        advice="星光",
+        mark_color="101020",
+        mark_edits={
+            "requirements": {"add": ["領取星光兌換券"]},
+            "extra": {"add": ["星光"]},
+        },
+    )
+    data = project_infographic(page_note(), values)
+    assert data["marks"]["ink"].upper() == "FFFFFF"
+    assert data["extra"] == ["補充", "星光", "星光"]
+    assert data["marks"]["ranges"]["extra"] == [[], [[0, 2]], [[0, 2]]]
+    assert data["marks"]["ranges"]["advice"] == [[]]
+    svg = render_infographic(data).svg("requirements").upper()
+    assert svg.count("#101020") == 2
+    assert svg.count('FILL="#FFFFFF"') >= 2
+
+
 def test_marks_across_lines_and_tight_layout():
     values = dict(
         requirements=["字" * 18 + "等級150以上"],

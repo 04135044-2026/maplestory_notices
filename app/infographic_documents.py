@@ -4,7 +4,7 @@ import re
 from dataclasses import asdict, fields
 from datetime import date
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy import select
@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app import models as m
 from app.infographic_content import dated_states
 from app.infographic_images import image_content, reward_png
-from app.infographic_palettes import THEME_NAMES, Colors
+from app.infographic_palettes import THEME_NAMES, Color, Colors
 from app.infographic_svg import THEMES, Theme, prepare_background, render_infographic
 
 
@@ -37,7 +37,19 @@ class RewardEdit(Options):
     image: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
+class MarkEdit(Options):
+    add: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
+    cancel: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
+
+
 class Settings(Options):
+    mark_color: Color = "ffe066"
+    mark_edits: dict[
+        Literal[
+            "requirements", "steps.0", "steps.1", "steps.2", "limits", "extra", "advice"
+        ],
+        MarkEdit,
+    ] = Field(default_factory=dict)
     top: Crop | None = None
     bottom: Crop | None = None
     dim: float = Field(default=0.5, ge=0, le=1)

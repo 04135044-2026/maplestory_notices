@@ -132,6 +132,7 @@ def install_infographics(app, templates, clock, connection_dependency):
             limit_choices=original["limit_choices"],
             source=source,
             current=active,
+            marks=data["marks"],
             limits={"advice": ["提醒", FIELD_LIMITS["advice"][1]]},
             rows=data["rewards"],
             numbers={k: values.get(k, "") for k in FIELD_LIMITS},
@@ -247,6 +248,7 @@ def install_infographics(app, templates, clock, connection_dependency):
         layout = draw(connection, data, values)
         return {
             "svg": layout.svg(embed=False),
+            "marks": data["marks"],
             "overflow": OVERFLOW in layout.issues(),
             "labels": {row["key"]: row["label"] for row in data["rewards"]},
         }

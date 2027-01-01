@@ -47,6 +47,15 @@
 <input type="hidden" name="settings" value="{{ editor.settings|tojson|forceescape }}">
 <section id="background">
 <h2>背景與配色</h2>
+<fieldset><legend>標註顏色</legend>
+<div class="swatches" id="mark-colors">
+{% for name,color in [('黃','ffe066'),('粉','ff9ec7'),('薄荷','6ff2c0'),('橘','ff9b3d'),('深紅','a3122a')] %}
+<button type="button" aria-label="{{ name }}" title="{{ name }}" data-mark="{{ color }}" style="background:#{{ color }}"></button>
+{% endfor %}
+<label>自訂 <input id="mark-color" type="color"></label>
+</div>
+<p>標註會自動搭配黑字或白字，只影響這張懶人包。</p>
+</fieldset>
 <div id="layers"></div>
 <fieldset><legend>整張蓋色</legend><div id="wash"></div></fieldset>
 <h3>配色</h3>
@@ -72,10 +81,8 @@
 </section>
 <section id="copy" hidden>
 <h2>文字</h2>
+<p>選取文字後按「標註」。選到已標註的字，或把游標放在標註裡，就能取消標註。同一欄相同的字會一起變更。</p>
 <div id="fields"></div>
-{% for key, item in editor.limits.items() %}
-<label>{{ item[0] }}（最多 {{ item[1] }} 字）<input type="text" name="{{ key }}" value="{{ editor.numbers[key] }}"><span class="reason"></span></label>
-{% endfor %}
 {% if data.method_choices or data.stale_methods %}<details><summary>用活動方法帶入步驟</summary>
 {% for name in data.method_choices+data.stale_methods %}
 <label><input type="checkbox" name="selected_methods" value="{{ name }}"{% if name in data.checked_methods %} checked{% endif %}>{{ name|activity_title }}{% if name in data.stale_methods %}（來源待確認）{% endif %}</label>

@@ -1,5 +1,23 @@
 <style>
-.ig textarea{font:inherit;line-height:1.5;border:1px solid #949494;border-radius:6px;box-sizing:border-box;resize:vertical}
+.ig .mark-heading {display:flex;align-items:center;justify-content:space-between;gap:6px;margin:12px 0 4px}
+.ig .mark-heading button {width:auto;flex:none;padding:5px 12px;white-space:nowrap}
+.ig .mark-heading button:enabled {background:var(--ig-active);color:var(--surface)}
+.ig .mark-area {position:relative;background:var(--surface);border-radius:6px}
+.ig .mark-area textarea,.ig .mark-view {
+  display:block;width:100%;margin:0;padding:9px;border:1px solid #949494;border-radius:6px;
+  font:inherit;line-height:1.6;letter-spacing:normal;white-space:pre-wrap;overflow-wrap:anywhere;
+  box-sizing:border-box;min-height:calc(1.6em + 20px);color:var(--ink);background:transparent
+}
+.ig .mark-area textarea {position:absolute;inset:0;height:100%;overflow:hidden;resize:none;caret-color:var(--ink);-webkit-text-fill-color:transparent}
+.ig .mark-area textarea::selection {background:Highlight;-webkit-text-fill-color:HighlightText;color:HighlightText}
+.ig .mark-view {border-color:transparent;pointer-events:none}
+.ig .mark-view mark {font:inherit;-webkit-text-stroke:.35px;border-radius:4px;background:var(--mark-bg);color:var(--mark-ink);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:0}
+.ig .composing textarea { -webkit-text-fill-color:currentColor }
+.ig .composing .mark-view {visibility:hidden}
+.ig #mark-colors button {width:44px;height:36px;border:1px solid var(--ig-swatch-border)}
+.ig #mark-colors button[aria-pressed=true] {outline:2px solid var(--ig-selection);outline-offset:2px}
+.ig #mark-colors {align-items:center;gap:12px}
+.ig #mark-colors label {display:flex;align-items:center;gap:6px;margin:0}
 .ig .restore,.ig #catalog small,.ig .pick p{overflow-wrap:anywhere}
 .ig .suggestions div{margin-bottom:8px;overflow-wrap:anywhere}
 .ig .suggestions button{white-space:nowrap}

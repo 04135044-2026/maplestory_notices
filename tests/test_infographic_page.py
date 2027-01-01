@@ -799,6 +799,61 @@ def test_preserve_manual_picks_and_frozen_marks_on_download_and_restore(
 
 
 @pytest.mark.database
+def test_manual_marks_recalculate_on_color_change_and_freeze_versions(
+    client, monkeypatch
+):
+    import json
+
+    from app import infographic_svg
+
+    web, connection, _ = client
+    aid, _, route = chosen(connection)
+    settings = dict(
+        requirements=["等級120以上"],
+        steps=["星星與月亮"],
+        limits=["每日任務"],
+        mark_edits={"steps.0": {"add": ["星星"]}, "limits": {"cancel": ["每日"]}},
+    )
+    assert submit(web, route, settings=json.dumps(settings)).status_code == 303
+    original = version_history(connection, aid)[0]
+    frozen = original["document"]["snapshot"]["marks"]
+    assert frozen["ranges"]["steps"] == [[[0, 2]]]
+    assert frozen["ranges"]["limits"] == [[]]
+    svg = web.get(route + "/download/svg").content
+    rules = infographic_svg.key_term_spans
+
+    def updated(text, label):
+        if text == "星星與月亮":
+            return [(3, 5)]
+        if label == "參加資格":
+            return []
+        return rules(text, label)
+
+    monkeypatch.setattr(infographic_svg, "key_term_spans", updated)
+    page = BeautifulSoup(web.get(route).text, "html.parser")
+    editor = json.loads(page.select_one("#editor-data").string)
+    assert editor["marks"] == frozen
+    assert web.get(route + "/download/svg").content == svg
+    settings = dict(editor["settings"], mark_color="111122")
+    body = dict(settings=json.dumps(settings), base_version=str(original["id"]))
+    preview = web.post(route + "/preview", data=body).json()
+    assert len(version_history(connection, aid)) == 1
+    assert submit(web, route, **body).status_code == 303
+    current, old = version_history(connection, aid)
+    assert old == original
+    assert current["document"]["settings"]["mark_edits"] == settings["mark_edits"]
+    marks = current["document"]["snapshot"]["marks"]
+    assert marks == preview["marks"]
+    assert marks["ranges"]["requirements"] == [[]]
+    assert marks["ranges"]["steps"] == [[[0, 2], [3, 5]]]
+    assert marks["ranges"]["limits"] == [[]]
+    assert marks["color"] == "111122"
+    restore = submit(web, route, action="restore", version_id=str(old["id"]))
+    assert restore.status_code == 303
+    assert web.get(route + "/download/svg").content == svg
+
+
+@pytest.mark.database
 def test_editor_preview_no_write_duplicate_and_stale_tab(client):
     import json
     import re

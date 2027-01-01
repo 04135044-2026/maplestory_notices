@@ -14,6 +14,7 @@ from app.infographic_content import (
     reward_rows,
 )
 from app.infographic_documents import resolve_settings, saved_content, snapshot
+from app.infographic_palettes import foreground
 from app.infographic_prefill import (
     EMPTY,
     candidate_limits,
@@ -198,9 +199,18 @@ def project_infographic(note, values, *, now=None):
             frozen["marks"] = automatic_marks(frozen)
         return frozen
 
+    # The first nonempty row is the card heading. Keep body text in its own rows
+    # even when the editor leaves the optional heading blank.
+    extra = data["extra"]
+    if extra and not extra[0].strip() and any(s.strip() for s in extra):
+        data["extra"] = ["補充", *extra[1:]]
+    color = values.get("mark_color", "FFE066").upper()
     auto_limits = "limits" not in values
     while True:
-        data["marks"] = automatic_marks(data)
+        data["marks"] = automatic_marks(
+            data, values.get("mark_edits", {}), values.get("steps")
+        )
+        data["marks"].update(color=color, ink=foreground(color).upper())
         if not ((auto_limits and limits) or (auto_rewards and rewards)):
             break
         if OVERFLOW not in render_infographic(data).issues():

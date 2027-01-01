@@ -224,9 +224,13 @@ def advance(char, weight):
     return metrics(weight).getlength(char) / 1000
 
 
+def normalize_spaces(text):
+    return " ".join(str(text).replace("　", "\ue000").split()).replace("\ue000", "　")
+
+
 def clean(text):
     cmap = font().getBestCmap()
-    text = " ".join(str(text).replace("　", "\ue000").split()).replace("\ue000", "　")
+    text = normalize_spaces(text)
     return "".join(c if ord(c) in cmap else "?" for c in text)
 
 
@@ -582,8 +586,38 @@ def line_runs(start, end, marks):
         yield cursor, end, False
 
 
-def automatic_marks(data):
-    color = "FFE066"
+def row_marks(value, label, edits):
+    # Match literal text before unsupported glyphs are replaced with question marks.
+    text = normalize_spaces(value)
+    cancelled = set(edits.get("cancel", []))
+    spans = [
+        (start, end, "cancel", text[start:end])
+        for start, end in key_term_spans(text, label)
+        if text[start:end] not in cancelled
+    ]
+    for word in set(edits.get("add", [])):
+        if not word:
+            continue
+        start = text.find(word)
+        while start != -1:
+            spans.append((start, start + len(word), "add", word))
+            start = text.find(word, start + 1)
+
+    # Keep the contributing words for one-click cancellation of a merged run.
+    ranges, sources = [], []
+    for start, end, kind, word in sorted(spans):
+        if ranges and start < ranges[-1][1]:
+            ranges[-1][1] = max(ranges[-1][1], end)
+        else:
+            ranges.append([start, end])
+            sources.append({"add": [], "cancel": []})
+        if word not in sources[-1][kind]:
+            sources[-1][kind].append(word)
+    return ranges, sources
+
+
+def automatic_marks(data, edits=None, steps=None):
+    edits = edits or {}
     labels = {
         "requirements": "參加資格",
         "steps": "步驟",
@@ -591,16 +625,24 @@ def automatic_marks(data):
         "extra": "限制",
         "advice": "限制",
     }
-    ranges = {}
+    ranges, sources = {}, {}
+    # Empty step boxes are omitted in the picture but keep their field identities.
+    indices = [i for i, step in enumerate(steps or data["steps"]) if step.strip()]
+    extra_heading = next(
+        (i for i, line in enumerate(data["extra"]) if line.strip()), -1
+    )
     for key, label in labels.items():
         rows = [data[key]] if key == "advice" else data[key]
-        ranges[key] = [
-            [list(pair) for pair in key_term_spans(clean(value), label)]
-            if key != "extra" or i
-            else []
-            for i, value in enumerate(rows)
-        ]
-    return {"color": color, "ink": "000000", "ranges": ranges}
+        ranges[key], sources[key] = [], []
+        for i, value in enumerate(rows):
+            field = f"steps.{indices[i]}" if key == "steps" else key
+            if key == "extra" and i == extra_heading:
+                spans, words = [], []
+            else:
+                spans, words = row_marks(value, label, edits.get(field, {}))
+            ranges[key].append(spans)
+            sources[key].append(words)
+    return {"color": "FFE066", "ink": "000000", "ranges": ranges, "sources": sources}
 
 
 def mark_style(data, key, index):

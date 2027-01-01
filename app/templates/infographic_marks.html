@@ -1,0 +1,151 @@
+{% raw %}
+  const markFields=[];
+  state.mark_edits ??= {};
+  const customMark=$('mark-color');
+  const presets=[...$('mark-colors').querySelectorAll('[data-mark]')];
+  function showColor(color) {
+    customMark.value='#'+color;
+    for(const b of presets) b.setAttribute('aria-pressed',b.dataset.mark===color.toLowerCase());
+  }
+  function pickMark(color) {
+    state.mark_color=color;
+    showColor(color);
+    changed();
+  }
+  for(const b of presets) b.onclick=()=>pickMark(b.dataset.mark);
+  customMark.oninput=()=>pickMark(customMark.value.slice(1));
+  showColor(model.marks.color);
+
+  // The renderer collapses whitespace. Keep offsets into the unmodified textarea
+  // (UTF-16), even for supplementary characters and repeated spaces.
+  function wordsInRow(text,start) {
+    const offsets=[];
+    let value='';
+    for(const match of text.matchAll(/[^\S　]+|./gsu)) {
+      offsets.push(start+match.index);
+      value+=match[0].replace(/[^\S　]+/g,' ');
+    }
+    offsets.push(start+text.length);
+    return {offsets,value};
+  }
+  function runsFor(key,text,marks) {
+    let group=key,index=0;
+    if(key.startsWith('steps.')) {
+      group='steps';
+      index=state.steps.slice(0,Number(key.split('.')[1])).filter(s=>s.trim()).length;
+    }
+    if(key==='extra') index=1;
+    const multiple=['requirements','limits','extra'].includes(key);
+    const rows=multiple ? text.split('\n') : [text];
+    const runs=[];
+    let start=0;
+    for(const row of rows) {
+      const trimmed=row.trim();
+      if(trimmed) {
+        const {offsets,value}=wordsInRow(trimmed,start+row.indexOf(trimmed));
+        const ranges=marks.ranges[group][index]??[];
+        ranges.forEach(([a,b],i)=>{
+          const source=marks.sources?.[group][index][i];
+          if(b<offsets.length) runs.push({
+            start:offsets[a],end:offsets[b],
+            source:source??{add:[],cancel:[[...value].slice(a,b).join('')]}
+          });
+        });
+        index++;
+      }
+      start+=row.length+1;
+    }
+    return runs;
+  }
+  function paintMarks(marks) {
+    fields.style.setProperty('--mark-bg','#'+marks.color);
+    fields.style.setProperty('--mark-ink','#'+(marks.ink||'000000'));
+    for(const paint of markFields) paint(marks);
+  }
+  function markedField(key,label,value,apply,hint='') {
+    const heading=element('div','','mark-heading');
+    const area=element('textarea');
+    area.id='mark-'+key;
+    area.setAttribute('aria-label',label);
+    area.rows=1;
+    area.value=value;
+    const caption=element('label',label+hint);
+    caption.htmlFor=area.id;
+    const box=element('div','','mark-area');
+    const view=element('div','','mark-view');
+    view.setAttribute('aria-hidden','true');
+    const toggle=button('標註',toggleSelection);
+    toggle.disabled=true;
+    toggle.onpointerdown=e=>e.preventDefault();
+    heading.append(caption,toggle);
+    box.append(view,area);
+    fields.append(heading,box);
+    let runs=[],composing=false,pending=false;
+    function selection() {
+      const a=area.selectionStart,b=area.selectionEnd;
+      const hits=runs.filter(run=>a===b ? a>run.start && a<run.end : b>run.start && a<run.end);
+      return {hits,word:area.value.slice(a,b).trim()};
+    }
+    function syncButton() {
+      const {hits,word}=selection();
+      toggle.textContent=hits.length?'取消標註':'標註';
+      toggle.disabled=composing || pending || (!hits.length && !word);
+    }
+    function toggleSelection() {
+      const {hits,word}=selection();
+      if(!hits.length && word.includes('\n')) return message('一次只能標註同一行的文字。');
+      const edit=state.mark_edits[key]??={add:[],cancel:[]};
+      const add=new Set(edit.add),cancel=new Set(edit.cancel);
+      if(hits.length) {
+        for(const {source} of hits) {
+          for(const text of source.add) add.delete(text);
+          for(const text of source.cancel) cancel.add(text);
+        }
+      } else {
+        const term=wordsInRow(word,0).value;
+        cancel.delete(term);
+        add.add(term);
+      }
+      edit.add=[...add];
+      edit.cancel=[...cancel];
+      if(!add.size && !cancel.size) delete state.mark_edits[key];
+      pending=true;
+      syncButton();
+      area.focus({preventScroll:true});
+      changed();
+    }
+    function paint(marks) {
+      runs=marks ? runsFor(key,area.value,marks) : [];
+      pending=!marks;
+      view.replaceChildren();
+      let cursor=0;
+      for(const run of runs) {
+        view.append(area.value.slice(cursor,run.start),element('mark',area.value.slice(run.start,run.end)));
+        cursor=run.end;
+      }
+      view.append(area.value.slice(cursor)+'\u200b');
+      area.scrollTop=0;
+      syncButton();
+    }
+    markFields.push(paint);
+    area.oninput=event=>{
+      apply(area.value);
+      paint();
+      if(!event.isComposing) changed();
+    };
+    area.addEventListener('compositionstart',()=>{
+      composing=true;
+      box.classList.add('composing');
+      syncButton();
+    });
+    area.addEventListener('compositionend',()=>{
+      composing=false;
+      box.classList.remove('composing');
+      changed();
+    });
+    for(const type of ['focus','select','keyup','pointerup','selectionchange']) {
+      area.addEventListener(type,syncButton);
+    }
+    return area;
+  }
+{% endraw %}

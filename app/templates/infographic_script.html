@@ -79,6 +79,7 @@
       const result=await post('/preview',formBody());
       if(id!==revision) return;
       $('preview').innerHTML=result.svg;
+      paintMarks(result.marks);
       $('preview').dataset.revision=id;
       $('overflow').hidden=!result.overflow;
       for (const [key,label] of Object.entries(result.labels)) {
@@ -173,19 +174,16 @@
     state[key] ??= model.current[key];
     field(fields,label,state[key],source[key],v=>state[key]=v);
   }
-  for(const [key,[label,max]] of Object.entries(model.limits)) {
-    const input=form.elements[key];
-    input.oninput=()=>{
-      input.nextElementSibling.textContent=[...input.value].length>max ? label+'最多 '+max+' 字，請縮短再儲存。' : '';
-      changed();
-    };
-  }
+  {% endraw %}{% include "infographic_marks.html" %}{% raw %}
   function lines(key, label) {
-    const caption=element('label', label+'（每行一項）');
-    const area=element('textarea');
-    area.setAttribute('aria-label', label);
-    state[key] ??= model.current[key].slice();
-    area.value=state[key].join('\n');
+    state[key] ??= model.current[key]?.slice() ?? [];
+    const offset=key==='extra'?1:0;
+    const area=markedField(key,label,state[key].slice(offset).join('\n'),value=>{
+      const rows=value.split('\n').map(s=>s.trim()).filter(Boolean);
+      state[key]=offset ? [state.extra[0]||'',...rows] : rows;
+      if(!offset) sync();
+    });
+    if(offset) return;
     const candidates=element('div','','suggestions');
     const help=element('div','','restore');
     help.append('官方：'+(source[key].join(' ／ ')||'留白')+' ',button('還原',()=>{
@@ -193,7 +191,6 @@
       area.dispatchEvent(new Event('input'));
     }));
     function sync() {
-      area.rows=Math.max(2,area.value.split('\n').length);
       help.hidden=area.value===source[key].join('\n');
       candidates.replaceChildren();
       if(key!=='limits') return;
@@ -208,29 +205,27 @@
         candidates.append(row);
       }
     }
-    area.oninput=()=>{
-      state[key]=area.value.split('\n').map(s=>s.trim()).filter(Boolean);
-      sync();
-      changed();
-    };
-    caption.append(area);
-    fields.append(caption,help,candidates);
+    fields.append(help,candidates);
     sync();
   }
   lines('requirements','參加條件');
   state.steps ??= model.current.steps.slice();
   const stepFields=[];
-  function listFields(key,names,official) {
-    state[key] ??= [];
-    names.forEach((name,i)=>{
-      const input=field(fields,name,state[key][i]??'',official[i],v=>{
-        while(state[key].length<i) state[key].push('');
-        state[key][i]=v;
-      });
-      if(key==='steps') stepFields.push(input);
+  for(let i=0;i<3;i++) {
+    const area=markedField('steps.'+i,'步驟 '+(i+1),state.steps[i]??'',value=>{
+      while(state.steps.length<i) state.steps.push('');
+      state.steps[i]=value;
+      help.hidden=source.steps[i]===undefined || area.value===source.steps[i];
     });
+    stepFields.push(area);
+    const help=element('div','','restore');
+    help.hidden=source.steps[i]===undefined || area.value===source.steps[i];
+    help.append('官方：'+(source.steps[i]||'留白')+' ',button('還原',()=>{
+      area.value=source.steps[i];
+      area.dispatchEvent(new Event('input'));
+    }));
+    fields.append(help);
   }
-  listFields('steps',['步驟 1','步驟 2','步驟 3'],source.steps);
   for (const box of form.querySelectorAll('[name=selected_methods]')) box.onchange=()=>{
     const selected=Array.from(form.querySelectorAll('[name=selected_methods]:checked'),item=>item.closest('label').textContent.trim());
     if(box.checked && selected.length>3) {
@@ -241,7 +236,17 @@
     stepFields.forEach((input,i)=>{input.value=state.steps[i]||''; input.dispatchEvent(new Event('input'));});
   };
   lines('limits','限制');
-  listFields('extra',['補充標題','補充第 1 行','補充第 2 行'],[]);
+  state.extra ??= [];
+  field(fields,'補充標題',state.extra[0]??'',undefined,v=>state.extra[0]=v);
+  lines('extra','補充內容');
+  const [tipLabel,max]=model.limits.advice;
+  const tip=markedField('advice',tipLabel,model.numbers.advice,value=>{
+    warn.textContent=[...value].length>max ? tipLabel+'最多 '+max+' 字，請縮短再儲存。' : '';
+  },'（最多 '+max+' 字）');
+  tip.name='advice';
+  const warn=element('span','','reason');
+  fields.append(warn);
+  paintMarks(model.marks);
   state.offers ??= {};
   source.days.forEach(day=>{
     const values=state.offers[day.date]??=day.offers.slice();
